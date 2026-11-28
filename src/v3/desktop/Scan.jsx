@@ -456,9 +456,10 @@ export default function Scan() {
   }, [location.pathname, introDone]);
 
   const handlePhoneExit = useCallback(() => {
+    // The phone is only ever held seated: putting it down leaves the visitor seated, never back at the intro.
     launchLocked.current = false;
-    if (returnOrigin.current === 'overview') returnToOverview();
-  }, [returnToOverview]);
+    returnOrigin.current = 'room';
+  }, []);
 
   // Unlock room foley from a real gesture. Arrival itself never creates or
   // starts audio, and every event is short enough to clean up without a loop.
@@ -507,7 +508,7 @@ export default function Scan() {
 
   const handleClose = useCallback(() => {
     if (screenPhase !== 'room') return;
-    const returnsToOverview = returnOrigin.current === 'overview';
+    const returnsToOverview = returnOrigin.current === 'overview' && !seated;
     setActiveId(null);
     setScreenError(null);
     if (returnsToOverview) {
@@ -516,7 +517,7 @@ export default function Scan() {
     }
     // Return focus to whatever opened the panel.
     if (lastTrigger.current?.focus) lastTrigger.current.focus();
-  }, [returnToOverview, screenPhase]);
+  }, [returnToOverview, screenPhase, seated]);
 
   const handleEnterScreen = useCallback((origin = 'room', trigger = null) => {
     if (screenPhase !== 'room') return;
