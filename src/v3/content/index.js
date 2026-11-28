@@ -25,7 +25,7 @@ export const identity = {
 export const proofPoints = [
   { value: '18%', text: 'of contacted creators replied, across 489 outreach emails from an AI-assisted outreach tool I built at Blink' },
   { value: '4', text: 'internal growth tools shipped at Blink. They cover outreach, link building, SEO tracking and a Reddit copilot.' },
-  { value: 'Top 5', text: "finalist at the IIT Madras × BITS Goa security hackathon, for DarkSentinel's LLM review layer" },
+  { value: 'Top 5', text: "finalist at the Secure AI Software & Systems Hackathon (IIT Madras with BITS Pilani Goa), for DarkSentinel's LLM review layer" },
   { value: '2×', text: 'hackathon wins at Innovathon 2025 and REALMS 2025' },
 ];
 
@@ -114,7 +114,7 @@ export const achievements = [
   { id: 'realms',     label: 'REALMS 2025, AR Tourism track',       result: 'Winner', year: 2025 },
   {
     id: 'saiss',
-    label: 'Secure AI Systems & Software Hackathon (BITS Goa x IIT Madras)',
+    label: 'Secure AI Software & Systems Hackathon (IIT Madras with BITS Pilani Goa)',
     result: 'Top 5 finalist in problem statement',
     year: 2026,
   },
@@ -229,14 +229,14 @@ export const projects = [
     kind: 'research',
     tagline: 'Watches network traffic for signs of an attack. When something looks wrong, it searches dark-web sites for leaked data.',
     description:
-      'Team build for the Secure AI Systems and Software Hackathon (BITS Goa, co-organised with IIT Madras), where it was a top 5 finalist in its problem statement. A machine-learning model scores network traffic for signs of Tor. Flagged activity triggers collecting page text over Tor, an AI text classifier and a language model read it, and a combined risk score sends it to alerts or an analyst queue. A Python backend serves two dashboards.',
+      'Team build for the Secure AI Software & Systems Hackathon (hosted by IIT Madras with BITS Pilani Goa), where it was a top 5 finalist in its problem statement. A machine-learning model scores network traffic for signs of Tor. Flagged activity triggers collecting page text over Tor, an AI text classifier and a language model read it, and a combined risk score sends it to alerts or an analyst queue. A Python backend serves two dashboards.',
     decision:
       'I wired the Claude call to fire only when the Random Forest is unsure. That means Tor scores between 0.55 and 0.75. It sits behind a 60-second cooldown. Clear cases never reach the paid model, so its cost is bounded by time rather than by traffic volume.',
     broke:
       'A hardcoded fallback T-score could put an anomaly score on the dashboard that the model never produced, which made a missing prediction look like a working one. I removed the fallback from the analysis path.',
     summary: 'A team dark-web traffic monitor that classifies network traffic and shows alerts on a live dashboard.',
     detail: 'I built the AI review step. Only predictions the first model is unsure about go to the language model, which keeps the cost bounded.',
-    badge: 'Top 5 finalist at the IIT Madras and BITS Goa security hackathon, 2026',
+    badge: 'Top 5 finalist in problem statement, Secure AI Software & Systems Hackathon 2026',
     tech: ['Python', 'FastAPI', 'Next.js', 'Random Forest', 'RoBERTa', 'Claude API', 'Tor', 'Streamlit'],
     caseStudy: {
       problem: [
@@ -255,7 +255,7 @@ export const projects = [
       pdf: {
         problem: 'Monitoring darknet traffic needs a classifier, but sending every flow to a paid LLM would be costly and slow.',
         decisions: 'A Random Forest scores network flows for Tor traffic. Only predictions in the uncertain zone (Tor score 0.55 to 0.75) go to the Claude call, behind a 60-second cooldown, so cost is bounded by time rather than traffic. I removed a hardcoded fallback score that could show a result the model never produced.',
-        result: 'A team build (a teammate did the model training and live Tor capture) with dashboards and server features; top 5 finalist in its problem statement at the IIT Madras x BITS Goa hackathon 2026.',
+        result: 'A team build (a teammate did the model training and live Tor capture) with dashboards and server features; top 5 finalist in its problem statement at the Secure AI Software & Systems Hackathon 2026 (IIT Madras with BITS Pilani Goa).',
       },
     },
     links: { live: '', github: '' },

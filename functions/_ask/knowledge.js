@@ -14,7 +14,7 @@ export function buildSections() {
 
   add('about', 'About Dhruv', `${identity.name} is a ${identity.role.toLowerCase()} based in ${identity.location}. ${identity.pitch} ${identity.now} ${identity.statement}`,
     'who about introduce hire hiring available open internship remote location based mumbai role');
-  const summary = `${identity.name} is a third-year B.Tech Information Technology student at ${education.school} in ${identity.location}, working as a growth intern at Blink.new (YC-backed, remote) from Jan 2026 to Oct 2026. He builds AI and automation tools end to end: at Blink he was the sole developer of four internal growth tools (creator outreach, link building, AI-search and SEO tracking, a Reddit copilot) that sourced 650 leads and got an 18% reply rate from contacted creators. Outside work he has shipped Android and cross-device apps (FocusLock, Expense Tracker, Blackout), a private price-comparison tool (BasketProof), and hackathon projects in security and data science (DarkSentinel, F-Shield, CrisisWatch). He won Innovathon 2025 and REALMS 2025 and placed top 5 at the IIT Madras x BITS Goa security hackathon in 2026.`;
+  const summary = `${identity.name} is a third-year B.Tech Information Technology student at ${education.school} in ${identity.location}, working as a growth intern at Blink.new (YC-backed, remote) from Jan 2026 to Oct 2026. He builds AI and automation tools end to end: at Blink he was the sole developer of four internal growth tools (creator outreach, link building, AI-search and SEO tracking, a Reddit copilot) that sourced 650 leads and got an 18% reply rate from contacted creators. Outside work he has shipped Android and cross-device apps (FocusLock, Expense Tracker, Blackout), a private price-comparison tool (BasketProof), and hackathon projects in security and data science (DarkSentinel, F-Shield, CrisisWatch). He won Innovathon 2025 and REALMS 2025 and placed top 5 in a problem statement at the Secure AI Software & Systems Hackathon 2026 (IIT Madras with BITS Pilani Goa).`;
   add('summary', 'Summary of Dhruv', summary, 'summary summarise summarize overview tldr resume cv profile introduce who background');
   add('experience', 'Experience overview', experience.map((e) => `${e.role} at ${e.org}, ${e.from} to ${e.to}: ${firstSentences(e.detail, 1)}${e.metrics?.length ? ' Results: ' + e.metrics.map((m) => `${m.value} ${m.label}`).join(', ') + '.' : ''}`).join(' ') + ` Education: ${education.degree} at ${education.school}.`,
     'experience experiences internship internships work history jobs roles career employment summarise summarize');
@@ -25,7 +25,7 @@ export function buildSections() {
   add('strongest-by-area', 'Strongest project by area',
     `Backend: BasketProof (Python, FastAPI, PostgreSQL), FocusLock (one shared Firestore database with access rules, enforcing limits across Android and Windows) and the DarkSentinel server (Python FastAPI serving dashboards, with a cost-bounded AI model call). Best single backend story: FocusLock, with over 250 automated tests and every change builds a signed Android install file and a Windows installer automatically. Mobile and Android: FocusLock, Expense Tracker (a phone app that reads payment texts, with a queue that marks each message done only after it is handled so none are lost) and Blackout. AI and ML: DarkSentinel (Random Forest plus RoBERTa plus Claude) and F-Shield (XGBoost). AI in real work: the Blink outreach tool (AI-drafted messages with human approval). Front end and 3D: this portfolio (Three.js, React 19, 30 to 60 frames per second on integrated graphics) and CrisisWatch (Next.js). Most hackathon-proven: DarkSentinel (top 5) and F-Shield (winner).`,
     'project projects backend frontend mobile android ml ai which proudest favourite impressive area server api');
-  add('hackathons', 'Hackathons', `Innovathon 2025, Data Science track: winner, with F-Shield (fraud detection, XGBoost and Flask). REALMS 2025, AR Tourism track: winner. Secure AI Systems and Software Hackathon (BITS Goa with IIT Madras) 2026: top 5 finalist in its problem statement with DarkSentinel. He also built CrisisWatch at MumbaiHacks.`,
+  add('hackathons', 'Hackathons', `Innovathon 2025, Data Science track: winner, with F-Shield (fraud detection, XGBoost and Flask). REALMS 2025, AR Tourism track: winner. Secure AI Software & Systems Hackathon 2026 (IIT Madras with BITS Pilani Goa): top 5 finalist in its problem statement with DarkSentinel. He also built CrisisWatch at MumbaiHacks.`,
     'hackathon hackathons competition won winner award innovathon realms mumbaihacks saiss');
   add('proof', 'Highlights', proofPoints.map((p) => `${p.value} ${p.text}.`).join(' '), 'highlights numbers proof reply rate emails impact');
   add('contact', 'Contact', `Email ${contact.email}. GitHub ${contact.github}. LinkedIn ${contact.linkedin}.`, 'contact email reach github linkedin message touch');
@@ -94,12 +94,12 @@ const CANNED = {
   hackathons: ['He has won two hackathons and was a top 5 finalist in a third.', [
     'He won Innovathon 2025 (Data Science track) with F-Shield.',
     'He won REALMS 2025 in the AR (augmented reality) Tourism track.',
-    'DarkSentinel was a top 5 finalist in its challenge at the BITS Goa and IIT Madras security hackathon.',
+    'DarkSentinel was a top 5 finalist in its challenge at the Secure AI Software & Systems Hackathon (IIT Madras with BITS Pilani Goa).',
     'He also built CrisisWatch at MumbaiHacks.']],
   proof: ['These are the numbers that show his impact.', [
     '18% of contacted creators replied, across 489 outreach emails drafted with AI.',
     'He shipped four internal growth tools at Blink.',
-    'He was a top 5 finalist at the IIT Madras x BITS Goa security hackathon.',
+    'He was a top 5 finalist at the Secure AI Software & Systems Hackathon (IIT Madras with BITS Pilani Goa).',
     'He won Innovathon 2025 and REALMS 2025.']],
   contact: ['You can reach him by email, GitHub or LinkedIn.', [
     `Email him at ${contact.email}.`,
@@ -120,7 +120,7 @@ const CANNED = {
   achievements: ['He has two hackathon wins and one top 5 finalist placement.', [
     'Innovathon 2025, Data Science track, winner.',
     'REALMS 2025, AR Tourism track, winner.',
-    'BITS Goa x IIT Madras 2026, top 5 finalist in his challenge.']],
+    'Secure AI Software & Systems Hackathon 2026 (IIT Madras with BITS Pilani Goa), top 5 finalist in his challenge.']],
   skills: ['He builds across Python, Kotlin, TypeScript and Firebase.', [
     'Python with FastAPI, Flask and pandas, in DarkSentinel, F-Shield and BasketProof.',
     'Kotlin for Android apps, in FocusLock and Expense Tracker.',
@@ -145,7 +145,7 @@ const CANNED = {
     "If it can't fetch a price, it says so. It never shows a guess.",
     'It is in progress. He is rebuilding the interface.'], demo('BasketProof')],
   'proj-darksentinel': ['DarkSentinel is a team build that watches network traffic for signs of an attack.', [
-    'It was a top 5 finalist in its challenge at the BITS Goa and IIT Madras security hackathon.',
+    'It was a top 5 finalist in its challenge at the Secure AI Software & Systems Hackathon (IIT Madras with BITS Pilani Goa).',
     'He built the dashboards, parts of the server code and the AI review step.',
     'The AI model (Claude) is asked only when the first check is unsure, and at most once a minute.',
     'A teammate owned the model training and the live dark-web traffic capture.'], demo('DarkSentinel')],
