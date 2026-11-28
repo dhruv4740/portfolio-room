@@ -431,7 +431,7 @@ export default function WorkspaceStage({
       })();
       // Pitch the back grip toward the forearm and yaw it a little: the plain basis left the left wrist bent 64 degrees at the held pose.
       PHONE_BACK.r.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(THREE.MathUtils.degToRad(35), THREE.MathUtils.degToRad(-30), 0)));
-      const PHONE_LEAN = { x: -0.14, y: 0, z: -0.21 }, PHONE_HELD = new THREE.Vector3(0.08, 1.04, 0.05);
+      const PHONE_LEAN = { x: -0.14, y: 0, z: -0.21 }, PHONE_HELD = new THREE.Vector3(0.1, 1.1, 0.31); // about 0.3 m from the seat camera: the held screen fills roughly half the view height
       let phoneGrip = 1, phoneVisited = false;
       // The underhand roll pivots on the phone's near long edge: a straight
       // blend between the grips either cuts through the case or leaves the
