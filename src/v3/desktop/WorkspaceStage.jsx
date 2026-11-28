@@ -575,7 +575,18 @@ export default function WorkspaceStage({
         o.position.copy(p); o.rotation.copy(r); o.updateMatrixWorld(true);
         return awardLook;
       }
-      function resumeCenter() { return model.roomActions.objects.resume.position; }
+      // The résumé sheet is picked up by its side edges and held square to the seat camera at reading distance.
+      const RESUME_HELD = new THREE.Vector3(0.05, 1.1, 0.3);
+      const RESUME_HELD_X = Math.PI / 2 - Math.atan2(SEAT.y - RESUME_HELD.y, SEAT.z - RESUME_HELD.z);
+      const RESUME_LEAN = { x: 0.2, y: -0.08, z: -0.25 };
+      function resumeCenter() { return RESUME_HELD; }
+      const resumeGrip = { left: 0, right: 0 };
+      function poseResume() {
+        const o = model.roomActions.objects.resume, L = model.hands.left, R = model.hands.right, k = resumeGrip;
+        hold(L, restOf(L), { obj: o, p: [-0.125, -0.015, 0.06], r: edgeGrip(-1), pose: 'hold' }, k.left);
+        hold(R, restOf(R), { obj: o, p: [0.125, -0.015, 0.06], r: edgeGrip(1), pose: 'hold' }, k.right);
+        model.hands.update();
+      }
       const awardGrip = { pick: 0, left: 0, right: 0 };
       const upright = q => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2).multiply(q);
       const AWARD_R = upright(edgeGrip(1)), AWARD_L = upright(edgeGrip(-1));
@@ -770,12 +781,24 @@ export default function WorkspaceStage({
           gsap.ticker.wake();return;
         }
         if(id==='resume') {
-          // The sheet stays where it lies; the camera leans in over it, square to the page.
+          // Both hands take the sheet by its side edges, lift it and hold it flat-on to the camera at reading distance.
+          const k=resumeGrip,home=r.homes.resume;Object.assign(k,{left:0,right:0});
           const reading=()=>{host.dataset.actionState='resume-reading';invalidate();};
-          const c=resumeCenter();
-          rig.flyTo({position:[c.x+0.01,WORKSPACE.seat.position[1]-0.05,c.z+0.5],target:[c.x+0.05,c.y,c.z]},{reduced,duration:0.9,onUpdate(){invalidate();},onComplete:reading});
-          if(reduced){camera.fov=30;camera.updateProjectionMatrix();return;}
-          action=gsap.to(camera,{fov:30,duration:0.9,ease:'power3.inOut',onUpdate(){camera.updateProjectionMatrix();invalidate();}});
+          if(reduced){
+            o.position.copy(RESUME_HELD);o.rotation.set(RESUME_HELD_X,0,0);Object.assign(k,{left:1,right:1});update();poseResume();
+            rig.flyTo({position:WORKSPACE.seat.position,target:RESUME_HELD.toArray()},{reduced,duration:0.45,onUpdate(){camera.fov=56;camera.updateProjectionMatrix();invalidate();}});
+            reading();return;
+          }
+          startLean();
+          action=gsap.timeline({onUpdate(){update();poseResume();leanCamera();invalidate();},onComplete:reading});
+          action.to(model.hands.lean,{...RESUME_LEAN,duration:0.6,ease:'power2.inOut'},0)
+            .to(look,{x:home.x,y:home.y,z:home.z,duration:0.6,ease:'power2.inOut'},0)
+            .to(k,{left:1,right:1,duration:0.6,ease:'power2.inOut'},0)
+            .to(o.position,{y:home.y+0.05,duration:0.3,ease:'power2.out'},0.6)
+            .to(model.hands.lean,{...ZERO,duration:0.9,ease:'power2.inOut'},0.9)
+            .to(look,{x:RESUME_HELD.x,y:RESUME_HELD.y,z:RESUME_HELD.z,duration:0.9,ease:'power2.inOut'},0.9)
+            .to(o.position,{x:RESUME_HELD.x,y:RESUME_HELD.y,z:RESUME_HELD.z,duration:0.9,ease:'power2.inOut'},0.9)
+            .to(o.rotation,{x:RESUME_HELD_X,y:0,duration:0.9,ease:'power2.inOut'},0.9);
           gsap.ticker.wake();return;
         }
         if(id==='award') {
@@ -897,6 +920,22 @@ export default function WorkspaceStage({
       }
       function returnExtra(reduced) {
         const id=extraHeld,r=model.roomActions,o=r.objects[id];action?.kill();rig.dispose();
+        if(id==='resume'){
+          const k=resumeGrip,home=r.homes.resume;
+          const finish=()=>{o.position.copy(home);o.rotation.set(0,0.14,0);Object.assign(k,{left:0,right:0});finishExtra(id);};
+          if(reduced){finish();return;}
+          startLean();
+          action=gsap.timeline({onUpdate(){poseResume();leanCamera();invalidate();},onComplete:finish});
+          action.to(model.hands.lean,{...RESUME_LEAN,duration:0.9,ease:'power2.inOut'},0)
+            .to(look,{x:home.x,y:home.y,z:home.z,duration:0.9,ease:'power2.inOut'},0)
+            .to(o.position,{x:home.x,y:home.y+0.05,z:home.z,duration:0.9,ease:'power2.inOut'},0)
+            .to(o.rotation,{x:0,y:0.14,duration:0.9,ease:'power2.inOut'},0)
+            .to(o.position,{y:home.y,duration:0.25,ease:'power2.inOut'},0.9)
+            .to(k,{left:0,right:0,duration:0.5,ease:'power2.inOut'},0.9)
+            .to(model.hands.lean,{...ZERO,duration:0.5,ease:'power2.inOut'},1.15)
+            .to(look,{...SEAT_LOOK,duration:0.5,ease:'power2.inOut'},1.15);
+          gsap.ticker.wake();return;
+        }
         if(id!=='award'){o.position.copy(r.homes[id]);o.rotation.set(0,0,0);r.updateLiquid(0,0);finishExtra(id);return;}
         const k=awardGrip,home=r.homes.award;
         const finish=()=>{o.position.copy(home);o.rotation.set(...AWARD_REST);Object.assign(k,{pick:0,left:0,right:0});finishExtra(id);};
@@ -1079,7 +1118,7 @@ export default function WorkspaceStage({
           const rect = renderer.domElement.getBoundingClientRect(), zoom = (56 - camera.fov) / 38;
           const nx = (event.clientX - rect.left) / rect.width * 2 - 1, ny = (event.clientY - rect.top) / rect.height * 2 - 1;
           const c = extraHeld === 'resume' ? resumeCenter() : awardCenter();
-          if (extraHeld === 'resume') look.set(c.x + nx * 0.07 * zoom, c.y, c.z + ny * 0.1 * zoom); else look.set(c.x + nx * 0.09 * zoom, c.y - ny * 0.13 * zoom, c.z);
+          if (extraHeld === 'resume') look.set(c.x + nx * 0.07 * zoom, c.y - ny * 0.1 * zoom, c.z); else look.set(c.x + nx * 0.09 * zoom, c.y - ny * 0.13 * zoom, c.z);
           camera.lookAt(look); controls.target.copy(look); invalidate(); return;
         }
         if (extraHeld) return;

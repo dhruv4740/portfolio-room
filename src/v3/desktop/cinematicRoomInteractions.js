@@ -107,7 +107,9 @@ export function buildCinematicRoomInteractions({
   // from content/index.js so it cannot drift from the page the visitor can open.
   const resumeSheet = group('resume', 1);
   resumeSheet.rotation.y = 0.14;
-  const resumeTexture = canvasTexture((ctx, w, h) => {
+  // Drawn at 1024 x 1448 units on a 2x canvas so the text stays sharp when the sheet is held up close.
+  const resumeTexture = canvasTexture((ctx, w2, h2) => {
+    ctx.scale(2, 2); const w = w2 / 2, h = h2 / 2;
     const { identity, contact, education, experience, proofPoints, skills } = resume;
     ctx.fillStyle = '#f6f3ea'; ctx.fillRect(0, 0, w, h); ctx.fillStyle = '#1d2024'; ctx.textAlign = 'left';
     const pad = 70; let y = 120;
@@ -137,7 +139,8 @@ export function buildCinematicRoomInteractions({
     ctx.font = '28px sans-serif'; ctx.fillText(`${education.degree} · ${education.year}`, pad, y); y += 30;
     head('SKILLS');
     wrap(skills.map(s => s.label).join(' · '), pad, 27, w - pad * 2, 38);
-  }, 1024, 1448);
+  }, 2048, 2896);
+  resumeTexture.anisotropy = 8;
   const sheet = mesh(resumeSheet, new THREE.PlaneGeometry(0.21, 0.297), new THREE.MeshBasicMaterial({ map: resumeTexture, toneMapped: false }), [0, 0, 0]);
   sheet.rotation.x = -Math.PI / 2; sheet.receiveShadow = false;
 
