@@ -124,10 +124,11 @@ export function buildCinematicWorkspace(scene, options = {}) {
   const wood = mat('oak', '#ffffff', { map: woodTexture(), roughness: 0.52, metalness: 0.02 });
   const bakedMaterials = {};
 
-  // Lightmap UVs are parameterised from ROOM, not from the live room's
-  // hardcoded 5 x 3.12 x 3.9 extents. No bake exists for this room yet;
-  // afterHours.js would need a new one, and reusing the current bake here is
-  // explicitly temporary (see the report).
+  // Lightmap UVs are parameterised from ROOM (the uv1 layout in
+  // cinematicLayout.js). The baked true-scale lightmaps in
+  // public/materials/after-hours/baked-true-scale/ come from
+  // scripts/blender/bake_true_scale_room.py, which uses this same uv1 layout,
+  // and afterHours.js applies them to the walls and floor.
   const IN = ROOM.interior;
   const span = { x: IN.maxX - IN.minX, y: IN.ceilingY - IN.floorY, z: IN.maxZ - IN.minZ };
 
@@ -574,7 +575,8 @@ export function buildCinematicWorkspace(scene, options = {}) {
   setMonitorName(1);
 
   return {
-    // Old-room lightmaps and trim do not fit this geometry; afterHours skips them.
+    // Marks the true-scale room: afterHours applies the baked true-scale
+    // lightmaps (made from this uv1 layout) to its walls and floor.
     cinematic: true,
     // Rain falls just outside this room's window (afterHours reads this).
     rainVolume: { x: [WINDOW.opening.minX - 0.6, WINDOW.opening.maxX + 2.5], z: [WINDOW.wallZ - 0.35, WINDOW.wallZ - 3.55] },
