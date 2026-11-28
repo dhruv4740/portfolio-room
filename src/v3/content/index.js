@@ -25,7 +25,7 @@ export const identity = {
 export const proofPoints = [
   { value: '18%', text: 'of contacted creators replied, across 489 outreach emails from an AI-assisted outreach tool I built at Blink' },
   { value: '4', text: 'internal growth tools shipped at Blink. They cover outreach, link building, SEO tracking and a Reddit copilot.' },
-  { value: 'Top 5', text: "finalist at the Secure AI Software & Systems Hackathon (IIT Madras with BITS Pilani Goa), for DarkSentinel's LLM review layer" },
+  { value: 'Top 5', text: "finalist at the Secure AI Software & Systems Hackathon (IIT Madras with BITS Pilani Goa), for DarkSentinel's AI review step" },
   { value: '2×', text: 'hackathon wins at Innovathon 2025 and REALMS 2025' },
 ];
 
@@ -59,7 +59,7 @@ export const experience = [
     caseStudy: {
       // Panel text on the work page: bullets. Every other consumer joins them into prose; `pdf` keeps the one-page case file's original prose.
       summary: [
-        'I built an outreach pipeline that drafts emails with an LLM and needs human approval.',
+        'I built an outreach pipeline that drafts emails with an AI model and needs human approval.',
         'I built a link-building engine that scored 676 prospect sites and extracted contacts.',
         'I tracked AI-search (AEO) citations for Blink across 18 prompts.',
       ],
@@ -69,7 +69,7 @@ export const experience = [
       ],
       decisions: [
         'I built four internal tools as the sole developer.',
-        'I made a human approve every outreach email the LLM drafts.',
+        'I made a human approve every outreach email the AI drafts.',
         'The link-building engine is a Flask dashboard.',
       ],
       result: [
@@ -253,7 +253,7 @@ export const projects = [
         'I built the dashboards and the server features.',
       ],
       pdf: {
-        problem: 'Monitoring darknet traffic needs a classifier, but sending every flow to a paid LLM would be costly and slow.',
+        problem: 'Monitoring darknet traffic needs a classifier, but sending every flow to a paid AI model would be costly and slow.',
         decisions: 'A Random Forest scores network flows for Tor traffic. Only predictions in the uncertain zone (Tor score 0.55 to 0.75) go to the Claude call, behind a 60-second cooldown, so cost is bounded by time rather than traffic. I removed a hardcoded fallback score that could show a result the model never produced.',
         result: 'A team build (a teammate did the model training and live Tor capture) with dashboards and server features; top 5 finalist in its problem statement at the Secure AI Software & Systems Hackathon 2026 (IIT Madras with BITS Pilani Goa).',
       },

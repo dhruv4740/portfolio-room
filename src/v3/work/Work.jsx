@@ -977,7 +977,7 @@ export default function Work() {
               <article className="w-card">
                 <div className="w-ci">
                   <h3><a href={`/projects/${projectSlugs.blink}/`}>An outreach pipeline people actually replied to</a></h3>
-                  <div className="w-fmeta"><span>Blink.new, {blink.from.slice(-4)}</span>{['Python', 'Gmail API', 'LLM'].map((t) => (<span className="w-chip" key={t}>{t}</span>))}</div>
+                  <div className="w-fmeta"><span>Blink.new, {blink.from.slice(-4)}</span>{['Python', 'Gmail API', 'AI drafting'].map((t) => (<span className="w-chip" key={t}>{t}</span>))}</div>
                   <p>I built four growth tools at Blink as the sole developer. They cover creator outreach (650 creators sourced), link building, SEO and AI-search tracking, and a Reddit copilot.</p>
                   <div className="w-res"><b>18%</b><small>of contacted creators replied · 14 positive</small></div>
                   <div className="w-casewrap">
