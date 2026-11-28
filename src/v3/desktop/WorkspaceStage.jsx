@@ -209,13 +209,15 @@ export default function WorkspaceStage({
           projected.set(...point);
           if (id === 'monitor') projected.add(MONITOR_MARKER_OFFSET);
           projected.project(camera);
-          let visible = state.current.phase === 'room' && (!['phone','award','coffee','resume'].includes(state.current.activeAnchorId)) && (state.current.seated ? id !== 'chair' && id !== state.current.activeAnchorId : ['monitor','phone','chair'].includes(id)) && projected.z < 1 && Math.abs(projected.x) < 0.94 && Math.abs(projected.y) < 0.88;
+          const holding = !!state.current.activeAnchorId || (host.dataset.actionState && host.dataset.actionState !== 'idle') || (host.dataset.phoneState && host.dataset.phoneState !== 'desk');
+          let visible = state.current.phase === 'room' && !holding && (state.current.seated ? id !== 'chair' && id !== state.current.activeAnchorId : ['monitor','phone','chair'].includes(id)) && projected.z < 1 && Math.abs(projected.x) < 0.94 && Math.abs(projected.y) < 0.88;
           const x = (projected.x * 0.5 + 0.5) * rect.width;
           const y = (-projected.y * 0.5 + 0.5) * rect.height;
           // A marker under the overview's copy is unreadable and steals its clicks.
           const [w, h] = sizes.get(id), mx = x + rect.left, my = y + rect.top;
           // 8 px grace so a marker merely touching a card's edge stays.
           if (blockers.some(b => mx < b.right - 8 && mx + w > b.left + 8 && my < b.bottom - 8 && my + h > b.top + 8)) visible = false;
+          el.dataset.side = x > rect.width / 2 ? 'right' : 'left';
           el.style.opacity = visible ? '1' : '0';
           el.style.visibility = visible ? 'visible' : 'hidden';
           el.style.pointerEvents = visible ? 'auto' : 'none';
@@ -1432,6 +1434,10 @@ const css = `
 .workspace-stage[data-phone-presentation=stage] ~ .seat-exit {display:none;}
 .workspace-stage canvas { display:block; width:100%; height:100%; touch-action:none; }
 .workspace-marker { position:absolute; top:0; left:0; display:flex; align-items:center; padding:0; gap:12px; opacity:0; visibility:hidden; transition:opacity var(--d-feedback) var(--ease); z-index:2; }
+.workspace-marker:not(.workspace-sit) { padding:12px; margin:-16px 0 0 -16px; }
+/* The dot sits on the object; the label stands off to the side away from the screen centre so it never covers it. */
+.workspace-marker:not(.workspace-sit) .workspace-marker-label { position:absolute; left:30px; bottom:14px; }
+.workspace-marker[data-side=left]:not(.workspace-sit) .workspace-marker-label { left:auto; right:30px; }
 .workspace-marker-dot { width:8px; height:8px; border:1px solid var(--bone); border-radius:50%; box-shadow:0 0 0 5px rgba(20,24,25,.18); background:var(--void); }
 .workspace-marker-label { display:flex; align-items:center; gap:12px; padding:8px 11px; background:rgba(20,24,25,.92); border:1px solid rgba(232,228,220,.18); color:var(--bone); font:12px var(--font-display); white-space:nowrap; }
 .workspace-marker:not([data-object=monitor]):not([data-object=phone]):not(.workspace-sit) .workspace-marker-label { opacity:0; transition:opacity .15s; }
