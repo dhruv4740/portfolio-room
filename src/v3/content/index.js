@@ -236,7 +236,7 @@ export const projects = [
       'A hardcoded fallback T-score could put an anomaly score on the dashboard that the model never produced, which made a missing prediction look like a working one. I removed the fallback from the analysis path.',
     summary: 'A team dark-web traffic monitor that classifies network traffic and shows alerts on a live dashboard.',
     detail: 'I built the AI review step. Only predictions the first model is unsure about go to the language model, which keeps the cost bounded.',
-    badge: 'Top 5 finalist in problem statement, Secure AI Software & Systems Hackathon 2026',
+    badge: 'Top 5 finalist in its problem statement, IIT Madras and BITS Pilani Goa hackathon, 2026',
     tech: ['Python', 'FastAPI', 'Next.js', 'Random Forest', 'RoBERTa', 'Claude API', 'Tor', 'Streamlit'],
     caseStudy: {
       problem: [

@@ -476,7 +476,7 @@ const ASK_CHIPS = ['Why hire Dhruv?', "What's his best project?"];
 // Short captions for the hero proof row only; the full text stays in the content file (Ask, résumé, llms.txt).
 const PROOF_SHORT = {
   '18%': 'reply rate on 489 outreach emails at Blink',
-  'Top 5': 'finalist, Secure AI Software & Systems Hackathon',
+  'Top 5': 'finalist at the IIT Madras and BITS Pilani Goa hackathon',
   '2×': 'hackathon wins at Innovathon 2025 and REALMS 2025',
 };
 
