@@ -77,11 +77,25 @@ function saveData() {
  *  'scan'   — desktop 3D room
  *  'static' — no WebGL2, software GPU, or data-saver: the fast /work page
  */
+/** Why the room can't run here: 'no-webgl' | 'software' | 'save-data', or null. */
+export function roomBlockReason() {
+  if (!hasWebGL2()) return 'no-webgl';
+  if (gpuHint().tier === 'software') return 'software';
+  if (saveData()) return 'save-data';
+  return null;
+}
+
+/** "Open it anyway" on the no-room notice: remembered, then reload. */
+export function forceRoom() {
+  try { localStorage.setItem(OVERRIDE_KEY, 'scan'); } catch { /* no-op */ }
+  window.location.reload();
+}
+
 export function resolveSurface() {
   const override = readOverride();
   if (override) return override;
 
-  if (!hasWebGL2() || gpuHint().tier === 'software' || saveData()) return 'static';
+  if (roomBlockReason()) return 'static';
   // /work offers the room to capable phones as /?room=phone (see phoneCanRoom).
   if (/[?&]room=phone(&|$)/.test(location.search)) return 'scan';
   return 'scan';
