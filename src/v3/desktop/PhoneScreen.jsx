@@ -818,13 +818,13 @@ const PhoneScreen = forwardRef(function PhoneScreen({
               onClick={handleOpenContact}
               style={{ left: contactIcon.left, top: contactIcon.top, width: contactIcon.size }}
             >
-              <span className="ps-tile-basket" style={{ width: contactIcon.size, height: contactIcon.size }}>
+              <span className="ps-tile-basket ps-tile-msg" style={{ width: contactIcon.size, height: contactIcon.size }}>
                 <svg viewBox="0 0 100 100" aria-hidden="true" className="ps-glyph"><path d="M24 28 H76 V62 H46 L32 74 V62 H24 Z" /></svg>
               </span>
               <span className="ps-label">Message</span>
             </button>
 
-            {/* Blackout: a black tile with a thin white ring */}
+            {/* Blackout: a deep red tile with a bold white ring */}
             <button
               type="button"
               className="ps-app-basket"
@@ -832,8 +832,8 @@ const PhoneScreen = forwardRef(function PhoneScreen({
               onClick={handleOpenBlackout}
               style={{ left: blackoutIcon.left, top: blackoutIcon.top, width: blackoutIcon.size }}
             >
-              <span className="ps-tile-basket" style={{ width: blackoutIcon.size, height: blackoutIcon.size, background: '#000' }}>
-                <svg viewBox="0 0 100 100" aria-hidden="true" className="ps-glyph" style={{ stroke: '#fff', strokeWidth: 3 }}><circle cx="50" cy="50" r="30" /></svg>
+              <span className="ps-tile-basket ps-tile-blackout" style={{ width: blackoutIcon.size, height: blackoutIcon.size }}>
+                <svg viewBox="0 0 100 100" aria-hidden="true" className="ps-glyph"><circle cx="50" cy="50" r="30" /></svg>
               </span>
               <span className="ps-label">Blackout</span>
             </button>
@@ -2058,6 +2058,19 @@ const css = `
 }
 .ps-glyph { display: block; width: 62%; height: 62%; fill: none; stroke: #e8e4d8; stroke-width: 5.5; stroke-linecap: round; stroke-linejoin: round; }
 .ps-glyph .ps-dot { fill: #e8e4d8; stroke: none; }
+/* Coloured app tiles with bold white glyphs. Instagram (.ps-tile) keeps the dark tile. */
+.ps-tile-fl, .ps-tile-expense, .ps-tile-basket { border-color: rgba(255, 255, 255, .22); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, .28); }
+.ps-tile-fl { background: linear-gradient(160deg, #7C7FF7 0%, #4338CA 100%); }
+.ps-tile-expense { background: linear-gradient(160deg, #6FA0FF 0%, #2F5FD6 100%); }
+.ps-tile-basket { background: linear-gradient(160deg, #A678FF 0%, #6A35E8 100%); }
+.ps-tile-msg { background: linear-gradient(160deg, #5BE37A 0%, #1FA64A 100%); }
+.ps-tile-blackout { background: linear-gradient(160deg, #C2274A 0%, #6B0F2B 100%); }
+.ps-tile-fl .ps-glyph, .ps-tile-expense .ps-glyph, .ps-tile-basket .ps-glyph { stroke: #fff; stroke-width: 8; }
+.ps-tile-fl .ps-glyph > path:first-child, .ps-tile-basket .ps-glyph > path:first-child { fill: #fff; }
+.ps-tile-fl .ps-glyph circle { fill: #4338CA; stroke: none; }
+.ps-tile-fl .ps-glyph > path:last-child { stroke: #4338CA; }
+.ps-tile-basket .ps-glyph > path:nth-child(2) { fill: none; }
+.ps-tile-blackout .ps-glyph { stroke-width: 10; }
 .ps-label { margin-top: 18px; font-size: 24px; color: #F8FAFC; white-space: nowrap; font-weight: 500; }
 
 .ps-full-app {
