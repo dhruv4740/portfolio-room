@@ -1,7 +1,7 @@
 # Handoff
 
 The single status document. Commands, invariants and traps: [AGENTS.md](../AGENTS.md).
-Last updated 2026-11-18. The previous version, with the history behind older items, is
+Last updated 2026-11-29. The previous version, with the history behind older items, is
 [archive/HANDOFF-2026-11-01.md](archive/HANDOFF-2026-11-01.md).
 
 ## Where things are
@@ -12,14 +12,24 @@ Last updated 2026-11-18. The previous version, with the history behind older ite
   changed and what to look for.
 - **Branch names:** `feat/`, `fix/`, `chore/` or `docs/` only. The owner does not want
   `claude/...` branches; rename any session-generated branch before pushing or opening a PR.
-- **`main` is live**: `530f3a9` (PR #17 merge, the home redesign, built from `1ec04d7`), deployed to
-  production 2026-11-18 (Pages deployment `453ac4c3`) = https://dhruvkothari.com (canonical).
-  Previous production was `bf79f5b` (PR #18, pages.dev redirect). The redesign had sat on preview
-  for about a week; production and preview now serve the same build. Verified after deploy: no
-  failed requests, no page errors, new title and "Walk through my 3D room" button present. No
-  automated test suite or CI exists, so that was a build plus page-load check, not a full
-  regression run. Repo `dhruv4740/portfolio-room` (public). Never commit to
-  `main`; branch, then merge after the owner's yes.
+- **`main` is live**: `543a552` (PR #26 merge), deployed to production 2026-11-29, zone cache
+  purged, IndexNow sent. https://dhruvkothari.com (canonical). Repo `dhruv4740/portfolio-room`
+  (public). Never commit to `main`; branch, then merge after the owner's yes. No automated test
+  suite or CI exists: releases are a build plus a page-load check.
+  - PR #24: résumé fixes; hackathon named "Secure AI Software & Systems Hackathon 2026 (IIT
+    Madras with BITS Pilani Goa)"; new share image `public/og.jpg` (name card with desk drawing)
+    and alt text; "LLM" replaced with plain wording in visitor text.
+  - PR #25: college names back in the home proof caption, the DarkSentinel badge and the
+    résumé header.
+  - PR #26: room graphics pass in `src/v3/desktop/roomAtmosphere.js`: night city plane, lamp
+    halo and pool, monitor spill, warmer walls, darker floor. No post-processing, no new lights;
+    skipped on the low tier; night only. `?debug` exposes `window.__roomAtmosphere.toggle()`.
+    Measured about 21 ms on vs 18.5 ms off (mid tier, 1440x900).
+- **Contact:** `hello@dhruvkothari.com` everywhere.
+- **SEO:** per-project pages, generated JSON-LD, sitemap, llms files. After a production deploy
+  run `node scripts/indexnow.mjs --from-live`.
+- **Deploys** come from a separate worktree. `npm run build` rewrites `public/casefiles/*.pdf`:
+  never stage those (`git checkout -- public/casefiles` after building).
 - **Hosting:** Cloudflare Pages project `dhruvkothari`, direct upload (no Git
   integration, so deployments cannot be retried; every change needs a fresh deploy).
   - Preview: `npx wrangler pages deploy dist --project-name dhruvkothari --branch preview --commit-dirty=true`
@@ -54,8 +64,9 @@ Last updated 2026-11-18. The previous version, with the history behind older ite
   limiter, `migrations/0002_hit_rate.sql`, applied to remote 2026-11-08).
 - **Checkouts:** the main checkout `C:\dev\projects\portfolio-room` (was
   `...\random sites\portfolio` on the Desktop before the repo moved) is the lead's checkout; its untracked owner files (art candidates, an old
-  `resume/resume.tex` draft) must not be cleaned. That `resume.tex` is an old untracked draft,
-  not the source of `public/resume.pdf` (that is `resume_linkedin.tex`, see work queue 2).
+  `resume/resume.tex` Gmail draft) must not be cleaned. The résumé source is
+  `resume/resume-draft.tex` plus `resume.cls` from `C:\dev\scratch\pf-resume-build`, built with
+  tectonic.
   The worker uses its own worktree under `.claude/worktrees/`. `pf-docs` and `pf-roomspeed`
   were removed 2026-11-10; `pf-release` is pending removal by the owner; `pf-truescale` is
   detached and still holds owner files (mockups/redesign, HANDOFF-PROMPT, PNGs): don't clean it.
@@ -85,10 +96,8 @@ Last updated 2026-11-18. The previous version, with the history behind older ite
      nothing was emailed. `contact.js` now logs Resend's error body. Cause unconfirmed (likely
      the Resend account address differs from `CONTACT_TO`); owner to check. A real sender
      needs a verified domain.
-2. **Résumé PDF.** Rebuilt without the citation-comparison clause or a phone number from
-   `resume_linkedin.tex` (the source of the public PDF) in `C:\dev\scratch\pf-resume-build\`.
-   Font is TeX Gyre Termes: Times New Roman breaks `;` text extraction. Awaiting the owner's
-   approval before it replaces `public/resume.pdf`. Tectonic:
+2. **Résumé PDF.** Shipped; source and build are under "Where things are". Font is TeX Gyre
+   Termes: Times New Roman breaks `;` text extraction. Tectonic:
    `C:\Users\hp\AppData\Local\Programs\tectonic\tectonic.exe`.
 3. **Option A (phone room): dropped for now.** Revisit with real traffic data. Phones get `/`
    with an opt-in `?room=phone` (option C, shipped).

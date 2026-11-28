@@ -241,6 +241,8 @@ src/v3/
     cinematicLayout.js  true-scale room: every dimension, WORKSPACE anchors + screen
     buildCinematicWorkspace.js  builds the room from cinematicLayout.js
     afterHours.js       materials, baked lighting, rain, steam, dust, probes
+    roomAtmosphere.js   night graphics pass: city plane, lamp halo and pool, monitor
+                        spill, wall/floor tint; no new lights; off on the low tier
     sceneDirector.js    the cold open (arrival shot)
     seatedHands.js      first-person hand rig: palm, jointed fingers and thumb,
                         forearm; POSES and HAND_REST drive grips in WorkspaceStage
