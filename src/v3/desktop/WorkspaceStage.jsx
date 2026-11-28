@@ -19,6 +19,7 @@ import { KEY_ROWS, AWARD_REST } from './cinematicRoomInteractions.js';
 import { POSES, lerpPose, curlSum, HAND_REST } from './seatedHands.js';
 import { createPerfGovernor } from './perfGovernor.js';
 import { createAfterHours } from './afterHours.js';
+import { createRoomAtmosphere } from './roomAtmosphere.js';
 import { createSceneDirector, COLD_OPEN } from './sceneDirector.js';
 import { keySurfaceBoxes, skinKeyClearance } from './handContact.js';
 
@@ -54,7 +55,7 @@ export default function WorkspaceStage({
 
   useEffect(() => {
     const host = hostRef.current;
-    let renderer, controls, model, resizeObserver, tween, rig, action, afterHours, director;
+    let renderer, controls, model, resizeObserver, tween, rig, action, afterHours, atmosphere, director;
     // Nothing is drawn until every program the room needs is compiled (see below), so a first draw never blocks the page on shader compile.
     let gateOpen = false, revealed = Promise.resolve();
     let extraHeld = null;
@@ -157,6 +158,7 @@ export default function WorkspaceStage({
       model.setSky = (skyState) => {
         originalSetSky(skyState);
         afterHours?.setSky(skyState);
+        atmosphere?.setSky(skyState);
         host.dataset.skyState = skyState;
       };
       const initialSky = resolveSkyState();
@@ -298,6 +300,7 @@ export default function WorkspaceStage({
         model.figure.head.visible = false;
         if (!gateOpen) return;
         afterHours?.update(state.current.reducedMotion ? 0 : performance.now()/1000,gov.getStats().medianMs||0);
+        atmosphere?.update();
         renderer.render(scene, camera); updateMarkers(); updateScreenAlign(); updatePhoneAlign(); }
       function resetTiming() { last = null; cadenceSum = 0; cpuSum = 0; count = 0; }
       // Re-arm the render loop from outside tick() itself — used wherever something
@@ -1122,6 +1125,8 @@ export default function WorkspaceStage({
         host.dataset.winterCity=s.city;host.dataset.roomMaterials=s.materials;host.dataset.roomBake=s.bake;host.dataset.taskLamp=s.lamp;host.dataset.ceilingFixture=s.fixture;
       }});
       afterHours.setSky(initialSky);
+      atmosphere=createRoomAtmosphere({scene,model,tier:gov.tier,ready:afterHours.ready,invalidate});
+      atmosphere.setSky(initialSky);
       callbacks.current.onProgress?.({ progress: 1 });
       callbacks.current.onReady?.({ splatCount: null });
       // Humid night haze tinted by sodium streetlights.
@@ -1370,7 +1375,7 @@ export default function WorkspaceStage({
       }
       refresh();
       return () => {
-        disposed = true; director?.cancel();afterHours?.dispose();entryTimers.forEach(clearTimeout); rig?.dispose(); action?.kill(); cancelAnimationFrame(raf); tween?.kill(); resizeObserver?.disconnect();
+        disposed = true; director?.cancel();afterHours?.dispose();atmosphere?.dispose();entryTimers.forEach(clearTimeout); rig?.dispose(); action?.kill(); cancelAnimationFrame(raf); tween?.kill(); resizeObserver?.disconnect();
         document.removeEventListener('visibilitychange', refresh);
         renderer.domElement.removeEventListener('keydown', physicalKey); window.removeEventListener('keydown', windowKey); clearInterval(hintTimer); clearTimeout(easeBack);
         renderer.domElement.removeEventListener('pointerdown', pointerDown);
@@ -1381,7 +1386,7 @@ export default function WorkspaceStage({
         controls.dispose(); model.dispose(); renderer.dispose(); renderer.domElement.remove(); gov.dispose(); api.current = null;
       };
     } catch (error) {
-      disposed = true; director?.cancel();afterHours?.dispose();entryTimers.forEach(clearTimeout); rig?.dispose(); action?.kill(); cancelAnimationFrame(raf); tween?.kill(); resizeObserver?.disconnect(); controls?.dispose(); model?.dispose(); renderer?.dispose(); renderer?.domElement?.remove();
+      disposed = true; director?.cancel();afterHours?.dispose();atmosphere?.dispose();entryTimers.forEach(clearTimeout); rig?.dispose(); action?.kill(); cancelAnimationFrame(raf); tween?.kill(); resizeObserver?.disconnect(); controls?.dispose(); model?.dispose(); renderer?.dispose(); renderer?.domElement?.remove();
       callbacks.current.onError?.(error);
     }
   }, []);
