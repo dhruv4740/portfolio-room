@@ -89,7 +89,8 @@ function placeWindow(win, appDef, cascade) {
 
 new ResizeObserver(() => {
   openWindows.forEach((entry) => {
-    if (!entry.restore && !entry.el.dataset.moved) placeWindow(entry.el, entry.appDef, entry.cascade);
+    if (entry.restore) fitMaximized(entry.el);
+    else if (!entry.el.dataset.moved) placeWindow(entry.el, entry.appDef, entry.cascade);
   });
 }).observe(workspace);
 

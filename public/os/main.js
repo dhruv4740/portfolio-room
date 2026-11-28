@@ -6,7 +6,7 @@ import audio from './shell/audio.js';
 import content from './shell/content.js';
 import store from './shell/store.js';
 import { initDesktop } from './shell/desktop.js';
-import { openApp } from './shell/windowManager.js';
+import { openApp, toggleMaximize } from './shell/windowManager.js';
 import { runIntro } from './intro/tear.js';
 import { initBeneathCanvas } from './shell/beneathCanvas.js';
 import apps from './shell/registry.js';
@@ -144,6 +144,9 @@ function initEmbeddedBridge() {
       }
       if(!target){const typingApp=USE_NOTEPAD?'notepad':'terminal';ctx.openApp(typingApp);target=findEditable(document.querySelector('#win-body-'+typingApp));}
       if(!target)return;
+      // Ask opened from the room keyboard fills the monitor screen.
+      const askWin=target.closest('.os-window');
+      if(askWin&&askWin.querySelector('#win-body-notepad')&&!askWin.classList.contains('maximized'))toggleMaximize('notepad');
       const event=new KeyboardEvent('keydown',{key,bubbles:true,cancelable:true});
       if(!target.dispatchEvent(event))return;
       if(target.matches('input,textarea')){
