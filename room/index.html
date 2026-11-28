@@ -100,10 +100,10 @@
       #front-door:not([data-leaving]) ~ .escape-link { visibility: hidden; }
       /* Escape hatch: plain markup, first in tab order, visible before any JS or 3D asset. */
       .escape-link {
-        position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 2147483000; white-space: nowrap;
-        padding: 10px 14px; background: #0A0A0B; color: #ececec;
-        border: 1px solid #3a3d41; border-radius: 4px;
-        font: 600 14px/1 "Space Grotesk", system-ui, sans-serif; text-decoration: none;
+        position: fixed; top: 10px; left: 12px; z-index: 2147483000; white-space: nowrap;
+        padding: 7px 10px; background: rgba(10,10,11,.55); color: #b9b9bf;
+        border: 1px solid rgba(255,255,255,.12); border-radius: 4px;
+        font: 500 12px/1 "Space Grotesk", system-ui, sans-serif; text-decoration: none;
       }
       .escape-link:hover, .escape-link:focus-visible { background: #e4572e; color: #0A0A0B; outline: 2px solid #fff; outline-offset: 2px; }
     </style>
