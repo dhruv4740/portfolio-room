@@ -12,6 +12,7 @@
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { createServer } from 'vite';
 import { projectEntries, projectPage, homeJsonLd, roomJsonLd, sitemap, robots, llmsTxt, llmsFull } from './seo-pages.mjs';
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -61,7 +62,7 @@ function workHtml(c, site, root) {
   const pick = (ids) => ids.map((id) => listed.find((p) => p.id === id)).filter(Boolean);
   const group = (title, ids) => `<h2>${title}</h2>${pick(ids).map((p) => projectBlock(p, c, site)).join('')}`;
   const blink = c.experience[0];
-  return `<div class="ssr-work"><style>body{background:#ece7de;margin:0}.ssr-work{max-width:44rem;margin:0 auto;padding:2rem 1.25rem 4rem;font:16px/1.55 system-ui,sans-serif;color:#17160f;opacity:0;animation:ssr-show 0s 6s forwards}.ssr-work a{color:#17160f}@keyframes ssr-show{to{opacity:1}}</style><noscript><style>.ssr-work{opacity:1;animation:none}</style></noscript>`
+  return `<div id="ssr-seo" class="ssr-work" hidden>`
     + `<main><h1>${esc(identity.name)}</h1><p>${esc(identity.headline)}</p><p>${esc(identity.now)}</p><p>${esc(identity.role)} · ${esc(identity.location)}</p>`
     + `<p>${[link('/resume/', 'Résumé'), link(contact.resume, 'Résumé (PDF)'), link(contact.github, contact.githubLabel), link(contact.linkedin, 'LinkedIn'), link('/room/', '3D room (laptop)')].join(' · ')}</p>`
     + `<h2>Proof</h2>${list(c.proofPoints.map((p) => `<b>${esc(p.value)}</b> ${esc(p.text)}`))}`
@@ -103,20 +104,37 @@ function contentDate(root) {
   return new Date().toISOString().slice(0, 10);
 }
 
+// Renders the real <Work /> page to HTML (build only) so the first screen paints before any script runs; the entry
+// hydrates it. Loaded through a throwaway Vite server so JSX and CSS imports resolve exactly as in the bundle.
+async function prerenderWork(root) {
+  const server = await createServer({ root, configFile: false, esbuild: { jsx: 'automatic' }, server: { middlewareMode: true, hmr: false, watch: null }, appType: 'custom', logLevel: 'silent', optimizeDeps: { noDiscovery: true, include: [] } });
+  try {
+    const Work = (await server.ssrLoadModule('/src/v3/work/Work.jsx')).default;
+    const { createElement } = await import('react');
+    const { renderToString } = await import('react-dom/server');
+    return renderToString(createElement(Work));
+  } finally { await server.close(); }
+}
+
 export default function crawlableHtml() {
   let site = 'https://dhruvkothari.com';
   let content;
+  let building = false;
+  let prerendered;
   const root = resolve(import.meta.dirname, '..');
   const load = async () => (content ??= await import(pathToFileURL(resolve(import.meta.dirname, '../src/v3/content/index.js')).href));
   return {
     name: 'crawlable-html',
-    configResolved(config) { site = (config.env.VITE_SITE_URL || site).replace(/\/$/, ''); },
+    configResolved(config) { building = config.command === 'build'; site = (config.env.VITE_SITE_URL || site).replace(/\/$/, ''); },
     async transformIndexHtml(html, ctx) {
       const c = await load();
       const skills = JSON.stringify(c.skills.map((s) => s.label));
       let out = html.replace('<!--HOME_JSONLD-->', () => `<script type="application/ld+json">${homeJsonLd(c, site, projectEntries(c, root))}</script>`);
       const path = ctx.path || '';
-      if (path === '/index.html' || path === '/') out = out.replace('<div id="root"></div>', () => `<div id="root">${workHtml(c, site, root)}</div>`);
+      if (path === '/index.html' || path === '/') {
+        prerendered ??= building ? await prerenderWork(root) : '';
+        out = out.replace('<div id="root"></div>', () => `<div id="root"${prerendered ? ' data-prerendered' : ''}>${prerendered}</div>${workHtml(c, site, root)}`);
+      }
       else if (path === '/room/index.html') out = out.replace('<!--ROOM_JSONLD-->', () => `<script type="application/ld+json">${roomJsonLd(c, site, projectEntries(c, root))}</script>`);
       else if (path === '/resume/index.html') out = out.replace('<!--RESUME_TEXT-->', () => resumeHtml(c, site));
       return out;
