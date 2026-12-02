@@ -295,7 +295,8 @@ export default function WorkspaceStage({
         // Recomputed every frame like the body: hiding them once while the
         // camera was still standing (the launchpad's phone option starts the
         // pick-up before the seat is reached) left a body with no arms.
-        model.hands.root.visible = inTheSeat && model.hands.root.userData.wanted !== false;
+        if (inTheSeat) model.hands.ensureSurface().catch(() => {});
+        model.hands.root.visible = inTheSeat && model.hands.surfaceReady && model.hands.root.userData.wanted !== false;
         // The body only renders in first person, where your own head is never
         // in view. A distance gate showed it whenever a reach leaned the
         // camera away from the seat (a close view filled with hair).
@@ -1228,6 +1229,8 @@ export default function WorkspaceStage({
         host.dataset.shadersWarm = 'ready'; host.dataset.roomRevealed = '1';
         window.dispatchEvent(new CustomEvent('workspace:revealed'));
         invalidate();
+        // Hands load after the room is interactive; compile their programs while hidden so the first pick-up does not hitch.
+        model.hands.ensureSurface().then(() => { if (disposed) return; const r = model.hands.root, v = r.visible; r.visible = true; return renderer.compileAsync(scene, camera).finally(() => { r.visible = v; }); }).then(invalidate).catch(() => {});
       });
       let entryPlayed = false;
       function startEntryPower() {

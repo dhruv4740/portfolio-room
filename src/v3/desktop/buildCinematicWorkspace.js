@@ -552,7 +552,7 @@ export function buildCinematicWorkspace(scene, options = {}) {
   // The hand rig is authored in this room's coordinates (seatedHands.js). The
   // seated figure is still modelled in the old room's, so its root maps the old
   // shoulders (0.05, 1.40, 1.23) onto BODY.shoulderMidpoint with the floor fixed.
-  const hands = seatedHands(); root.add(hands.root); hands.root.visible = true;
+  const hands = seatedHands(); root.add(hands.root); /* shown once the skinned surface has loaded (seatedHands ensureSurface) */
   const figure = buildSeatedFigure(); root.add(figure.root);
   const FIG_XZ = 0.9, FIG_Y = BODY.shoulderMidpoint[1] / 1.40;
   figure.root.scale.set(FIG_XZ, FIG_Y, FIG_XZ);
@@ -604,7 +604,7 @@ export function buildCinematicWorkspace(scene, options = {}) {
     },
     // `wanted` survives the render loop's out-of-seat gate, which used to
     // hide the hands for good when an action started before the camera sat.
-    setHandsVisible(visible) { hands.root.userData.wanted = visible; hands.root.visible = visible; },
+    setHandsVisible(visible) { hands.root.userData.wanted = visible; hands.root.visible = visible && hands.surfaceReady; },
     setEntryPower(value) {
       pendantLight.intensity = 0.85 * value;
       pendantMaterial.emissiveIntensity = 0.7 * value;
