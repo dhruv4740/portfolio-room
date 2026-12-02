@@ -7,7 +7,7 @@ import { contact } from '../content/index.js';
 const ENTRIES = [
   { label: 'Open the computer', hint: 'dhruvOS projects', to: '/os/projects' },
   { label: 'DarkSentinel', hint: 'computer app', to: '/os/darksentinel' },
-  { label: 'CrisisWatch', hint: 'computer app', to: '/os/crisiswatch' },
+  { label: 'Fact or Cap', hint: 'computer app', to: '/os/crisiswatch' },
   { label: 'Fraud detection', hint: 'computer app', to: '/os/fraud' },
   { label: 'FocusLock (desktop)', hint: 'computer app', to: '/os/focuslock' },
   { label: 'Skills', hint: 'computer app', to: '/os/skills' },

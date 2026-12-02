@@ -33,7 +33,7 @@ const shot = (p, n, name) => { const f = `${OUT}/walk-${String(n).padStart(2, '0
 const sit = async (p) => { await p.locator('[data-launchpad-action="explore-room"]').click(); await waitRoot(p, 'seated', 'true'); await p.waitForTimeout(2500); };
 const isSeated = async (p) => (await root(p, 'seated')) === 'true' && (await root(p, 'overview')) === 'false';
 const overlaps = (p) => p.evaluate(() => {
-  const sels = ['.launchpad h1', '.launchpad-line', '.launchpad-sit', '.launchpad-secondary > *', '.launchpad-pending', '.tour-caption', '.tour-end', '#ask-wrap', '.seat-exit', '.gfx-gear', '.mumbai-readout', '.escape-link', '.room-load'];
+  const sels = ['.launchpad h1', '.launchpad-line', '.launchpad-actions > *', '.launchpad-pending', '.tour-caption', '.tour-end', '#ask-wrap', '.seat-exit', '.gfx-gear', '.escape-link', '.room-load'];
   const els = [];
   for (const s of sels) for (const el of document.querySelectorAll(s)) { const r = el.getBoundingClientRect(); if (r.width > 1 && r.height > 1 && el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) els.push({ s, r }); }
   const hits = [];
@@ -51,7 +51,7 @@ const startAgain = async (t) => { await t.reload(); await t.locator('[data-testi
 const p = await newPage();
 await toStart(p);
 await step(1, 'start-1440', async (rec) => {
-  const vis = await p.evaluate(() => ['.launchpad h1', '.launchpad-line', '[data-launchpad-action="explore-room"]', '[data-launchpad-action="tour"]', '.launchpad-secondary a'].map((s) => !!document.querySelector(s)?.checkVisibility()));
+  const vis = await p.evaluate(() => ['.launchpad h1', '.launchpad-line', '[data-launchpad-action="explore-room"]', '[data-launchpad-action="tour"]', '.launchpad-actions a'].map((s) => !!document.querySelector(s)?.checkVisibility()));
   must(rec, vis.every(Boolean), 'start text/buttons visible ' + vis);
   const o = await overlaps(p); must(rec, !o.hits.length, 'overlap ' + o.hits);
   const hid = await p.evaluate(() => { const lp = document.querySelector('.launchpad-block').getBoundingClientRect(); return [...document.querySelectorAll('.workspace-marker:not(.workspace-sit)')].filter((m) => m.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })).filter((m) => { const r = m.querySelector('.workspace-marker-dot')?.getBoundingClientRect(); return r && r.left < lp.right && r.right > lp.left && r.top < lp.bottom && r.bottom > lp.top; }).map((m) => m.dataset.object); });

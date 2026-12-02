@@ -3,8 +3,8 @@
 The 3D room at `/room/`. Its job is to give someone from a job post something to play with, then send them to the work page or résumé. Anything not listed here is out of scope. Adding an object or interaction needs the owner's yes, and must pass the full checklist below.
 
 ## States
-1. **Start.** Room at a three-quarter angle. Name, one line, one main button ("Sit down"), plus two links: the tour and "Skip to résumé". Dots on the computer, phone and résumé.
-2. **Seated.** Camera at the chair. Drag to look around. Every object below can be clicked. "Résumé" sits as a small link in a corner.
+1. **Start.** Room at a three-quarter angle. Name, one short line, then one row of three buttons: "Sit down" (primary), "Take the tour" and "Résumé" (secondary). Dots on the computer, phone and résumé, with no labels until you hover one. No clock, no numbers, no other text. While the arrival camera move plays, one "Skip" pill shows top right and goes when the move ends.
+2. **Seated.** Camera at the chair. Every object below can be clicked. One top-left pill ("Work and résumé"), a "Back" pill, an "Objects" pill, the Ask pill and the settings gear. One hint ("Type, or click anything on the desk") fades after about 5 s or on the first touch. Object labels show here.
 3. **Holding or zoomed.** One object is up close. Back or Escape returns to Seated, never to Start.
 4. **Tour.** About 60 seconds of fixed steps with one caption card and pause/next/close. Closing it leaves you Seated.
 
@@ -19,6 +19,12 @@ The 3D room at `/room/`. Its job is to give someone from a job post something to
 | Lamp, blinds | Toggles them | stays Seated |
 | Coffee, headphones | Small action | stays Seated |
 
+## Buttons
+Every HTML control in the room uses the shared classes in `src/v3/tokens.css`. Same sans font, same height (40 px, 44 px on touch), fully rounded, same padding. `.btn-primary` is filled paper cream with dark ink. `.btn-secondary` is dark translucent with a 1 px cream border and cream text. `.btn-icon` is a 40 px circle (gear, close). No mono caps on buttons. New controls use these classes and add no button styles of their own.
+
+## Visitor-facing names
+The Fact or Cap app is called "Fact or Cap" everywhere a visitor sees it. "CrisisWatch" is only the repo name and URL.
+
 ## Phone layout (375 px)
 - Start: one stacked block at the bottom, nothing else on screen.
 - Tour: one caption card at a time. The Ask bubble is hidden while the tour runs.
@@ -30,7 +36,7 @@ The 3D room at `/room/`. Its job is to give someone from a job post something to
 - Normal quality: 16 ms or less per frame at 1440×900 on the owner's laptop. Low quality turns off the extras.
 
 ## Walkthrough checklist (every change, with a screenshot of each)
-1. Start view at 1440×900: text and buttons only, no overlap with the desk.
+1. Start view at 1440×900: name, one line and three buttons only, no overlap with the desk. Also clean at 1024×640 and 800×600.
 2. Sit down, then drag to look around.
 3. Type "what did you build at blink" and press Enter: Ask is maximised and answers.
 4. Escape from the monitor goes to Seated.

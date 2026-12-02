@@ -92,44 +92,29 @@
       #front-door .fd-fill { display: block; height: 100%; background: #FF5F1F; transform-origin: left; transform: scaleX(.03); }
       #front-door #front-door-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       #front-door #front-door-pct { flex: none; min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
-      #front-door .fd-choices { display: grid; gap: 12px; margin-top: 28px; }
+      #front-door .fd-choices { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 28px; }
       .fd-entering #front-door .fd-choices { display: none; }
-      #front-door .fd-choice {
-        display: block; box-sizing: border-box; width: 100%; min-height: 76px; padding: 16px 20px; text-align: left; cursor: pointer;
-        background: #141418; color: #ececec; border: 1px solid #6b6f74; border-radius: 2px; text-decoration: none;
-        font: 600 17px/1.2 "Space Grotesk", system-ui, sans-serif;
-      }
-      #front-door .fd-choice small { display: block; margin-top: 6px; font: 400 14px/1.35 "Space Grotesk", system-ui, sans-serif; color: #bdbdc4; }
-      #front-door .fd-choice--primary { background: #FF5F1F; border-color: #FF5F1F; color: #0A0A0B; }
-      #front-door .fd-choice--primary small { color: #2b1a12; }
-      #front-door .fd-choice:hover, #front-door .fd-choice:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
       #front-door .fd-note { margin: 14px 0 0; font-size: .85rem; color: #8a8a92; }
       #front-door:not([data-leaving]) ~ .escape-link { visibility: hidden; }
-      /* Escape hatch: plain markup, first in tab order, visible before any JS or 3D asset. */
-      .escape-link {
-        position: fixed; top: 10px; left: 12px; z-index: 2147483000; white-space: nowrap;
-        padding: 7px 10px; background: rgba(10,10,11,.55); color: #b9b9bf;
-        border: 1px solid rgba(255,255,255,.12); border-radius: 4px;
-        font: 500 12px/1 "Space Grotesk", system-ui, sans-serif; text-decoration: none;
-      }
-      .escape-link:hover, .escape-link:focus-visible { background: #e4572e; color: #0A0A0B; outline: 2px solid #fff; outline-offset: 2px; }
+      /* Escape hatch: plain markup, first in tab order, visible before any JS or 3D asset. Looks like every other room button (.btn in tokens.css). */
+      .escape-link { position: fixed; top: 10px; left: 12px; z-index: 2147483000; }
     </style>
   </head>
   <body>
     <div id="front-door" role="region" aria-label="Welcome">
       <div class="fd-inner">
         <p class="fd-name">Dhruv Kothari</p>
-        <p class="fd-tag">Software engineer building Android apps, Python backends and AI integrations.</p>
+        <p class="fd-tag">Software engineer. Everything on this desk works.</p>
         <div class="fd-choices">
-          <a class="fd-choice fd-choice--primary" href="/">Quick view<small>R&eacute;sum&eacute;, projects and experience on one page</small></a>
-          <button type="button" class="fd-choice" id="fd-room">3D room walkthrough<small id="fd-room-sub">A guided tour, or explore my desk yourself</small></button>
+          <a class="btn btn-primary" href="/">Quick view</a>
+          <button type="button" class="btn btn-secondary" id="fd-room">Enter the 3D room</button>
         </div>
         <div class="fd-load"><span id="front-door-label">Getting the 3D room ready</span><span id="front-door-pct">0%</span></div>
         <div class="fd-track"><i class="fd-fill" id="front-door-bar"></i></div>
       </div>
     </div>
     <noscript><style>#front-door { display: none; } #front-door ~ .escape-link { visibility: visible !important; }</style></noscript>
-    <a class="escape-link" href="/">View work and resume</a>
+    <a class="escape-link btn btn-secondary" href="/">Work and r&eacute;sum&eacute;</a>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
     <script>

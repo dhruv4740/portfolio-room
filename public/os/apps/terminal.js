@@ -171,7 +171,7 @@ export default {
           '  skills        open skills (physics)',
           '  focuslock     open focuslock desktop',
           '  darksentinel  open darksentinel threat monitor',
-          '  crisiswatch   open crisiswatch fact check',
+          '  crisiswatch   open Fact or Cap',
           '  fraud         open fraud detection dashboard',
           '  music         open music player',
           '  whoami        identity',

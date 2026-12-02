@@ -177,7 +177,7 @@ export function initDesktop(apps, ctx) {
       { label: '⊚  Skills',        action: () => ctx.openApp('skills') },
       { label: '⚡  DarkSentinel',  action: () => ctx.openApp('darksentinel') },
       { label: '🛡️  FocusLock',     action: () => ctx.openApp('focuslock') },
-      { label: '🔍  CrisisWatch',   action: () => ctx.openApp('crisiswatch') },
+      { label: '🔍  Fact or Cap',   action: () => ctx.openApp('crisiswatch') },
       { label: '⚖️  Fraud Detect',  action: () => ctx.openApp('fraud') },
       { label: '♫  Music Player',  action: () => ctx.openApp('music') },
       null,

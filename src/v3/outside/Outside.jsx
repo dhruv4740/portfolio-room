@@ -71,26 +71,26 @@ export default function Outside({ onExit }) {
   return (
     <div className="outside-root" data-testid="outside" data-mode={mode} data-level={level}>
       <canvas key={level} ref={canvas} className="outside-canvas" aria-label="A night street with a parked car" />
-      <button type="button" className="outside-back mono" data-testid="outside-back" onClick={onExit}>BACK TO THE ROOM</button>
+      <button type="button" className="btn btn-secondary outside-back" data-testid="outside-back" onClick={onExit}>Back inside</button>
       {mode === 'walk' && (
-        <div className="outside-drive mono">
+        <div className="outside-drive">
           <p>Your car is parked at the kerb.</p>
-          <button type="button" data-testid="outside-drive" onClick={drive}>DRIVE{touch ? '' : ' (E)'}</button>
+          <button type="button" className="btn btn-primary" data-testid="outside-drive" onClick={drive}>Drive</button>
         </div>
       )}
-      {mode === 'drive' && !touch && <p className="outside-hint mono">ARROW KEYS OR WASD TO DRIVE</p>}
+      {mode === 'drive' && !touch && <p className="outside-hint">Arrow keys or WASD to drive</p>}
       {mode === 'drive' && touch && (
         <div className="outside-pad" data-testid="outside-pad">
-          <div className="outside-pad-l"><button type="button" aria-label="Steer left" {...hold('left')}>&lt;</button><button type="button" aria-label="Steer right" {...hold('right')}>&gt;</button></div>
-          <div className="outside-pad-r"><button type="button" aria-label="Go" {...hold('go')}>GO</button><button type="button" aria-label="Brake" {...hold('brake')}>BRAKE</button></div>
+          <div className="outside-pad-l"><button type="button" className="btn btn-secondary btn-icon" aria-label="Steer left" {...hold('left')}>&lt;</button><button type="button" className="btn btn-secondary btn-icon" aria-label="Steer right" {...hold('right')}>&gt;</button></div>
+          <div className="outside-pad-r"><button type="button" className="btn btn-primary" aria-label="Go" {...hold('go')}>Go</button><button type="button" className="btn btn-secondary" aria-label="Brake" {...hold('brake')}>Brake</button></div>
         </div>
       )}
       {near && (
         <aside className="outside-card" data-testid="outside-card" aria-live="polite">
-          <p className="outside-card-kicker mono">{near.level}</p>
+          <p className="outside-card-kicker">{near.level}</p>
           <h2>{near.title}</h2>
           <p className="outside-card-line">{near.line}</p>
-          <a href={`/projects/${near.slug}/`} target="_blank" rel="noreferrer">Open</a>
+          <a className="btn btn-primary" href={`/projects/${near.slug}/`} target="_blank" rel="noreferrer">Open</a>
         </aside>
       )}
       <style>{CSS}</style>
@@ -100,23 +100,20 @@ export default function Outside({ onExit }) {
 
 const CSS = `
 body[data-outside] .escape-link { display:none !important; }
-.outside-root { position:fixed; inset:0; z-index:calc(var(--z-panel) + 3); background:#000; color:var(--bone,#e8dcc0); font-family:var(--font-mono, monospace); touch-action:none; user-select:none; -webkit-user-select:none; }
+.outside-root { position:fixed; inset:0; z-index:calc(var(--z-panel) + 3); background:#000; color:var(--bone,#e8dcc0); font-family:var(--font-display, system-ui, sans-serif); touch-action:none; user-select:none; -webkit-user-select:none; }
 .outside-canvas { position:absolute; inset:0; width:100%; height:100%; display:block; }
-.outside-back { position:absolute; top:12px; left:12px; min-height:44px; padding:8px 14px; font-size:12px; letter-spacing:.06em; color:var(--bone,#e8dcc0); background:rgba(13,16,17,.78); border:1px solid #555b59; cursor:pointer; }
-.outside-back:hover,.outside-back:focus-visible { border-color:var(--signal,#ff5f1f); outline:none; }
+.outside-back { position:absolute; top:12px; left:12px; }
 .outside-drive { position:absolute; left:50%; bottom:max(28px, env(safe-area-inset-bottom)); transform:translateX(-50%); display:grid; gap:10px; justify-items:center; text-align:center; font-size:13px; }
-.outside-drive p { margin:0; padding:6px 10px; background:rgba(13,16,17,.7); }
-.outside-drive button { min-height:48px; padding:10px 26px; font-size:14px; letter-spacing:.08em; color:#0a0a0b; background:var(--signal,#ff5f1f); border:0; cursor:pointer; font-weight:600; }
-.outside-hint { position:absolute; left:50%; top:20px; transform:translateX(-50%); margin:0; padding:6px 12px; font-size:11px; letter-spacing:.08em; background:rgba(13,16,17,.6); white-space:nowrap; }
-.outside-pad button { width:76px; height:76px; font-size:15px; font-weight:600; color:var(--bone,#e8dcc0); background:rgba(13,16,17,.72); border:1px solid #6a706d; border-radius:50%; touch-action:none; }
-.outside-pad button:active { background:rgba(255,176,103,.35); }
+.outside-drive p { margin:0; padding:8px 16px; border-radius:999px; background:rgba(13,16,17,.7); }
+.outside-hint { position:absolute; left:50%; top:20px; transform:translateX(-50%); margin:0; padding:8px 16px; border-radius:999px; font-size:14px; background:rgba(13,16,17,.6); white-space:nowrap; }
+.outside-pad .btn { min-width:var(--btn-h); touch-action:none; }
+.outside-pad .btn:not(.btn-icon) { min-width:88px; }
 .outside-pad-l { position:absolute; left:14px; bottom:130px; display:flex; gap:12px; }
 .outside-pad-r { position:absolute; right:14px; bottom:130px; display:grid; gap:12px; }
-.outside-card { position:absolute; left:50%; bottom:24px; transform:translateX(-50%); width:min(380px, calc(100% - 32px)); padding:14px 16px; background:rgba(13,16,17,.9); border:1px solid #555b59; border-left:3px solid #ffb067; }
+.outside-card { position:absolute; left:50%; bottom:24px; transform:translateX(-50%); width:min(380px, calc(100% - 32px)); padding:14px 16px; background:rgba(13,16,17,.9); border:1px solid #555b59; border-radius:20px; }
 .outside-card h2 { margin:2px 0 6px; font:600 17px/1.25 system-ui, sans-serif; }
-.outside-card-kicker { margin:0; font-size:10px; letter-spacing:.1em; color:#ffb067; }
+.outside-card-kicker { margin:0; font-size:12px; color:#ffb067; }
 .outside-card-line { margin:0 0 10px; font:400 13px/1.4 system-ui, sans-serif; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
-.outside-card a { display:inline-block; padding:8px 18px; font:600 13px system-ui, sans-serif; color:#0a0a0b; background:var(--bone,#e8dcc0); text-decoration:none; }
 @media (max-width:640px) { .outside-back { top:10px; left:10px; } .outside-card { bottom:auto; top:64px; } }
 @media (prefers-reduced-motion: no-preference) {
   .outside-root { animation:outside-in .28s ease-out both; }

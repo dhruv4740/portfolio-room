@@ -6,9 +6,9 @@ import fs from 'fs';
 const BASE = process.env.BASE || 'http://localhost:5191';
 const OUT = process.argv[2] || 'shots'; const TAG = process.argv[3] || 'start';
 fs.mkdirSync(OUT, { recursive: true });
-const sizes = [[1440, 900], [1366, 768], [390, 844], [375, 812]];
-const HUD = ['.launchpad h1', '.launchpad-line', '.launchpad-sit', '.launchpad-secondary > *', '.launchpad-pending', '.tour-welcome', '.tour-caption', '.tour-end',
-  '#ask-wrap', '.seat-exit', '.gfx-gear', '.gfx-panel', '.mumbai-readout', '.scan-hint', '.link-card', '.escape-link', '.room-load', '.arrival-cue', '.scan-head .scan-id', '.scan-head nav',
+const sizes = [[1440, 900], [1366, 768], [1024, 640], [800, 600], [390, 844], [375, 812]];
+const HUD = ['.launchpad h1', '.launchpad-line', '.launchpad-actions > *', '.launchpad-pending', '.tour-welcome', '.tour-caption', '.tour-end',
+  '#ask-wrap', '.seat-exit', '.gfx-gear', '.gfx-panel', '.scan-hint', '.link-card', '.escape-link', '.room-load', '.arrival-cue', '.scan-head .scan-id', '.scan-head nav',
   '.workspace-marker', '.workspace-stage[data-type-hint="1"]::before'];
 const collect = () => {
   const vis = (el) => { const r = el.getBoundingClientRect(); return r.width > 1 && r.height > 1 && el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) && r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight; };
