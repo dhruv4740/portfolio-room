@@ -24,7 +24,6 @@ import {
   markIntroSeen,
 } from '../lib/capability.js';
 
-import { LIVE_APPS_HERO } from '../lib/features.js';
 
 const TOUCH_LINK_CARD = true;
 
@@ -234,9 +233,9 @@ export default function Scan() {
   // Sit first, then pick the phone up. Starting the pick-up during the seat's
   // camera flight made its lean snap the camera straight into the chair.
   const phoneAfterSit = useRef(0);
-  const pickUpAfterSit = useCallback(() => {
+  const pickUpAfterSit = useCallback((id = 'phone') => {
     clearTimeout(phoneAfterSit.current);
-    phoneAfterSit.current = setTimeout(() => setActiveId('phone'), reduced ? 0 : 1250);
+    phoneAfterSit.current = setTimeout(() => setActiveId(id), reduced ? 0 : 1250);
   }, [reduced]);
   useEffect(() => () => clearTimeout(phoneAfterSit.current), []);
 
@@ -246,12 +245,12 @@ export default function Scan() {
       setActiveId(current => current === id ? null : current);
       return;
     }
-    if (id === 'phone' && !seated) {
+    if ((id === 'phone' || id === 'resume') && !seated) {
       cancelArrival();
       returnOrigin.current = 'overview';
-      overviewFocusAction.current = 'mobile-projects';
+      overviewFocusAction.current = 'explore-room';
       setOverviewOpen(false); setSeated(true);
-      pickUpAfterSit();
+      pickUpAfterSit(id);
       return;
     }
     lastTrigger.current = document.activeElement;
@@ -264,7 +263,7 @@ export default function Scan() {
     launchLocked.current = true;
     returnOrigin.current = origin;
     lastTrigger.current = trigger || document.activeElement;
-    overviewFocusAction.current = trigger?.dataset?.launchpadAction || 'desktop-projects';
+    overviewFocusAction.current = trigger?.dataset?.launchpadAction || 'explore-room';
     setOverviewOpen(false);
     return true;
   }, [cancelArrival, screenPhase]);
@@ -290,7 +289,7 @@ export default function Scan() {
   const handleOpenPhone = useCallback((event) => {
     if (!beginLaunch('overview', event.currentTarget)) return;
     setSeated(true);
-    pickUpAfterSit();
+    pickUpAfterSit('phone');
   }, [beginLaunch, pickUpAfterSit]);
 
   const handleOpenContact = useCallback((event) => {
@@ -431,7 +430,7 @@ export default function Scan() {
     const fake = (action) => ({ currentTarget: document.querySelector(`[data-launchpad-action="${action}"]`) });
     if (kind === 'about') { setAboutOpen(true); return undefined; }
     if (kind === 'contact') { handleOpenContact(fake('contact')); return undefined; }
-    if ((kind === 'os' || kind === 'phone') && arg && TOUCH_LINK_CARD && window.matchMedia('(pointer:coarse)').matches) {
+    if ((kind === 'os' || kind === 'phone') && arg && TOUCH_LINK_CARD && window.matchMedia('(pointer:coarse)').matches && !document.body.hasAttribute('data-tour-open')) {
       // Touch: a shared project link does not launch an app under the visitor's thumb.
       // Show what it opens and let them tap. Set TOUCH_LINK_CARD=false to restore auto-open.
       const project = projects.find((p) => p.id === (arg === 'basketproof' ? 'basket' : arg));
@@ -590,6 +589,12 @@ export default function Scan() {
   // hidden page pauses it too; modifier keys (Alt-Tab) are ignored.
   const [tour, setTour] = useState(null); // null | { step, paused, done }
   const tourApi = useRef({});
+  // Lets phone CSS hide the Ask pill while the tour runs.
+  useEffect(() => {
+    document.body.toggleAttribute('data-tour-open', !!tour);
+    return () => document.body.removeAttribute('data-tour-open');
+  }, [tour]);
+
   tourApi.current = { navigate, handleLeaveScreen, handleSelect, screenPhase, activeId, seated };
   // id bumps on every step change or stop, so a stale step's waits give up.
   const tourRun = useRef({ id: 0, step: 0, timer: 0, holdStart: 0, remaining: 0, paused: false, autoPaused: false });
@@ -865,31 +870,19 @@ export default function Scan() {
       )}
 
       {introDone && overviewOpen && screenPhase === 'room' && !error && (
-        <section className="launchpad" aria-labelledby="launchpad-name" data-testid="room-overview">
-          <p className="launchpad-kicker mono">WELCOME TO THE WORKSPACE</p>
-          <h1 id="launchpad-name">{identity.name}</h1>
-          <p className="launchpad-role mono">{identity.role} · {identity.location}</p>
-          <p className="launchpad-statement">{identity.statement}</p>
-          <div className="launchpad-actions">
-            {LIVE_APPS_HERO && (
-              <button className="launchpad-primary launchpad-live" data-launchpad-action="desktop-projects" onClick={gate(handleLaunchDesktop)}>
-                <span className="mono">TRY MY LIVE APPS</span><small>Real, running builds, not mockups. Opens the project list on the monitor.</small>
-              </button>
-            )}
-            <button className="launchpad-primary" data-launchpad-action="tour" onClick={gate(startTour)}>
-              <span className="mono">TAKE THE GUIDED TOUR</span><small>A short walk through the room. No clicking needed.</small>
+        <section className="launchpad" aria-labelledby="launchpad-name" data-testid="room-overview" data-welcome={welcomeOn ? '1' : undefined}>
+          <div className="launchpad-block">
+            <h1 id="launchpad-name">{identity.name}</h1>
+            <p className="launchpad-line">Software engineer in Mumbai. Everything on this desk works.</p>
+            <button className="launchpad-sit" data-launchpad-action="explore-room" onClick={gate(handleExploreRoom)}>
+              Sit down <span aria-hidden="true">→</span>
             </button>
-            <button className="launchpad-secondary" data-launchpad-action="explore-room" onClick={gate(handleExploreRoom)}>
-              <span className="mono">LOOK AROUND YOURSELF</span><small>Click the monitor, phone and keyboard to open things.</small>
-            </button>
-            <Link className="launchpad-quick mono" to="/work" onClick={cancelArrival}>Skip the 3D: résumé &amp; projects →</Link>
-            <details className="launchpad-extra mono">
-              <summary>{LIVE_APPS_HERO ? 'More: phone demos' : 'More: live apps, phone demos'}</summary>
-              {!LIVE_APPS_HERO && <button data-launchpad-action="desktop-projects" onClick={gate(handleLaunchDesktop)}>Live apps on the computer</button>}
-              <button data-launchpad-action="mobile-projects" onClick={gate(handleOpenPhone)}>Demos on the phone</button>
-            </details>
+            <div className="launchpad-secondary mono">
+              <button type="button" data-launchpad-action="tour" onClick={gate(startTour)}>Take the 60s tour</button>
+              <Link to="/work" onClick={cancelArrival}>Skip to résumé</Link>
+            </div>
+            {!roomRevealed && <p className="launchpad-pending mono" role="status">{queuedAction ? 'Getting the room ready. Your choice starts by itself.' : 'The 3D room is loading.'}</p>}
           </div>
-          {!roomRevealed && <p className="launchpad-pending mono" role="status">{queuedAction ? 'PREPARING THE ROOM… YOUR CHOICE STARTS AUTOMATICALLY' : 'THE 3D ROOM IS LOADING…'}</p>}
         </section>
       )}
 
@@ -1059,24 +1052,26 @@ export default function Scan() {
 
 const css = `
 .launchpad { position:absolute; inset:0; z-index:var(--z-panel); pointer-events:none; color:var(--bone); animation:launchpad-in .6s var(--ease) both; }
+.launchpad::before { content:''; position:absolute; inset:0; background:linear-gradient(90deg, rgba(8,9,11,.82) 0%, rgba(8,9,11,.35) 30%, rgba(8,9,11,0) 46%); }
+.launchpad-block { position:absolute; left:var(--gutter); bottom:56px; width:min(340px, calc(100vw - 2*var(--gutter))); }
+.launchpad[data-welcome] .launchpad-block { display:none; }
+/* The tour has its own caption and exit, so the seat bar and typing hint stay out of its way. */
+body[data-tour-open] .seat-exit, body[data-tour-open] .workspace-stage[data-type-hint="1"]::before { display:none; }
+.launchpad h1 { margin:0; font-size:clamp(34px,3.6vw,52px); font-weight:500; line-height:1; letter-spacing:-.04em; text-shadow:0 2px 18px #000; }
+.launchpad-line { margin:12px 0 22px; color:#d3d4cc; font-size:15px; line-height:1.45; text-shadow:0 1px 12px #000; }
+.launchpad-sit { pointer-events:auto; display:inline-flex; align-items:center; justify-content:center; gap:12px; min-height:56px; padding:14px 28px; border:1px solid var(--bone); background:var(--bone); color:#101213; font-size:18px; font-weight:600; letter-spacing:.01em; transition:transform .18s, box-shadow .18s; }
+.launchpad-sit span { transition:transform .18s; }
+.launchpad-sit:hover span,.launchpad-sit:focus-visible span { transform:translateX(4px); }
+.launchpad-sit:focus-visible,.launchpad-secondary a:focus-visible,.launchpad-secondary button:focus-visible { outline:2px solid var(--signal); outline-offset:3px; }
+.launchpad-secondary { font-family:var(--font-mono); display:flex; flex-wrap:wrap; gap:6px 22px; margin-top:14px; font-size:12.5px; letter-spacing:.08em; }
+.launchpad-secondary a,.launchpad-secondary button { font:inherit; pointer-events:auto; display:inline-flex; align-items:center; min-height:44px; padding:0; color:#F2EEE6; text-decoration:underline; text-underline-offset:4px; text-decoration-color:rgba(242,238,230,.4); }
+.launchpad-secondary a { color:#b7b9b2; }
+.launchpad-secondary a:hover,.launchpad-secondary button:hover { text-decoration-color:currentColor; }
+.launchpad-pending { margin:8px 0 0; color:#d3d4cc; font-size:11px; letter-spacing:.06em; text-shadow:0 1px 10px #000; }
 .arrival-cue { position:absolute; top:78px; right:var(--gutter); z-index:var(--z-panel); display:flex; align-items:center; gap:.75rem; padding:7px 9px; border:1px solid color-mix(in srgb, var(--dim) 70%, transparent); background:color-mix(in srgb, var(--void) 82%, transparent); color:var(--dim); pointer-events:auto; }
 .arrival-cue-label { font-size:10px; letter-spacing:.16em; }
 .arrival-skip { min-height:44px; padding:8px 14px; border:1px solid #8a908c; color:#F2EEE6; font-size:12px; letter-spacing:.12em; }
 .arrival-skip:hover,.arrival-skip:focus-visible { border-color:var(--signal); color:var(--signal); }
-.launchpad > * { position:absolute; left:var(--gutter); }
-.launchpad-kicker { top:32px; color:#b7b9b2; font-size:11px; letter-spacing:.18em; }
-.launchpad h1 { top:56px; margin:0; font-size:clamp(30px,3.5vw,52px); font-weight:500; line-height:1; letter-spacing:-.04em; text-shadow:0 2px 18px #000; }
-.launchpad-role { top:118px; color:#c0c2bd; font-size:11px; letter-spacing:.12em; text-transform:uppercase; }
-.launchpad-statement { top:146px; width:420px; max-width:calc(100vw - 64px); margin:0; color:#d3d4cc; font-size:14px; line-height:1.55; text-shadow:0 1px 12px #000; }
-.launchpad-actions { top:222px; width:372px; max-width:calc(100vw - 2*var(--gutter)); display:flex; flex-direction:column; gap:8px; pointer-events:auto; }
-.launchpad-actions button { position:relative; min-height:64px; padding:13px 18px 13px 58px; border:1px solid #555b59; color:var(--bone); background:rgba(16,20,21,.92); text-align:left; transition:transform .18s,border-color .18s; }
-.launchpad-actions button:first-child { border-left:2px solid var(--signal); }
-.launchpad-actions button.launchpad-live { background:var(--bone); color:#101213; border-color:var(--bone); }
-.launchpad-actions button.launchpad-live small { color:#3a403d; }
-.launchpad-actions button:hover,.launchpad-actions button:focus-visible { border-color:var(--bone); transform:translateX(4px); }
-.launchpad-actions kbd { position:absolute; left:16px; top:50%; transform:translateY(-50%); width:26px; height:26px; display:grid; place-items:center; border:1px solid #6b716e; color:#d3d4cc; font-size:12px; }
-.launchpad-actions span { display:block; font-size:14px; letter-spacing:.10em; }
-.launchpad-actions small { display:block; margin-top:5px; color:#b2b7b4; font-size:12.5px; }
 .room-load { position:fixed; left:0; right:0; top:0; z-index:calc(var(--z-panel) + 1); height:2px; background:#1d2122; pointer-events:none; }
 .room-load i { position:absolute; inset:0; background:var(--signal); transform-origin:left; transition:transform .25s; }
 .room-load span { position:absolute; top:8px; left:50%; transform:translateX(-50%); width:34ch; text-align:center; font-variant-numeric:tabular-nums; white-space:nowrap; color:#9ea39f; font-size:10px; letter-spacing:.16em; }
@@ -1124,7 +1119,6 @@ const css = `
 .about-close { position:absolute; top:14px; right:14px; color:#b7b9b2; font-size:11px; letter-spacing:.1em; min-height:32px; }
 .about-links { display:flex; gap:20px; margin-top:22px; font-size:12px; letter-spacing:.1em; }
 .about-links a { color:var(--bone); }
-.launchpad-pending { top:auto; bottom:28px; margin:0; color:#d3d4cc; font-size:11px; letter-spacing:.14em; text-shadow:0 1px 10px #000; }
 .tour-welcome { position:fixed; left:var(--gutter); bottom:64px; z-index:calc(var(--z-panel) + 3); width:min(420px, calc(100vw - 2*var(--gutter))); padding:18px 20px; border:1px solid #555b59; border-left:2px solid var(--signal); background:rgba(13,16,17,.94); color:var(--bone); pointer-events:auto; }
 @media (prefers-reduced-motion: no-preference) { .tour-welcome { animation:launchpad-in .4s var(--ease) both; } }
 .tour-welcome p { margin:0; font-size:14px; line-height:1.5; color:#d3d4cc; }
@@ -1134,30 +1128,9 @@ const css = `
 .tour-welcome-actions button { min-height:44px; padding:10px 16px; font-size:13px; letter-spacing:.06em; border:1px solid #8a908c; color:var(--bone); background:transparent; }
 .tour-welcome-actions .tour-welcome-primary { background:var(--signal); border-color:var(--signal); color:#0A0A0B; font-weight:600; }
 .tour-welcome-actions button:hover,.tour-welcome-actions button:focus-visible { border-color:var(--bone); }
-.launchpad-links { top:36px; left:auto; right:var(--gutter); display:flex; gap:24px; font-size:12px; letter-spacing:.1em; pointer-events:auto; }
-.launchpad-links a,.launchpad-links button { color:var(--bone); min-height:32px; }
 @keyframes launchpad-in { from { opacity:0; } }
-@media(max-height:650px) { .launchpad-statement { display:none; } .launchpad-actions {top:136px;} .launchpad-actions button {min-height:52px;padding-top:8px;padding-bottom:8px;} .launchpad h1 {font-size:30px;} .launchpad-role {top:98px;} }
 body[data-launchpad-open] .escape-link { display:none; }
-.launchpad-actions { width:min(420px,calc(100vw - 2*var(--gutter))); }
-.launchpad-actions a, .launchpad-actions button { position:relative; display:block; min-height:64px; padding:14px 20px; text-align:left; text-decoration:none; transition:transform .18s,border-color .18s,background .18s; }
-.launchpad-actions .launchpad-primary { background:var(--signal); color:#0A0A0B; border:1px solid var(--signal); }
-.launchpad-actions .launchpad-primary span { color:#0A0A0B; font-size:15px; font-weight:600; letter-spacing:.08em; }
-.launchpad-actions .launchpad-primary small { color:#2b1a12; }
-.launchpad-actions .launchpad-primary:hover,.launchpad-actions .launchpad-primary:focus-visible { background:var(--bone); border-color:var(--bone); transform:translateX(4px); }
-.launchpad-actions .launchpad-secondary { padding-left:20px; }
-.launchpad-actions .launchpad-secondary span { color:#F2EEE6; }
-.launchpad-quick { display:flex; align-items:center; min-height:44px; color:#F2EEE6; font-size:13px; letter-spacing:.06em; text-decoration:underline; text-underline-offset:3px; }
-.launchpad-extra { color:#b7b9b2; font-size:13px; letter-spacing:.06em; }
-.launchpad-extra summary { display:flex; align-items:center; min-height:44px; cursor:pointer; text-decoration:underline; text-underline-offset:3px; }
-.launchpad-extra button { display:block; width:100%; min-height:44px; margin-top:6px; padding:8px 16px; color:#F2EEE6; background:rgba(10,10,11,.72); border:1px solid #8a908c; text-align:left; }
 @media(max-height:450px) { .scan-hint { display:none; } }
-.launchpad-more { top:400px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; pointer-events:auto; font-size:13px; letter-spacing:.08em; color:#b7b9b2; }
-.launchpad-more button { color:#F2EEE6; background:rgba(10,10,11,.72); border:1px solid #8a908c; border-radius:999px; padding:9px 16px; min-height:44px; backdrop-filter:blur(6px); }
-.launchpad-more button:hover,.launchpad-more button:focus-visible { color:var(--signal); border-color:var(--signal); }
-@media(max-height:650px) { .launchpad-more {top:284px;} }
-@media(max-height:450px) { .launchpad-kicker {display:none;} .launchpad h1 {top:20px;font-size:26px;} .launchpad-role {top:54px;} .launchpad-actions {top:84px;} .launchpad-more {top:226px;} .launchpad-actions a,.launchpad-actions button {min-height:52px;padding:8px 16px;} }
-@media(max-height:450px) { .launchpad-actions small { display:none; } .launchpad-actions a,.launchpad-actions button,.launchpad-extra summary { min-height:44px; padding-top:6px; padding-bottom:6px; } body[data-launchpad-open] .mumbai-readout { display:none; } }
 @media(pointer:coarse) and (max-height:450px) { .escape-link { display:none !important; } }
 /* On a phone the monitor fills the screen and its own BACK TO ROOM bar sits where this link floats. */
 @media(max-width:600px) { body:has([data-testid="dhruv-os-frame"]) .escape-link { display:none; } }
@@ -1295,11 +1268,19 @@ body[data-launchpad-open] .escape-link { display:none; }
 
 @media (max-width: 640px) {
   .scan-hint { display: none; }
+  .launchpad::before { background:linear-gradient(0deg, rgba(8,9,11,.92) 0%, rgba(8,9,11,.6) 40%, rgba(8,9,11,0) 65%); }
+  .launchpad-block { left:20px; right:20px; bottom:24px; width:auto; }
+  .launchpad h1 { font-size:38px; }
+  .launchpad-line { margin:10px 0 18px; font-size:16px; }
+  .launchpad-sit { display:flex; width:100%; }
+  .launchpad-secondary { justify-content:center; margin-top:8px; }
+  /* Start and the tour show nothing else on a phone: the Ask pill waits. */
+  body[data-launchpad-open] #ask-pill-root, body[data-tour-open] #ask-pill-root { display:none; }
+  .tour-caption { bottom:max(16px, env(safe-area-inset-bottom)); }
+  /* Seated: the bar drops to one row under the Ask pill (which sits 68px up), and the pill steps aside while the bar is open and tall. */
+  .seat-exit { bottom:max(16px, env(safe-area-inset-bottom)); left:16px; max-width:calc(100% - 32px); }
+  .seat-exit button { white-space:nowrap; }
+  body:has(.seat-exit[data-open="true"]) #ask-pill-root { display:none; }
   .launchpad { inset:0; width:100%; }
-  .launchpad-role {max-width:240px;line-height:1.6;}
-  .launchpad-statement {display:none;}
-  .launchpad-actions { top:auto; bottom:16px; gap:6px; }
-  @media (min-height:560px) { .launchpad-actions { bottom:124px; } } /* clears the Ask pill (bottom:68px + 46px tall) */
-  .launchpad-actions button { min-height:52px; padding:8px 12px 8px 50px; } .launchpad-actions small { font-size:11.5px; }
 }
 `;

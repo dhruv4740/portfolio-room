@@ -200,6 +200,7 @@ export default function WorkspaceStage({
         // phone projects. Measured before any marker write, so no forced layout.
         const overview = document.querySelector('[data-testid="room-overview"]');
         const blockers = overview ? [...overview.querySelectorAll(':scope > :not(.launchpad-actions), .launchpad-actions > *')].map(c => c.getBoundingClientRect()).filter(r => r.width && r.height) : [];
+        const welcome = document.querySelector('.tour-welcome')?.getBoundingClientRect(); if (welcome) blockers.push(welcome);
         const sizes = new Map([...markerRefs.current].map(([id, el]) => [id, el ? [el.offsetWidth, el.offsetHeight] : [0, 0]]));
         const shown = [];
         for (const [id, el] of markerRefs.current) {
@@ -210,7 +211,7 @@ export default function WorkspaceStage({
           if (id === 'monitor') projected.add(MONITOR_MARKER_OFFSET);
           projected.project(camera);
           const holding = !!state.current.activeAnchorId || (host.dataset.actionState && host.dataset.actionState !== 'idle') || (host.dataset.phoneState && host.dataset.phoneState !== 'desk');
-          let visible = state.current.phase === 'room' && !holding && (state.current.seated ? id !== 'chair' && id !== state.current.activeAnchorId : ['monitor','phone','chair'].includes(id)) && projected.z < 1 && Math.abs(projected.x) < 0.94 && Math.abs(projected.y) < 0.88;
+          let visible = state.current.phase === 'room' && !holding && (state.current.seated ? id !== 'chair' && id !== state.current.activeAnchorId : ['monitor','phone','resume','chair'].includes(id)) && projected.z < 1 && Math.abs(projected.x) < 0.94 && Math.abs(projected.y) < 0.88;
           const x = (projected.x * 0.5 + 0.5) * rect.width;
           const y = (-projected.y * 0.5 + 0.5) * rect.height;
           // A marker under the overview's copy is unreadable and steals its clicks.
@@ -1473,7 +1474,7 @@ export default function WorkspaceStage({
           className={`anchor-marker workspace-marker${activeAnchorId === anchor.id ? ' is-active' : ''}`}
           data-object={anchor.id} data-order={index} aria-label={anchor.label}
           onClick={() => {
-            if (!seated && !['phone','monitor'].includes(anchor.id)) return;
+            if (!seated && !['phone','monitor','resume'].includes(anchor.id)) return;
             // The monitor goes straight in; the window only opens/closes (contact
             // info lives on the CONTACT button).
             if (anchor.id === 'monitor' && callbacks.current.onEnterScreen) callbacks.current.onEnterScreen();
