@@ -18,7 +18,7 @@ async function run(tag, { w, h, touch, quality }) {
   await p.locator('[data-testid="room-overview"]').waitFor({ timeout: 90000 });
   await p.waitForFunction(() => document.querySelector('.workspace-stage')?.dataset.roomRevealed === '1', null, { timeout: 90000 });
   await p.waitForTimeout(2500);
-  const shot = (n) => p.screenshot({ path: `${OUT}/outside-${tag}-${n}.png` });
+  const shot = (n) => p.screenshot({ path: `${OUT}/outside2-${tag}-${n}.png` });
   const seated = () => p.evaluate(() => { const r = document.querySelector('.scan-root')?.dataset; return r?.seated === 'true' && r?.overview === 'false'; });
   await p.locator('[data-launchpad-action="explore-room"]').click();
   await p.waitForFunction(() => document.querySelector('.scan-root')?.dataset.seated === 'true', null, { timeout: 15000 });
@@ -51,12 +51,14 @@ async function run(tag, { w, h, touch, quality }) {
   must(card, `${tag} sign card shown`);
   if (touch) await p.locator('[aria-label="Go"]').dispatchEvent('pointerup', { pointerId: 1, pointerType: 'touch' }); else await p.keyboard.up('ArrowUp');
   // Frame time: drive for 4 more seconds from a fresh count.
+  const cdp = await ctx.newCDPSession(p); await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
   const st0 = await p.evaluate(() => window.__outside.stats());
   if (!touch) { await p.keyboard.down('ArrowUp'); await p.keyboard.down('ArrowLeft'); }
   await p.waitForTimeout(4000);
   if (!touch) { await p.keyboard.up('ArrowLeft'); await p.keyboard.up('ArrowUp'); }
   const st1 = await p.evaluate(() => window.__outside.stats());
-  console.log(`INFO ${tag} level=${st1.level} pr=${st1.pixelRatio} lamps=${st1.lamps} lights=${st1.lights} avgFrameMs=${((st1.ms - st0.ms) / (st1.frames - st0.frames)).toFixed(2)} frames=${st1.frames - st0.frames}`);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+  console.log(`INFO ${tag} level=${st1.level} pr=${st1.pixelRatio} lamps=${st1.lamps} lights=${st1.lights} avgFrameMs(cpu x4)=${((st1.ms - st0.ms) / (st1.frames - st0.frames)).toFixed(2)} frames=${st1.frames - st0.frames} renderCallMs=${((st1.rms - st0.rms) / (st1.frames - st0.frames)).toFixed(2)}`);
   if (quality === 'low') must(st1.lights === 0, `${tag} Low has no dynamic lights`);
   if (!touch) {
     must(await p.locator('.gfx-gear').isVisible(), `${tag} graphics gear visible outside`);
@@ -73,6 +75,7 @@ async function run(tag, { w, h, touch, quality }) {
 await run('1440', { w: 1440, h: 900 });
 await run('390', { w: 390, h: 844, touch: true });
 await run('high', { w: 1440, h: 900, quality: 'high' });
+await run('medium', { w: 1440, h: 900, quality: 'medium' });
 await run('low', { w: 1440, h: 900, quality: 'low' });
 await b.close();
 console.log(failed ? `FAILED ${failed}` : 'ALL PASS');
