@@ -56,6 +56,8 @@
 
     <!-- Space Grotesk and JetBrains Mono, latin subset, self-hosted from public/fonts/
          (Google Fonts v22 / v24 variable files): no third-party connection before first paint. -->
+    <!-- Still of the start view (public/media/room-poster.jpg, ~55 KB): the front door paints it at once and the live canvas fades in over it. -->
+    <link rel="preload" href="/media/room-poster.jpg" as="image" fetchpriority="high" />
     <link rel="preload" href="/fonts/space-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin />
     <style>
       @font-face { font-family: 'Space Grotesk'; font-style: normal; font-weight: 300 700; font-display: swap; src: url(/fonts/space-grotesk-latin.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
@@ -72,10 +74,15 @@
       #front-door {
         position: fixed; inset: 0; z-index: 2147482000;
         display: flex; align-items: center; justify-content: center;
-        background: #0A0A0B; color: #ececec; padding: 24px;
+        background: #0A0A0B url(/media/room-poster.jpg) center / cover no-repeat; color: #ececec; padding: 24px;
         font-family: "Space Grotesk", system-ui, sans-serif;
         transition: opacity .5s ease;
       }
+      /* Poster stays opaque while the canvas fades in (.7s), then goes; the text and bar leave first. */
+      #front-door[data-leaving] { transition: opacity .4s ease .7s; }
+      #front-door .fd-inner { position: relative; isolation: isolate; transition: opacity .25s ease; }
+      #front-door[data-leaving] .fd-inner { opacity: 0; }
+      #front-door .fd-inner::before { content: ""; position: absolute; inset: -140px -200px; z-index: -1; background: radial-gradient(closest-side, rgba(10,10,11,.82), rgba(10,10,11,0)); }
       .no-door #front-door { display: none; }
       #front-door .fd-inner { width: min(520px, 100%); }
       #front-door .fd-name { font-size: clamp(2.2rem, 7vw, 3.4rem); font-weight: 500; letter-spacing: -0.03em; line-height: 1.05; margin: 0; }
