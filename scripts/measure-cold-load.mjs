@@ -15,7 +15,7 @@ await p.addInitScript(() => {
   window.__f = []; window.__lt = []; window.__ev = {};
   const mark = (k) => { if (!(k in window.__ev)) window.__ev[k] = performance.now(); };
   const tick = t => { window.__f.push(t); requestAnimationFrame(tick);
-    const lp = document.querySelector('[data-launchpad-action="desktop-projects"]'); if (lp) mark('launchpadInDom');
+    const lp = document.querySelector('[data-launchpad-action="explore-room"]'); if (lp) mark('launchpadInDom');
     const st = document.querySelector('.workspace-stage'); if (st) { mark('stage'); for (const k of ['winterCity', 'shadersWarm', 'roomBake', 'roomRevealed']) if (st.dataset[k]) mark(k + ':' + st.dataset[k]); }
   }; requestAnimationFrame(tick);
   try { new PerformanceObserver(l => { for (const e of l.getEntries()) window.__lt.push([e.startTime, e.duration]); }).observe({ type: 'longtask', buffered: true }); } catch {}
