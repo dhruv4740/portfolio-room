@@ -734,11 +734,17 @@ export default function Scan() {
         if (returnOrigin.current === 'overview') returnToOverview();
         else pendingFocus.current = true;
       } else if (activeId) handleClose();
+      else if (seated && liveMonitor && !overviewOpen) {
+        // Typing at the keyboard zooms toward the monitor; Escape relaxes that view first and stays seated.
+        e.preventDefault();
+        setLiveMonitor(false);
+        setTimeout(() => window.dispatchEvent(new Event('workspace:typing-end')), 0);
+      }
       else if (seated && !overviewOpen) returnToOverview();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [activeId, cancelArrival, handleClose, handleLeaveScreen, overviewOpen, returnToOverview, screenPhase, seated]);
+  }, [activeId, cancelArrival, handleClose, handleLeaveScreen, liveMonitor, overviewOpen, returnToOverview, screenPhase, seated]);
 
   // The destination is prepared before the camera handoff commits. If the
   // child never answers, restore the room instead of leaving an inert overlay.

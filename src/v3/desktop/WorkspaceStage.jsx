@@ -1156,6 +1156,8 @@ export default function WorkspaceStage({
         physicalKey(event);
       }
       window.addEventListener('keydown', windowKey);
+      function typingEnd() { clearTimeout(easeBack); if (!extraHeld && !state.current.activeAnchorId) fly(); }
+      window.addEventListener('workspace:typing-end', typingEnd);
       renderer.domElement.addEventListener('pointerdown', pointerDown);
       renderer.domElement.addEventListener('pointermove', pointerMove);
       renderer.domElement.addEventListener('wheel', wheelZoom, { passive: false });
@@ -1421,7 +1423,7 @@ export default function WorkspaceStage({
       return () => {
         disposed = true; director?.cancel();afterHours?.dispose();atmosphere?.dispose();entryTimers.forEach(clearTimeout); rig?.dispose(); action?.kill(); cancelAnimationFrame(raf); tween?.kill(); resizeObserver?.disconnect();
         document.removeEventListener('visibilitychange', refresh);
-        renderer.domElement.removeEventListener('keydown', physicalKey); window.removeEventListener('keydown', windowKey); clearInterval(hintTimer); clearTimeout(easeBack);
+        renderer.domElement.removeEventListener('keydown', physicalKey); window.removeEventListener('keydown', windowKey); window.removeEventListener('workspace:typing-end', typingEnd); clearInterval(hintTimer); clearTimeout(easeBack);
         renderer.domElement.removeEventListener('pointerdown', pointerDown);
         renderer.domElement.removeEventListener('pointermove', pointerMove);
         renderer.domElement.removeEventListener('wheel', wheelZoom);
