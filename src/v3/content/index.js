@@ -277,7 +277,7 @@ export const projects = [
   },
   {
     id: 'crisiswatch',
-    name: 'CrisisWatch',
+    name: 'Fact or Cap',
     year: 2025,
     kind: 'product',
     tagline: 'Claim verification for a misinformation-heavy feed.',
