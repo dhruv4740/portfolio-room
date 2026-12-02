@@ -13,15 +13,23 @@ const sameText = (a, b) => String(a || '').trim().toLowerCase() === String(b || 
 
 // Short title hooks, written once here. Each page title is "<Name>: <hook> | Dhruv Kothari".
 const HOOKS = {
-  blink: 'outreach, link building and AI-search tracking',
-  focuslock: 'screen-time limiter for Android and Windows',
-  expense: 'Android app that logs spending from your payment texts',
-  basket: 'grocery cart totals after fees',
-  darksentinel: 'dark-web traffic monitor, top 5 hackathon finalist',
-  hexfence: 'wallet guard against lookalike address scams',
-  portfolio3d: 'a studio room that runs live project demos',
-  blackout: 'Android app that keeps an OLED screen black while audio plays',
+  blink: 'internship tools',
+  focuslock: 'screen-time limiter',
+  expense: 'Android spending tracker',
+  basket: 'grocery cart totals',
+  darksentinel: 'dark-web traffic monitor',
+  hexfence: 'lookalike address guard',
+  portfolio3d: 'live demo room',
+  blackout: 'keeps OLED black for audio',
 };
+
+// First one or two sentences of the answer summary that fit a search snippet.
+function snippet(text, max = 200) {
+  const parts = String(text || '').split(/(?<=\.)\s+/);
+  let out = '';
+  for (const p of parts) { const next = out ? `${out} ${p}` : p; if (next.length > max) break; out = next; }
+  return out || parts[0];
+}
 
 const CASE_SECTIONS = [['problem', 'Problem'], ['decisions', 'Decisions'], ['broke', 'What broke'], ['result', 'Result']];
 
@@ -58,7 +66,8 @@ export function projectEntries(c, root) {
     }
     e.sections = e.sections.filter(([, items]) => items.length);
     e.title = `${e.name}: ${HOOKS[id]} | ${c.identity.name}`;
-    e.desc = (id === 'blink' ? c.experience[0].detail : (c.projects.find((x) => x.id === id).summary || e.lead));
+    e.answer = c.answerSummaries?.[id] || '';
+    e.desc = e.answer ? snippet(e.answer) : (id === 'blink' ? c.experience[0].detail : (c.projects.find((x) => x.id === id).summary || e.lead));
     e.image = existsSync(resolve(root, `public/previews/${id}.jpg`)) ? `/previews/${id}.jpg` : '';
     out.push(e);
   }
@@ -80,7 +89,7 @@ a{color:var(--ink);text-underline-offset:3px}a:hover{color:var(--acc)}a:focus-vi
 .crumbs{font-size:14px;color:var(--mute);margin:0 0 28px}
 .crumbs a{color:inherit}
 h1{font-size:clamp(32px,6vw,46px);line-height:1.1;letter-spacing:-.025em;font-weight:600;margin:0 0 12px}
-.lead{font-size:19px;color:var(--ink2);margin:0 0 8px}
+.lead{font-size:19px;max-width:40rem;color:var(--ink2);margin:0 0 8px}
 .meta{font-size:14px;color:var(--mute);margin:0 0 28px}
 h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);font-weight:500;margin:36px 0 10px}
 p{margin:0 0 14px}ul{margin:0 0 14px;padding-left:22px}li{margin:0 0 8px}
@@ -113,12 +122,17 @@ export function projectPage(e, all, c, site) {
     ? { '@type': 'SoftwareSourceCode', name: e.name, description: e.desc, url, codeRepositoryUrl: e.github, programmingLanguage: e.tech, author: person }
     : { '@type': 'SoftwareApplication', name: e.name, description: e.desc, url, author: person };
   if (e.image) thing.image = img;
-  const jsonld = { '@context': 'https://schema.org', '@graph': [crumbs, thing] };
+  thing['@id'] = `${url}#project`;
+  thing.dateCreated = String(e.year);
+  thing.mainEntityOfPage = { '@id': `${url}#webpage` };
+  const webpage = { '@type': 'WebPage', '@id': `${url}#webpage`, url, name: e.title, description: e.desc, isPartOf: { '@id': `${site}/#website` }, about: { '@id': `${url}#project` }, breadcrumb: { '@id': `${url}#breadcrumb` } };
+  crumbs['@id'] = `${url}#breadcrumb`;
+  const jsonld = { '@context': 'https://schema.org', '@graph': [crumbs, webpage, thing] };
   const others = all.filter((x) => x.id !== e.id);
   const body = `<main class="wrap">
-<div class="top"><p class="crumbs"><a href="/">Home</a> / <a href="/#work-main">Projects</a> / ${esc(e.name)}</p><nav aria-label="Contact"><a href="${esc(c.contact.resume)}">Résumé</a><a href="mailto:${esc(c.contact.email)}">Email</a></nav></div>
+<div class="top"><p class="crumbs"><a href="/">Home</a> / <a href="/#work-main">Projects</a> / ${esc(e.name)}</p><nav aria-label="Contact"><a href="${esc(c.contact.resume)}">Résumé</a><!--email_off--><a href="mailto:${esc(c.contact.email)}">Email</a><!--/email_off--></nav></div>
 <h1>${esc(e.name)}</h1>
-<p class="lead">${esc(e.lead)}</p>
+<p class="lead">${esc(e.answer || e.lead)}</p>
 ${e.meta ? `<p class="meta">${esc(e.meta)}</p>` : ''}
 ${e.overview ? `<h2>Overview</h2><p>${esc(e.overview)}</p>` : ''}
 ${e.did ? `<h2>What I did</h2><p>${esc(e.did)}</p>` : ''}
@@ -181,7 +195,15 @@ export function homeJsonLd(c, site, entries) {
     person,
     { '@type': 'WebSite', '@id': `${site}/#website`, name: identity.name, url: `${site}/`, publisher: { '@id': `${site}/#person` } },
     { '@type': 'ProfilePage', '@id': `${site}/#profile`, url: `${site}/`, name: `${identity.name}, ${identity.role.toLowerCase()}`, mainEntity: { '@id': `${site}/#person` } },
+    { '@type': 'FAQPage', '@id': `${site}/#faq`, url: `${site}/`, mainEntity: c.faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) },
     { '@type': 'ItemList', name: 'Projects', itemListElement: entries.map((e, i) => ({ '@type': 'ListItem', position: i + 1, name: e.name, url: `${site}/projects/${e.slug}/` })) },
+  ] });
+}
+
+export function roomJsonLd(c, site, entries) {
+  return JSON.stringify({ '@context': 'https://schema.org', '@graph': [
+    { '@type': 'WebPage', '@id': `${site}/room/#webpage`, url: `${site}/room/`, name: `${c.identity.name}, 3D room walkthrough`, isPartOf: { '@id': `${site}/#website` }, about: { '@id': `${site}/#person` }, mainEntity: { '@id': `${site}/room/#projects` } },
+    { '@type': 'ItemList', '@id': `${site}/room/#projects`, name: 'Projects', itemListElement: entries.map((e, i) => ({ '@type': 'ListItem', position: i + 1, name: e.name, url: `${site}/projects/${e.slug}/` })) },
   ] });
 }
 
@@ -198,7 +220,7 @@ export function robots(site) {
 
 export function llmsTxt(c, site, entries) {
   const { identity, contact, education } = c;
-  const line = (e) => `- [${e.name}](${site}/projects/${e.slug}/): ${e.lead}`;
+  const line = (e) => `- [${e.name}](${site}/projects/${e.slug}/): ${e.answer || e.lead}`;
   return `# ${identity.name}
 
 > ${identity.headline} ${identity.now} Based in ${identity.location}. ${education.degree} student at ${education.school}.
@@ -230,6 +252,7 @@ export function llmsFull(c, site, entries) {
   const proj = (p) => [
     `## ${p.name} (${p.year})`,
     slugOf(p.id) ? `Page: ${site}/projects/${slugOf(p.id)}/` : '',
+    c.answerSummaries?.[p.id] ? `Summary: ${c.answerSummaries[p.id]}` : '',
     p.tagline,
     p.summary && !sameText(p.summary, p.tagline) ? p.summary : '',
     p.description,
@@ -258,11 +281,15 @@ ${c.proofPoints.map((p) => `- ${p.value} ${p.text}`).join('\n')}
 
 # Experience
 
-${experience.map((e) => [`## ${e.role}, ${e.org} (${e.from} to ${e.to})`, e.note, e.detail, bullets(e.bullets), e.metrics ? bullets(e.metrics.map((m) => `${m.value} ${m.label}`)) : '', e.id === 'blink' ? `The four tools\n\n${bullets(c.blinkTools.map((t) => `${t.name}. ${t.detail}`))}` : '', e.id === 'blink' ? `Page: ${site}/projects/${slugOf('blink')}/` : '', caseBlock(e.caseStudy)].filter(Boolean).join('\n\n')).join('\n\n')}
+${experience.map((e) => [`## ${e.role}, ${e.org} (${e.from} to ${e.to})`, e.note, e.detail, bullets(e.bullets), e.metrics ? bullets(e.metrics.map((m) => `${m.value} ${m.label}`)) : '', e.id === 'blink' ? `The four tools\n\n${bullets(c.blinkTools.map((t) => `${t.name}. ${t.detail}`))}` : '', e.id === 'blink' ? `Page: ${site}/projects/${slugOf('blink')}/` : '', e.id === 'blink' && c.answerSummaries?.blink ? `Summary: ${c.answerSummaries.blink}` : '', caseBlock(e.caseStudy)].filter(Boolean).join('\n\n')).join('\n\n')}
 
 # Projects
 
 ${listed.map(proj).join('\n\n')}
+
+# Questions
+
+${c.faq.map((f) => `## ${f.q}\n\n${f.a}`).join('\n\n')}
 
 # Hackathons and achievements
 
