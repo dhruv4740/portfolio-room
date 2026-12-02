@@ -225,12 +225,6 @@ export default function WorkspaceStage({
           el.style.transform = `translate3d(${x}px,${y}px,0)`;
           if (visible && id !== 'chair') shown.push(el);
         }
-        // Number only the markers on screen, in list order, so the overview
-        // reads 01, 02 rather than skipping the ones hidden while standing.
-        shown.sort((a, b) => a.dataset.order - b.dataset.order).forEach((el, i) => {
-          const n = el.querySelector('small'), t = String(i + 1).padStart(2, '0');
-          if (n && n.textContent !== t) n.textContent = t;
-        });
       }
       // Project the monitor screen's top-left/top-right/bottom-left corners and
       // derive the 2D affine CSS matrix that maps a full-viewport box onto that
@@ -1481,7 +1475,7 @@ export default function WorkspaceStage({
             else callbacks.current.onAnchorSelect?.(anchor.id);
           }}>
           <span className="workspace-marker-dot" aria-hidden="true" />
-          <span className="workspace-marker-label"><small aria-hidden="true">0{index + 1}</small>{anchor.label}<span aria-hidden="true">↗</span></span>
+          <span className="workspace-marker-label">{anchor.label}<span aria-hidden="true">↗</span></span>
         </button>
       ))}
     </div>

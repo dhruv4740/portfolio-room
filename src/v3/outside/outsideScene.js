@@ -231,6 +231,8 @@ export function createOutside({ canvas, level, signs, onNear, onMode, onSpeed })
   const lampPos = [], step = low ? 40 : 20;
   for (let lx = -IX + 8; lx < IX - 4; lx += step) lampPos.push([lx, IZ + 0.8], [lx + step / 2, -IZ - 0.8]);
   for (let lz = -IZ + 8; lz < IZ - 4; lz += step) lampPos.push([IX + 0.8, lz], [-IX - 0.8, lz]);
+  // No lamp head close to the spawn camera: up close it fills the corner as an orange blob.
+  for (let n = lampPos.length - 1; n >= 0; n--) if (Math.hypot(lampPos[n][0] + 17, lampPos[n][1] - (OZ - 0.6)) < 19) lampPos.splice(n, 1);
   const pole = new THREE.CylinderGeometry(0.1, 0.14, 6, 6), poleMat = new THREE.MeshLambertMaterial({ color: '#1d2740' });
   const head = new THREE.SphereGeometry(0.4, 8, 6), headMat = new THREE.MeshBasicMaterial({ color: PAL.lamp });
   const poolMat = new THREE.MeshBasicMaterial({ map: radialTex('255,154,77'), transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending });
