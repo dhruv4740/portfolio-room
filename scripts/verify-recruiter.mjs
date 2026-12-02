@@ -98,8 +98,8 @@ try {
   check('featured cards are visible after scrolling', featuredVisible && featuredNames.length === 3);
   // Section labels after the featured band, in order, each followed by its row group.
   const sectionLabels = (await page.locator('main .w-label > span:first-child').allInnerTexts()).map((s) => s.trim());
-  const expectedSections = ['Featured', 'At Blink.new (internship)', 'Personal projects', 'Hackathon projects', 'Experience', 'Live from GitHub', 'Room tour', 'Contact'];
-  check('sections in order: Featured, At Blink.new, Personal projects, Hackathon projects, Experience, Live from GitHub, Room tour, Contact',
+  const expectedSections = ['Featured', 'At Blink.new (internship)', 'Personal projects', 'Hackathon projects', 'Experience', 'Live from GitHub', 'Room tour', 'Questions', 'Contact'];
+  check('sections in order: Featured, At Blink.new, Personal projects, Hackathon projects, Experience, Live from GitHub, Room tour, Questions, Contact',
     expectedSections.every((s, i) => sectionLabels[i] === s),
     sectionLabels.join(' | ') || 'none');
   const rowCounts = [];

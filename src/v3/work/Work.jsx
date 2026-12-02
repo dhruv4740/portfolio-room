@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import '../tokens.css';
-import { identity, contact, education, experience, projects, proofPoints, blinkTools, personalProjectIds, hackathonProjectIds, featuredProjectIds, whatIDid, projectSlugs } from '../content/index.js';
+import { identity, contact, education, experience, projects, proofPoints, blinkTools, personalProjectIds, hackathonProjectIds, featuredProjectIds, whatIDid, projectSlugs, faq } from '../content/index.js';
 import DemoPanel, { DEMOS } from './DemoPanel.jsx';
 import { phoneCanRoom } from '../lib/capability.js';
 import { fetchMumbaiWeather, istParts } from '../lib/mumbai.js';
@@ -315,6 +315,9 @@ const css = `
   .w-case-in > summary { list-style: none; }
   .w-case-in > summary::-webkit-details-marker { display: none; }
   .w-case-in .w-cs { margin-bottom: 4px; }
+  .w-faq-i { max-width: 72ch; margin: 0 0 20px; }
+  .w-faq-i h3 { font: 600 16px/1.35 "IBM Plex Sans", system-ui, sans-serif; color: var(--ink); margin: 0 0 4px; }
+  .w-faq-i p { font-size: 15.5px; color: var(--ink2); margin: 0; }
   .w-contact { font-size: 15.5px; color: var(--ink2); max-width: 46ch; }
   .w-contact a { color: var(--ink); border-bottom: 1px solid var(--line); text-decoration: none; }
   .w-foot { margin-top: 40px; font-size: 14px; color: var(--mute); }
@@ -1046,6 +1049,16 @@ export default function Work() {
               <a className="h-btn h-btn--p w-roomlink" href={roomHref(false)}>Walk into the room</a>
               <span className="w-laptop">Best on a laptop.</span>
             </div>
+
+            <section className="w-faq" aria-labelledby="faq">
+              <h2 className="w-label" id="faq"><span>Questions</span></h2>
+              {faq.map((f) => (
+                <div className="w-faq-i" key={f.q}>
+                  <h3>{f.q}</h3>
+                  <p>{f.a}</p>
+                </div>
+              ))}
+            </section>
 
             <h2 className="w-label" id="contact"><span>Contact</span></h2>
             <p className="w-contact">

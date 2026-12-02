@@ -74,6 +74,24 @@ ok(home.includes('<title>Dhruv Kothari, software engineer. Projects and résumé
 ok(home.includes('rel="alternate" type="text/markdown" href="/llms.txt"'), 'home links llms.txt');
 for (const slug of Object.values(c.projectSlugs)) ok(home.includes(`href="/projects/${slug}/"`), `home raw HTML links /projects/${slug}/`);
 
+// AEO: FAQ on home (visible text in raw HTML and FAQPage JSON-LD), answer-first summaries, room JSON-LD.
+const faqNode = hg.find((n) => n['@type'] === 'FAQPage');
+ok(faqNode && faqNode.mainEntity.length === c.faq.length, 'home FAQPage lists every question');
+for (const f of c.faq) {
+  ok(home.includes(f.q) && home.includes(f.a.slice(0, 40)), 'home raw HTML has FAQ: ' + f.q);
+  ok(faqNode?.mainEntity.some((m) => m.name === f.q && m.acceptedAnswer.text === f.a), 'FAQPage has ' + f.q);
+}
+ok(!/gmail/i.test(c.faq.map((f) => f.a).join(' ')), 'FAQ has no gmail');
+for (const [id, slug] of Object.entries(c.projectSlugs)) {
+  const html = (await get('/projects/' + slug + '/')).text;
+  const sum = c.answerSummaries[id];
+  ok(sum && html.includes('<p class="lead">' + sum.replace(/&/g, '&amp;') + '</p>'), slug + ' has the answer-first summary under the h1');
+  ok(html.indexOf(sum.slice(0, 30).replace(/&/g, '&amp;')) < html.indexOf('<h2>'), slug + ' summary comes before the first h2');
+}
+const room = (await get('/room/')).text;
+let rb2 = []; try { rb2 = jsonld(room); } catch { ok(false, 'room JSON-LD parses'); }
+ok(rb2[0]?.['@graph']?.some((n) => n['@type'] === 'WebPage') && !JSON.stringify(rb2).includes('"Person"'), 'room JSON-LD is a WebPage that references the home Person');
+
 // robots.txt, llms files.
 const rb = (await get('/robots.txt')).text;
 for (const ua of ['OAI-SearchBot', 'ChatGPT-User', 'GPTBot', 'PerplexityBot', 'Perplexity-User', 'ClaudeBot', 'Claude-SearchBot', 'Claude-User', 'Google-Extended', 'Googlebot', 'Bingbot', 'Applebot', 'Applebot-Extended', 'DuckAssistBot']) ok(rb.replace(/\r/g, '').includes(`User-agent: ${ua}\nAllow: /`), `robots allows ${ua}`);
@@ -81,6 +99,8 @@ ok(rb.includes(`Sitemap: ${SITE}/sitemap.xml`), 'robots has Sitemap line');
 const llms = (await get('/llms.txt')).text, full = (await get('/llms-full.txt')).text;
 ok(llms.startsWith('# Dhruv Kothari\n\n> '), 'llms.txt h1 and blockquote');
 Object.values(c.projectSlugs).forEach((s) => ok(llms.includes(`/projects/${s}/`), `llms.txt links ${s}`));
+Object.values(c.answerSummaries).forEach((s) => { ok(llms.includes(s), 'llms.txt has summary ' + s.slice(0, 30)); ok(full.includes('Summary: ' + s), 'llms-full.txt has summary ' + s.slice(0, 30)); });
+c.faq.forEach((f) => ok(full.includes(f.a), 'llms-full.txt has FAQ answer ' + f.q));
 ok(full.includes('# Skills') && full.includes('# Hackathons') && full.includes(c.projects.find((p) => p.id === 'focuslock').caseStudy.result[0]), 'llms-full.txt has skills, hackathons and case study text');
 
 // Banned strings in every generated file (teammate name, em dash, gmail address).
