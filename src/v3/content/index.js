@@ -466,11 +466,11 @@ export const answerSummaries = {
 };
 
 // Short questions a recruiter or answer engine would ask. Rendered on the home page (Work.jsx and the crawlable block)
-// and emitted as FAQPage JSON-LD. Answers reuse facts from identity, education, skills, experience and contact above.
+// and emitted as FAQPage JSON-LD. Answers are first person and reuse facts from identity, education, skills, experience and contact above.
 export const faq = [
-  { q: 'Who is Dhruv Kothari?', a: `${identity.name} is a software engineer in Mumbai. He studies Information Technology at ${education.school}, in his third year. He was a growth intern at Blink.new (YC) until October 2026.` },
-  { q: 'What does he build?', a: 'He builds Android apps, growth tools and hackathon projects. His skills include Kotlin, React, Python and Firebase.' },
-  { q: 'What is his strongest project?', a: 'The featured projects are the best place to start. They are the Blink.new growth tools, FocusLock and Expense Tracker. At Blink he built four internal tools, and 18% of the creators he contacted replied.' },
-  { q: 'Is he available for internships?', a: 'Yes. He is open to remote software engineering and growth engineering internships from December 2026.' },
-  { q: 'How can I contact him?', a: `Email ${contact.email}. He is also on GitHub (${contact.githubLabel}) and LinkedIn, and his résumé is at dhruvkothari.com/resume/.` },
+  { q: 'Who is Dhruv Kothari?', a: `I'm ${identity.name}, a software engineer in Mumbai. I study Information Technology at ${education.school}, in my third year. I was a growth intern at Blink.new (YC) until October 2026.` },
+  { q: 'What does Dhruv build?', a: 'I build Android apps, growth tools and hackathon projects. My skills include Kotlin, React, Python and Firebase.' },
+  { q: "What is Dhruv's strongest project?", a: 'The featured projects are the best place to start. They are the Blink.new growth tools, FocusLock and Expense Tracker. At Blink I built four internal tools, and 18% of the creators I contacted replied.' },
+  { q: 'Is Dhruv available for internships?', a: 'Yes. I am open to remote software engineering and growth engineering internships from December 2026.' },
+  { q: 'How can I contact Dhruv?', a: `Email ${contact.email}. I am also on GitHub (${contact.githubLabel}) and LinkedIn, and my résumé is at dhruvkothari.com/resume/.` },
 ];
