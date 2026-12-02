@@ -604,6 +604,16 @@ export default function Scan() {
     clearTimeout(r.timer); r.id++; r.paused = false; r.autoPaused = false;
     setTour(null);
   }, []);
+  // Closing the tour always leaves the visitor seated, wherever it was started.
+  const closeTour = useCallback(() => {
+    stopTour();
+    returnOrigin.current = 'room';
+    launchLocked.current = false;
+    if (tourApi.current.activeId === 'phone') tourApi.current.handleSelect('phone');
+    if (tourApi.current.screenPhase === 'inside') tourApi.current.handleLeaveScreen();
+    setOverviewOpen(false);
+    setSeated(true);
+  }, [stopTour]);
   const holdTour = useCallback((ms) => {
     const r = tourRun.current;
     clearTimeout(r.timer); r.timer = 0;
@@ -690,7 +700,7 @@ export default function Scan() {
       if (e.key === 'ArrowRight') { e.preventDefault(); goTourRef.current(tourRun.current.step + 1); return; }
       if (e.key === 'ArrowLeft') { e.preventDefault(); goTourRef.current(tourRun.current.step - 1); return; }
       if (e.key === ' ') { e.preventDefault(); if (tourRun.current.paused) resumeTour(); else pauseTour(); return; }
-      if (e.key === 'Escape') { stopTour(); return; }
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeTour(); return; }
       pauseTour();
     };
     // A click into the OS only reaches this window as focus moving into the
@@ -718,7 +728,7 @@ export default function Scan() {
       window.removeEventListener('blur', onBlur);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [tour, stopTour, pauseTour, resumeTour]);
+  }, [tour, closeTour, pauseTour, resumeTour]);
 
   // Escape backs out one level: the embedded OS, then the selected anchor.
   useEffect(() => {
@@ -906,7 +916,7 @@ export default function Scan() {
             <button className="mono" onClick={() => goTourRef.current(tour.step - 1)} disabled={tour.step === 0} aria-label="Previous step">◀ PREV</button>
             <button className="mono tour-play" data-testid="tour-pause" onClick={() => (tour.paused ? resumeTour() : pauseTour())}>{tour.paused ? '▶ RESUME' : '❚❚ PAUSE'}</button>
             <button className="mono" onClick={() => goTourRef.current(tour.step + 1)} aria-label="Next step">NEXT ▶</button>
-            <button className="mono tour-exit" onClick={() => { stopTour(); if (seated && !overviewOpen) returnToOverview(); }} aria-label="Exit tour">✕</button>
+            <button className="mono tour-exit" onClick={closeTour} aria-label="Exit tour">✕</button>
           </div>
         </div>
       )}
@@ -916,9 +926,9 @@ export default function Scan() {
           <div>
             <button className="mono tour-end-primary" onClick={() => { stopTour(); navigate('/work'); }}>See my work</button>
             <button className="mono" onClick={() => { stopTour(); navigate('/contact'); }}>Contact</button>
-            <button className="mono" onClick={stopTour}>Stay in the room</button>
+            <button className="mono" onClick={closeTour}>Stay in the room</button>
           </div>
-          <button className="mono tour-close" onClick={stopTour} aria-label="Close">✕</button>
+          <button className="mono tour-close" onClick={closeTour} aria-label="Close">✕</button>
         </div>
       )}
 
