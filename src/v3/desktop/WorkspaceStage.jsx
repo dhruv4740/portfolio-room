@@ -1498,15 +1498,18 @@ const css = `
 .workspace-marker:not(.workspace-sit) .workspace-marker-label { position:absolute; left:30px; bottom:14px; }
 .workspace-marker[data-side=left]:not(.workspace-sit) .workspace-marker-label { left:auto; right:30px; }
 .workspace-marker-dot { width:8px; height:8px; border:1px solid var(--bone); border-radius:50%; box-shadow:0 0 0 5px rgba(20,24,25,.18); background:var(--void); }
-.workspace-marker-label { display:flex; align-items:center; gap:12px; padding:8px 11px; background:rgba(20,24,25,.92); border:1px solid rgba(232,228,220,.18); color:var(--bone); font:12px var(--font-display); white-space:nowrap; }
+.workspace-marker-label { display:flex; align-items:center; gap:12px; padding:8px 11px; background:rgba(20,24,25,.92); border:1px solid rgba(232,228,220,.18); color:var(--bone); font:13px var(--font-display); white-space:nowrap; border-radius:999px; }
 .workspace-marker:not([data-object=monitor]):not([data-object=phone]):not(.workspace-sit) .workspace-marker-label { opacity:0; transition:opacity .15s; }
 .workspace-marker:hover .workspace-marker-label,.workspace-marker:focus-visible .workspace-marker-label { opacity:1 !important; }
-.workspace-marker-label small { color:#a4a79c; font:9px var(--font-mono); }
+.workspace-marker-label small { color:#a4a79c; font:10px var(--font-display); }
+/* Labels show once seated, or on hover. The start view shows only dots and the buttons. */
+.scan-root:not([data-seated="true"]) .workspace-marker .workspace-marker-label { opacity:0; }
+.scan-root:not([data-seated="true"]) .workspace-marker:hover .workspace-marker-label, .scan-root:not([data-seated="true"]) .workspace-marker:focus-visible .workspace-marker-label { opacity:1 !important; }
+body[data-launchpad-open] .workspace-sit { display:none !important; }
 .workspace-marker-label > span { color:var(--signal); }
 .workspace-marker:hover .workspace-marker-label,.workspace-marker:focus-visible .workspace-marker-label,.workspace-marker.is-active .workspace-marker-label { border-color:var(--signal); }
 .workspace-marker:hover .workspace-marker-dot,.workspace-marker.is-active .workspace-marker-dot { background:var(--signal); border-color:var(--signal); }
-.workspace-stage[data-action-state$="-reading"]::after { content:'SCROLL TO ZOOM · MOVE TO READ · ESC TO PUT DOWN'; position:absolute; top:64px; left:50%; translate:-50% 0; padding:8px 14px; background:rgba(20,24,25,.85); color:var(--bone); font:11px var(--font-mono); letter-spacing:.14em; pointer-events:none; z-index:3; }
-.workspace-stage[data-type-hint="1"]::before { content:'TYPE SOMETHING · THE KEYBOARD IS LIVE'; position:absolute; bottom:180px; left:50%; translate:-50% 0; padding:8px 14px; background:rgba(20,24,25,.85); color:var(--bone); font:11px var(--font-mono); letter-spacing:.14em; pointer-events:none; z-index:5; }
+.workspace-stage[data-action-state$="-reading"]::after { content:'Scroll to zoom. Esc to put down.'; position:absolute; top:64px; left:50%; translate:-50% 0; padding:8px 16px; border-radius:999px; background:rgba(13,16,17,.6); color:var(--bone); font:14px var(--font-display); pointer-events:none; z-index:3; }
 .workspace-sit { animation:sit-pulse .9s var(--ease) 1.2s 2; }
 @keyframes sit-pulse { 50% { scale:1.06; } }
 @media (prefers-reduced-motion:reduce) { .workspace-sit { animation:none; } }

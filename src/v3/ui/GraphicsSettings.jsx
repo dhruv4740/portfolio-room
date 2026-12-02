@@ -63,7 +63,7 @@ export default function GraphicsSettings({ hidden = false }) {
 
   return (
     <div className="gfx-root">
-      <button ref={gear} type="button" className="gfx-gear" aria-label="Graphics settings" aria-haspopup="dialog" aria-expanded={open}
+      <button ref={gear} type="button" className="btn btn-secondary btn-icon gfx-gear" aria-label="Graphics settings" aria-haspopup="dialog" aria-expanded={open}
         data-testid="gfx-gear" onClick={() => setOpen((v) => !v)}>
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
           <circle cx="12" cy="12" r="3.2" />
@@ -72,26 +72,26 @@ export default function GraphicsSettings({ hidden = false }) {
       </button>
       {open && (
         <div ref={panel} className="gfx-panel" role="dialog" aria-label="Graphics settings" data-testid="gfx-panel">
-          <p className="gfx-title mono">GRAPHICS</p>
+          <p className="gfx-title">Graphics</p>
           <div className="gfx-row">
-            <p className="gfx-label mono" id="gfx-q">QUALITY <span data-testid="gfx-status">{status}</span></p>
+            <p className="gfx-label" id="gfx-q">Quality <span data-testid="gfx-status">{status}</span></p>
             <div className="gfx-seg" role="group" aria-labelledby="gfx-q">
               {QUALITY.map(([v, label]) => (
-                <button key={v} type="button" className="mono" aria-pressed={quality === v} onClick={() => setQuality(v)}>{label}</button>
+                <button key={v} type="button" className="btn btn-secondary" aria-pressed={quality === v} onClick={() => setQuality(v)}>{label}</button>
               ))}
             </div>
           </div>
           <div className="gfx-row">
-            <p className="gfx-label mono" id="gfx-f">FPS CAP</p>
+            <p className="gfx-label" id="gfx-f">Frame rate cap</p>
             <div className="gfx-seg" role="group" aria-labelledby="gfx-f">
               {CAPS.map(([v, label]) => (
-                <button key={v} type="button" className="mono" aria-pressed={(st?.fpsCap ?? 'auto') === v} onClick={() => setCap(v)}>{label}</button>
+                <button key={v} type="button" className="btn btn-secondary" aria-pressed={(st?.fpsCap ?? 'auto') === v} onClick={() => setCap(v)}>{label}</button>
               ))}
             </div>
           </div>
           <div className="gfx-row gfx-row-inline">
-            <p className="gfx-label mono">SHOW FPS</p>
-            <button type="button" className="gfx-switch mono" role="switch" aria-checked={showFps} onClick={toggleFps}>{showFps ? 'On' : 'Off'}</button>
+            <p className="gfx-label">Show FPS</p>
+            <button type="button" className="btn btn-secondary gfx-switch" role="switch" aria-checked={showFps} onClick={toggleFps}>{showFps ? 'On' : 'Off'}</button>
           </div>
         </div>
       )}
@@ -101,22 +101,17 @@ export default function GraphicsSettings({ hidden = false }) {
 }
 
 const css = `
-.gfx-root { position:fixed; top:12px; right:12px; z-index:calc(var(--z-panel) + 6); font-family:var(--font-mono); }
-.gfx-gear { width:38px; height:38px; display:grid; place-items:center; color:#b7b9b2; background:rgba(13,16,17,.72); border:1px solid #3a3f3d; border-radius:6px; cursor:pointer; backdrop-filter:blur(6px); }
-.gfx-gear:hover, .gfx-gear[aria-expanded="true"] { color:var(--bone); border-color:var(--signal); }
-.gfx-gear:focus-visible, .gfx-panel button:focus-visible { outline:2px solid var(--signal); outline-offset:2px; }
-.gfx-panel { position:absolute; top:46px; right:0; width:min(264px, calc(100vw - 24px)); padding:14px 14px 12px; border:1px solid #555b59; border-left:2px solid var(--signal); background:rgba(13,16,17,.92); color:var(--bone); backdrop-filter:blur(8px); }
-.gfx-title { margin:0 0 10px; color:#b7b9b2; font-size:11px; letter-spacing:.18em; }
-.gfx-row { margin-top:10px; }
-.gfx-label { margin:0 0 6px; display:flex; justify-content:space-between; gap:8px; color:#9ea39f; font-size:10px; letter-spacing:.14em; text-transform:uppercase; }
+.gfx-root { position:fixed; top:12px; right:12px; z-index:calc(var(--z-panel) + 6); }
+.gfx-panel { position:absolute; top:calc(var(--btn-h) + 8px); right:0; width:min(320px, calc(100vw - 24px)); padding:14px 14px 12px; border:1px solid #555b59; border-radius:20px; background:rgba(13,16,17,.92); color:var(--bone); backdrop-filter:blur(8px); }
+.gfx-title { margin:0 0 10px; color:var(--bone); font-size:14px; font-weight:600; }
+.gfx-row { margin-top:12px; }
+.gfx-label { margin:0 0 6px; display:flex; justify-content:space-between; gap:8px; color:#b7b9b2; font-size:13px; }
 .gfx-label span { color:var(--bone); }
-.gfx-seg { display:flex; gap:4px; }
-.gfx-seg button, .gfx-switch { flex:1; min-height:32px; padding:0 6px; color:#b7b9b2; background:transparent; border:1px solid #3a3f3d; font-size:11px; letter-spacing:.08em; text-transform:uppercase; cursor:pointer; }
-.gfx-seg button:hover, .gfx-switch:hover { color:var(--bone); border-color:#6b706e; }
-.gfx-seg button[aria-pressed="true"], .gfx-switch[aria-checked="true"] { color:#0A0A0B; background:var(--bone); border-color:var(--bone); }
+.gfx-seg { display:flex; gap:6px; }
+.gfx-seg .btn { flex:1 1 0; min-width:0; padding:0 8px; }
 .gfx-row-inline { display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .gfx-row-inline .gfx-label { margin:0; }
-.gfx-row-inline .gfx-switch { flex:0 0 64px; }
+.gfx-row-inline .gfx-switch { flex:0 0 72px; }
 @media (max-width:640px) { .gfx-root { top:10px; right:10px; } }
 @media (prefers-reduced-motion: no-preference) { .gfx-panel { animation:launchpad-in .25s var(--ease) both; } }
 `;

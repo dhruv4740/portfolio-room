@@ -99,3 +99,38 @@ button {
     scroll-behavior: auto !important;
   }
 }
+
+/* ============================================================================
+   Button system. Every HTML control in the room uses these classes and nothing
+   else sets a button's font, height, radius or padding.
+   .btn            base: sans, 40px (44px on touch), pill, 1px border
+   .btn-primary    filled paper cream, dark ink
+   .btn-secondary  dark translucent, 1px cream border, cream text
+   .btn-icon       40px circle (44px on touch), pair with .btn-secondary
+   ========================================================================== */
+:root {
+  --btn-h: 40px;
+  --btn-pad: 20px;
+  --btn-paper: #E8E4DC;
+  --btn-ink: #101213;
+  --btn-glass: rgba(13, 16, 17, 0.62);
+}
+@media (pointer: coarse) { :root { --btn-h: 44px; } }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  box-sizing: border-box; height: var(--btn-h); min-height: var(--btn-h); padding: 0 var(--btn-pad);
+  border: 1px solid var(--btn-paper); border-radius: 999px;
+  font: 600 14px/1 var(--font-display); letter-spacing: 0; text-transform: none; text-decoration: none; white-space: nowrap;
+  cursor: pointer; pointer-events: auto;
+  transition: background-color var(--d-feedback) var(--ease), color var(--d-feedback) var(--ease), transform var(--d-feedback) var(--ease);
+}
+.btn-primary { background: var(--btn-paper); color: var(--btn-ink); }
+.btn-primary:hover { background: #fff; }
+.btn-secondary { background: var(--btn-glass); color: var(--btn-paper); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.btn-secondary:hover { background: rgba(232, 228, 220, 0.16); }
+.btn-secondary[aria-pressed="true"], .btn-secondary[aria-checked="true"] { background: var(--btn-paper); color: var(--btn-ink); }
+.btn-icon { width: var(--btn-h); padding: 0; }
+.btn:active { transform: scale(0.97); }
+.btn:focus-visible { outline: 2px solid var(--btn-paper); outline-offset: 3px; }
+.btn:disabled { opacity: 0.4; cursor: default; }
+@media (prefers-reduced-motion: reduce) { .btn { transition: none; } .btn:active { transform: none; } }
