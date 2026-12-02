@@ -12,7 +12,7 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { HashRouter, Routes, Route, Navigate } from 'react-router-dom';
 import './tokens.css';
-import { resolveSurface } from './lib/capability.js';
+import { resolveSurface, roomBlockReason, forceRoom } from './lib/capability.js';
 import { reportProgress, subscribeProgress } from './lib/loadProgress.js';
 
 // The scan bundle is one weighted task; the hand bake reports its own bytes.
@@ -62,6 +62,42 @@ function GoToWork() {
   return null;
 }
 
+// Shown instead of a silent bounce to the home page when the room can't run.
+const NO_ROOM = {
+  'no-webgl': { line: "This browser has 3D graphics turned off, so the room can't open.", anyway: false },
+  software: { line: 'This browser is drawing graphics without the graphics card, so the room would be very slow.', anyway: true },
+  'save-data': { line: 'Data Saver is on, and the room is about a 5 MB download.', anyway: true },
+};
+const TIP = 'To fix it, open your browser settings, search for "graphics acceleration", turn it on and restart the browser.';
+
+function NoRoom({ reason }) {
+  const copy = NO_ROOM[reason];
+  // The HTML loading screen only leaves when the room is ready, which never happens here.
+  useEffect(() => { document.getElementById('front-door')?.remove(); }, []);
+  return (
+    <main className="noroom" data-testid="no-room">
+      <style>{`
+        .noroom { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; background: var(--void, #0d0f12); color: #f4efe6; font-family: var(--font-sans, system-ui, sans-serif); }
+        .noroom div { max-width: 440px; }
+        .noroom h1 { font-size: 28px; margin: 0 0 14px; font-weight: 600; }
+        .noroom p { color: #b9b2a6; line-height: 1.5; margin: 0 0 12px; }
+        .noroom .acts { display: flex; gap: 18px; align-items: center; margin-top: 24px; flex-wrap: wrap; }
+        .noroom a.noroom-go { display: inline-block; padding: 14px 24px; border-radius: 999px; background: #f4efe6; color: #15120e; font-weight: 600; text-decoration: none; }
+        .noroom button { background: none; border: 0; color: #b9b2a6; text-decoration: underline; cursor: pointer; font: inherit; padding: 0; }
+      `}</style>
+      <div>
+        <h1>The 3D room can't open here</h1>
+        <p>{copy.line}</p>
+        {reason !== 'save-data' && <p>{TIP}</p>}
+        <div className="acts">
+          <a className="noroom-go" href="/">See my work instead</a>
+          {copy.anyway && <button type="button" onClick={forceRoom}>Open it anyway</button>}
+        </div>
+      </div>
+    </main>
+  );
+}
+
 function Home() {
   // Resolved once per load. A visitor who overrides surface reloads the page,
   // so there is no need to react to live media-query changes here.
@@ -71,7 +107,10 @@ function Home() {
     return s;
   }, []);
 
-  if (surface === 'static') return <GoToWork />;
+  if (surface === 'static') {
+    const reason = roomBlockReason();
+    return reason ? <NoRoom reason={reason} /> : <GoToWork />;
+  }
   return <Scan />;
 }
 

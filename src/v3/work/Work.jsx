@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import '../tokens.css';
-import { identity, contact, education, experience, projects, proofPoints, blinkTools, personalProjectIds, hackathonProjectIds, featuredProjectIds, whatIDid, projectSlugs } from '../content/index.js';
+import { identity, contact, education, experience, projects, proofPoints, blinkTools, personalProjectIds, hackathonProjectIds, featuredProjectIds, whatIDid, projectSlugs, faq } from '../content/index.js';
 import DemoPanel, { DEMOS } from './DemoPanel.jsx';
 import { phoneCanRoom } from '../lib/capability.js';
 import { fetchMumbaiWeather, istParts } from '../lib/mumbai.js';
@@ -315,6 +315,9 @@ const css = `
   .w-case-in > summary { list-style: none; }
   .w-case-in > summary::-webkit-details-marker { display: none; }
   .w-case-in .w-cs { margin-bottom: 4px; }
+  .w-faq-i { max-width: 72ch; margin: 0 0 20px; }
+  .w-faq-i h3 { font: 600 16px/1.35 "IBM Plex Sans", system-ui, sans-serif; color: var(--ink); margin: 0 0 4px; }
+  .w-faq-i p { font-size: 15.5px; color: var(--ink2); margin: 0; }
   .w-contact { font-size: 15.5px; color: var(--ink2); max-width: 46ch; }
   .w-contact a { color: var(--ink); border-bottom: 1px solid var(--line); text-decoration: none; }
   .w-foot { margin-top: 40px; font-size: 14px; color: var(--mute); }
@@ -661,11 +664,18 @@ export default function Work() {
   // Entrance, once on load, about 1 s: the desk strokes draw in, then the time and weather line fades up. Skipped under reduced motion.
   const deskRef = useRef(null);
   const statusRef = useRef(null);
+  // The first screen is prerendered into the HTML (scripts/crawlable-html.mjs). Until this effect runs the status line is
+  // hidden, because its time is the build's, not the visitor's; it keeps its space, so nothing moves.
+  const [live, setLive] = useState(false);
   useLayoutEffect(() => {
+    setLive(true);
+    setNow(new Date());
     const svg = deskRef.current;
+    const painted = document.getElementById('root')?.hasAttribute('data-prerendered');
     if (!svg || typeof svg.animate !== 'function' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
     const anims = [];
-    const shapes = [...svg.children];
+    // A prerendered desk is already on screen: replaying the draw-in would blank it, so only the status line eases in.
+    const shapes = painted ? [] : [...svg.children];
     shapes.forEach((el, i) => {
       const len = el.getTotalLength ? el.getTotalLength() : 0;
       if (el.getAttribute('stroke') === 'none' || el.hasAttribute('stroke-dasharray') || !len) {
@@ -691,7 +701,7 @@ export default function Work() {
       .catch(() => {});
     return () => { alive = false; };
   }, []);
-  const statusText = `${formatIst(now)} in Mumbai${temperature !== null ? ` · ${temperature}°C` : ''}`;
+  const statusText = live ? `${formatIst(now)} in Mumbai${temperature !== null ? ` · ${temperature}°C` : ''}` : 'Mumbai'; // build time is not the visitor's time: the prerender and first client render both say just the city
 
   // A project with no description yet renders as a bare title and a lone tech
   // chip, which reads as a broken stub rather than as work. Withhold it until
@@ -707,10 +717,11 @@ export default function Work() {
   const proofItems = proofPoints.map((p) => (p.value === '4'
     ? { value: String(demoCount), text: 'projects with a demo you can try on this page' }
     : { ...p, text: PROOF_SHORT[p.value] || p.text }));
-  const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 639px)').matches);
+  const [narrow, setNarrow] = useState(false); // same as the prerender; the effect below sets the real value before first paint of any change
   useEffect(() => {
     const mq = window.matchMedia('(max-width: 639px)');
     const on = () => setNarrow(mq.matches);
+    on();
     mq.addEventListener('change', on);
     return () => mq.removeEventListener('change', on);
   }, []);
@@ -927,7 +938,7 @@ export default function Work() {
               <path d="M290 126v-16h20v16M310 114h4a4 4 0 0 1 0 8h-4"/><path d="M296 104c0-4 4-4 4-8M304 104c0-4 4-4 4-8" stroke="#86837a" strokeWidth=".8"/>
               <rect x="22" y="104" width="40" height="22" rx="2"/><path d="M42 104v22" strokeWidth=".8"/>
             </svg>
-                <p className="w-status" ref={statusRef}><span className="w-dot" /><span>{statusText}</span></p>
+                <p className="w-status" ref={statusRef} style={live ? undefined : { visibility: 'hidden' }}><span className="w-dot" /><span>{statusText}</span></p>
                 <h1 className="h-name">{identity.name}</h1>
                 <p className="h-head">{identity.headline}</p>
                 <div className="h-avail">
@@ -1046,6 +1057,16 @@ export default function Work() {
               <a className="h-btn h-btn--p w-roomlink" href={roomHref(false)}>Walk into the room</a>
               <span className="w-laptop">Best on a laptop.</span>
             </div>
+
+            <section className="w-faq" aria-labelledby="faq">
+              <h2 className="w-label" id="faq"><span>Questions</span></h2>
+              {faq.map((f) => (
+                <div className="w-faq-i" key={f.q}>
+                  <h3>{f.q}</h3>
+                  <p>{f.a}</p>
+                </div>
+              ))}
+            </section>
 
             <h2 className="w-label" id="contact"><span>Contact</span></h2>
             <p className="w-contact">

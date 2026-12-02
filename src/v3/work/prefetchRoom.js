@@ -1,9 +1,8 @@
-// Warms the 3D room's assets while a visitor reads /work/, so the "back to the
-// 3D room" full-page navigation starts from a warm cache. Never runs for a
-// visitor who stays on /work/ inside the first 8 seconds after load.
+// Warms the 3D room's assets when a visitor shows intent (hover, focus or touch on the
+// "3D room" link), so the full-page navigation starts from a warm cache. There is no
+// timed idle prefetch: a visitor who stays on / downloads no 3D bundle at all.
 
 const MANIFEST = '/manifest.json';
-const DELAY_MS = 8000;
 // Startup models the room loads (src/v3/desktop/authored*.js). Hand models are
 // excluded on purpose; the room fetches those separately.
 const MODELS = ['ceiling-fixture.glb', 'desk-lamp.glb', 'keyboard.glb', 'mouse.glb'];
@@ -11,14 +10,6 @@ const MODELS = ['ceiling-fixture.glb', 'desk-lamp.glb', 'keyboard.glb', 'mouse.g
 let done = false;
 
 const saveData = () => !!navigator.connection?.saveData;
-
-function allowedIdle() {
-  const effective = navigator.connection?.effectiveType;
-  if (saveData()) return false;
-  if (effective !== undefined && effective !== '4g') return false;
-  if (matchMedia('(pointer: coarse)').matches) return false;
-  return true;
-}
 
 function hint(href, as) {
   if (document.querySelector(`link[rel="prefetch"][href="${href}"]`)) return;
@@ -73,34 +64,14 @@ async function run() {
   for (const [href, as] of hints) hint(href, as);
 }
 
-function startIdle() {
-  const later = () => setTimeout(runIfAllowed, DELAY_MS);
-  if ('requestIdleCallback' in window) requestIdleCallback(later);
-  else setTimeout(later, 0);
-}
-
-function runIfAllowed() {
-  if (done) return;
-  if (document.hidden) {
-    document.addEventListener('visibilitychange', function again() {
-      if (document.hidden) return;
-      document.removeEventListener('visibilitychange', again);
-      runIfAllowed();
-    });
-    return;
-  }
-  if (allowedIdle()) run();
-}
-
 function onIntent(event) {
-  if (done || !event.target?.closest?.('.work-back')) return;
+  if (done || !event.target?.closest?.('a[href^="/room/"]')) return;
   if (saveData() || matchMedia('(pointer: coarse)').matches) return;
   run();
 }
 
 export function prefetchRoom() {
   if (done) return;
-  addEventListener('load', startIdle, { once: true });
   for (const type of ['pointerenter', 'focusin', 'touchstart']) {
     document.addEventListener(type, onIntent, { capture: true, passive: true });
   }

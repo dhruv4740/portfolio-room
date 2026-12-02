@@ -451,3 +451,26 @@ export const projectSlugs = {
   portfolio3d: '3d-portfolio',
   blackout: 'blackout',
 };
+
+// Answer-first summary for each /projects/<slug>/ page: what it is, what I did, the result.
+// Read by scripts/seo-pages.mjs only (page top, meta description, llms files). Facts come from the project text above.
+export const answerSummaries = {
+  blink: 'The Blink.new growth tools are four internal tools I built alone as a growth intern at Blink.new. They cover creator outreach, link building, AI-search tracking and a Reddit copilot. I sourced 650 leads and sent 489 emails, and 41 of 228 contacted creators replied (18%).',
+  focuslock: 'FocusLock is a screen-time limiter for Android and Windows. I built the Android app and the Windows app and kept them in sync, so one daily allowance covers both. Over 250 automated tests check it, and every update builds an Android app and a Windows installer automatically.',
+  expense: 'Expense Tracker is a phone app that reads your payment texts and logs each expense for you. I built it with React Native and Kotlin. Everything stays on the phone, with no account and no cloud.',
+  basket: 'BasketProof works out the final grocery cart total on Zepto, Instamart and Blinkit, after fees. I am rebuilding the interface now. If it cannot fetch a price, it says so and never shows a guess.',
+  darksentinel: 'DarkSentinel is a team project that watches network traffic for signs of dark-web use. I built the dashboards and the step that sends only unclear cases to an AI model, which keeps the cost low. It was a top 5 finalist in its problem statement at the Secure AI Software & Systems Hackathon in 2026.',
+  hexfence: 'HexFence is a wallet guard that refuses to pay a lookalike of an address you trust. At ETHGlobal Mumbai 2026 I built the guard, the payment check inside the Safe wallet app and the browser warning screen, with a team. On one day of real Ethereum transfers it flagged about 47,000 suspected lookalikes.',
+  portfolio3d: '3D Portfolio is this site. It is a 3D studio room whose monitor runs live demos of my other projects. It serves a 3D room, a lighter phone version or a plain page, and it holds 30 to 60 frames per second on a laptop without a dedicated graphics card.',
+  blackout: 'Blackout is an Android app that turns an OLED phone screen fully black while audio keeps playing, which saves battery. I built it in Kotlin. It unlocks with a fingerprint, steps aside for calls and alarms, and never uses the internet.',
+};
+
+// Short questions a recruiter or answer engine would ask. Rendered on the home page (Work.jsx and the crawlable block)
+// and emitted as FAQPage JSON-LD. Answers are first person and reuse facts from identity, education, skills, experience and contact above.
+export const faq = [
+  { q: 'Who is Dhruv Kothari?', a: `I'm ${identity.name}, a software engineer in Mumbai. I study Information Technology at ${education.school}, in my third year. I was a growth intern at Blink.new (YC) until October 2026.` },
+  { q: 'What does Dhruv build?', a: 'I build Android apps, growth tools and hackathon projects. My skills include Kotlin, React, Python and Firebase.' },
+  { q: "What is Dhruv's strongest project?", a: 'The featured projects are the best place to start. They are the Blink.new growth tools, FocusLock and Expense Tracker. At Blink I built four internal tools, and 18% of the creators I contacted replied.' },
+  { q: 'Is Dhruv available for internships?', a: 'Yes. I am open to remote software engineering and growth engineering internships from December 2026.' },
+  { q: 'How can I contact Dhruv?', a: `Email ${contact.email}. I am also on GitHub (${contact.githubLabel}) and LinkedIn, and my résumé is at dhruvkothari.com/resume/.` },
+];
