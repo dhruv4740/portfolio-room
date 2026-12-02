@@ -10,6 +10,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import WorkspaceStage from './WorkspaceStage.jsx';
 import Telemetry from '../ui/Telemetry.jsx';
 import FpsHud from '../ui/FpsHud.jsx';
+import GraphicsSettings from '../ui/GraphicsSettings.jsx';
 import AnchorPanel from '../ui/AnchorPanel.jsx';
 import DhruvOSScreen from './DhruvOSScreen.jsx';
 import { istParts } from '../lib/mumbai.js';
@@ -1009,6 +1010,7 @@ export default function Scan() {
       {/* ---- instrument chrome -------------------------------------------- */}
       {showDebug && <LiveTelemetry sink={statsSink} anchorId={activeId} />}
       <FpsHud />
+      <GraphicsSettings hidden={screenPhase !== 'room' || !!error} />
 
       <AnchorPanel
         anchor={activeAnchor}

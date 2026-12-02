@@ -17,7 +17,7 @@ const loadPhoneScreen = () => import('./PhoneScreen.jsx');
 const PhoneScreen = lazy(loadPhoneScreen);
 import { KEY_ROWS, AWARD_REST } from './cinematicRoomInteractions.js';
 import { POSES, lerpPose, curlSum, HAND_REST } from './seatedHands.js';
-import { createPerfGovernor } from './perfGovernor.js';
+import { createPerfGovernor, LEVEL_DEFS } from './perfGovernor.js';
 import { createAfterHours } from './afterHours.js';
 import { createRoomAtmosphere } from './roomAtmosphere.js';
 import { createSceneDirector, COLD_OPEN } from './sceneDirector.js';
@@ -1171,6 +1171,17 @@ export default function WorkspaceStage({
       afterHours.setSky(initialSky);
       atmosphere=createRoomAtmosphere({scene,model,tier:gov.tier,ready:afterHours.ready,invalidate});
       atmosphere.setSky(initialSky);
+      // Quality levels: the governor owns the level (Auto steps it, the settings panel sets it); this applies the features.
+      gov.setBusyProbe(() => state.current.phase !== 'room' || phoneInHand || !!extraHeld || !!director?.active || gsap.globalTimeline.getChildren(false, true, true).some((t) => t.isActive()));
+      gov.subscribe((st) => {
+        if (disposed) return;
+        const fx = LEVEL_DEFS[st.level].fx;
+        afterHours.setFx({ contacts: fx.contacts, steam: fx.steam, env: fx.env });
+        if (fx.atmos && atmosphere.stub) { atmosphere = createRoomAtmosphere({ scene, model, tier: 'mid', ready: afterHours.ready, invalidate }); atmosphere.setSky(host.dataset.skyState || initialSky); }
+        atmosphere.setEnabled(fx.atmos);
+        host.dataset.quality = st.level; host.dataset.qualityMode = st.quality;
+        invalidate();
+      });
       callbacks.current.onProgress?.({ progress: 1 });
       callbacks.current.onReady?.({ splatCount: null });
       // Humid night haze tinted by sodium streetlights.
@@ -1339,6 +1350,9 @@ export default function WorkspaceStage({
           setPixelRatio(v) { gov.pinPixelRatio(v); invalidate(); },
           contacts() { return afterHours?.contactStats(); },
           setContactsEnabled(v) { afterHours?.setContactsEnabled(v); },
+          setFx(o) { afterHours?.setFx(o); },
+          setAtmosphere(v) { atmosphere?.setEnabled(v); invalidate(); },
+          setLightmaps(v) { for (const m of Object.values(model.bakedMaterials)) { if (m.userData.lm === undefined) m.userData.lm = m.lightMap; m.lightMap = v ? m.userData.lm : null; m.needsUpdate = true; } invalidate(); },
           gpuSamples(clear=false) {const out=gpuSamples.slice();if(clear)gpuSamples.length=0;return out;},
           // Keycap state for scripts/verify-keyboard.mjs: the authored asset
           // swaps geometry underneath this InstancedMesh, so a harness needs to

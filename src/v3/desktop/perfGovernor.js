@@ -21,11 +21,9 @@
 // lowest tier only, `shadowMap.enabled` (a wholesale on/off, not a retune).
 //
 // Debug / forcing hook — pin a tier for testing on a real machine:
-//   localStorage['v3:perf-tier'] = 'high' | 'mid' | 'low'
-//   or  ?perfTier=high|mid|low   in the URL
+//   ?perfTier=high|mid|low in the URL pins a level for the session (Auto off); the settings
+//   panel (src/v3/ui/GraphicsSettings.jsx) stores Quality and FPS cap in localStorage.
 // ============================================================================
-
-const OVERRIDE_KEY = 'v3:perf-tier';
 
 // Frame pacing counts display vsyncs instead of comparing timestamps. A time floor ("at least
 // 15.7 ms since the last render") alternates between 1 and 2 vsyncs whenever the callback
@@ -35,50 +33,59 @@ const OVERRIDE_KEY = 'v3:perf-tier';
 // After IDLE_MS with no input and no motion the interval doubles (30 Hz on a 60 Hz display);
 // any input restores it on the next tick.
 const IDLE_MS = 500;
-const TARGET_HZ = 58;
 const PR_FLOOR = 0.8;
-const PR_CEIL_DEFAULT = 1.25;
-
-// Cost thresholds leave headroom under the 33.3ms/frame budget
-// before acting, so a downshift happens ahead of visible frame drops rather
-// than after.
-const DOWNSHIFT_MS = 27;
-const UPSHIFT_MS = 14;
 
 const WINDOW = 40;        // rolling sample window, in *rendered* frames (idle frames are never counted)
-const PERSIST = 24;       // consecutive samples on the wrong side of a threshold before acting
-const COOLDOWN_MS = 2000; // minimum time between pixel-ratio steps
+const COOLDOWN_MS = 2000; // minimum time between steps
 const STEP = 0.15;
 
-function readTierOverride() {
+const OVERRIDE_KEY = 'v3:perf-tier';   // legacy pin: high | mid | low
+export const QUALITY_KEY = 'v3:quality'; // auto | high | medium | low
+export const FPS_CAP_KEY = 'v3:fps-cap'; // auto | 60 | 30
+
+// Quality levels, best first. `prCeil` caps the pixel ratio; `fx` are the non-pixel features, all of which
+// are cheap to flip at runtime (env is the one exception: it recompiles shaders).
+// Ordered by measured cost against visual contribution (see docs/GRAPHICS.md).
+export const LEVELS = ['high', 'medium', 'low'];
+export const LEVEL_DEFS = {
+  high:   { prCeil: 1.25, fx: { contacts: true,  steam: true,  atmos: true,  env: true  } },
+  medium: { prCeil: 1.1,  fx: { contacts: true,  steam: false, atmos: true,  env: true  } },
+  low:    { prCeil: 0.85, fx: { contacts: false, steam: false, atmos: false, env: false } },
+};
+const TIER_TO_LEVEL = { high: 'high', mid: 'medium', medium: 'medium', low: 'low' };
+const LEVEL_TO_TIER = { high: 'high', medium: 'mid', low: 'low' };
+
+const UP_HOLD_MS = 5000;     // under budget this long before a step up
+const DOWN_HOLD_MS = 2000;   // over budget this long before a step down
+const UP_FRACTION = 0.6;     // "well under budget": average below this share of the budget
+const RECENT_MS = 30000;     // a step down this soon after a step up doubles the next up hold
+const MAX_UP_HOLD_MS = 60000;
+
+function readStore(key) { try { return typeof localStorage !== 'undefined' ? localStorage.getItem(key) : null; } catch { return null; } }
+function writeStore(key, value) { try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value); } catch { /* private mode */ } }
+
+/** Saved choices. ?perfTier=low|mid|high wins for the session and is never written back. */
+export function readSettings() {
+  let quality = null;
   try {
     const q = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('perfTier') : null;
-    if (q === 'high' || q === 'mid' || q === 'low') return q;
+    if (TIER_TO_LEVEL[q]) quality = TIER_TO_LEVEL[q];
   } catch { /* ignore */ }
-  try {
-    const v = typeof localStorage !== 'undefined' ? localStorage.getItem(OVERRIDE_KEY) : null;
-    if (v === 'high' || v === 'mid' || v === 'low') return v;
-  } catch { /* private mode etc. */ }
-  return null;
-}
-
-function median(samples) {
-  const sorted = [...samples].sort((a, b) => a - b);
-  const mid = sorted.length >> 1;
-  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  if (!quality) {
+    const v = readStore(QUALITY_KEY);
+    if (v === 'auto' || LEVELS.includes(v)) quality = v;
+  }
+  if (!quality) { const v = readStore(OVERRIDE_KEY); if (TIER_TO_LEVEL[v]) quality = TIER_TO_LEVEL[v]; }
+  const cap = readStore(FPS_CAP_KEY);
+  return { quality: quality || 'auto', fpsCap: cap === '60' || cap === '30' ? cap : 'auto' };
 }
 
 /**
- * Cheap startup signals -> a conservative starting tier. Renderer string is
- * weighted far above core count: a 12-thread mobile CPU paired with a modest
- * integrated GPU (e.g. an AMD Ryzen 5625U / Radeon Vega iGPU) is exactly the
- * case core-count-only heuristics get wrong. Integrated GPUs land 'mid', not
- * 'low' and not 'high' — they still get the full room, never /work.
+ * Cheap startup signals -> a starting level for Auto. Renderer string is weighted far above core
+ * count: a 12-thread mobile CPU with a modest integrated GPU is exactly what core-count-only
+ * heuristics get wrong. Integrated GPUs start Medium, software renderers Low.
  */
-function detectTier(renderer) {
-  const override = readTierOverride();
-  if (override) return override;
-
+function guessLevel(renderer) {
   let rendererString = '';
   try {
     const gl = renderer.getContext();
@@ -87,14 +94,9 @@ function detectTier(renderer) {
   } catch { /* ignore */ }
   const r = String(rendererString).toLowerCase();
 
-  // Software rasterizers shouldn't reach here — capability.js routes them to
-  // /work before the scene mounts — but stay conservative if one slips through.
+  // Software rasterizers normally go to /work before the scene mounts; stay conservative if one slips through.
   if (/swiftshader|llvmpipe|software|basic render/.test(r)) return 'low';
 
-  // Real-world strings vary in spacing/punctuation — e.g. Chromium reports
-  // integrated AMD parts as "AMD Radeon (TM) Graphics" (space before "(TM)"),
-  // which a naive literal match misses. Allow flexible whitespace around the
-  // vendor-suffix tokens instead of asserting an exact substring.
   const isIntegrated = /(intel|iris|uhd graphics|vega|radeon\s*\(tm\)\s*graphics|radeon\s+graphics|apple m\d|apple gpu|mali|adreno|powervr)/.test(r);
   const isDiscrete = /(geforce|rtx|gtx|quadro|radeon\s+rx|radeon\s+pro|firepro)/.test(r);
 
@@ -103,12 +105,13 @@ function detectTier(renderer) {
   const saveData = !!(conn && (conn.saveData || /^(slow-)?2g$/.test(conn.effectiveType || '')));
   const coarse = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
   const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 4 : 4;
+  const small = typeof screen !== 'undefined' && Math.min(screen.width || 9999, screen.height || 9999) < 700;
 
-  if (isDiscrete && !saveData) return 'high';
-  if (isIntegrated) return (mem !== null && mem <= 4) || saveData ? 'low' : 'mid';
+  if (isDiscrete && !saveData) return small ? 'medium' : 'high';
+  if (isIntegrated) return (mem !== null && mem <= 4) || saveData ? 'low' : 'medium';
   if (saveData || coarse || (mem !== null && mem <= 4)) return 'low';
-  if (!rendererString) return 'mid'; // unknown string: stay conservative, not optimistic
-  return cores >= 8 ? 'high' : 'mid';
+  if (!rendererString || small) return 'medium'; // unknown string: stay conservative, not optimistic
+  return cores >= 8 ? 'high' : 'medium';
 }
 
 /**
@@ -116,26 +119,23 @@ function detectTier(renderer) {
  * @returns governor handle — see method docs inline.
  */
 export function createPerfGovernor(renderer) {
-  const tier = detectTier(renderer);
   const dpr = typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1;
-  const ceiling = Math.min(dpr, PR_CEIL_DEFAULT);
-
-  let pixelRatio = tier === 'low' ? Math.min(ceiling, 0.85) : tier === 'mid' ? Math.min(ceiling, 1.1) : ceiling;
-  pixelRatio = Math.max(PR_FLOOR, Math.min(ceiling, pixelRatio));
+  const settings = readSettings();
+  let quality = settings.quality;      // what the visitor chose: auto | high | medium | low
+  let fpsCap = settings.fpsCap;        // auto | 60 | 30
+  const autoStart = quality === 'auto' ? guessLevel(renderer) : null;
+  let level = quality === 'auto' ? autoStart : quality;
+  const tier = LEVEL_TO_TIER[level];   // the level the scene was built at (creation-time sizes only read this)
+  const ceilOf = (l) => Math.max(PR_FLOOR, Math.min(dpr, LEVEL_DEFS[l].prCeil));
+  let pixelRatio = ceilOf(level);
   renderer.setPixelRatio(pixelRatio);
-
-  // Lowest tier only, decided once at startup — a wholesale on/off, never a
-  // quality retune. The renderer's canvas has no `image-rendering: pixelated`
-  // override anywhere in the stage's CSS, so a lowered pixel ratio upscales
-  // through the browser's default (bilinear) canvas scaling — soft, not
-  // aliased.
-  if (tier === 'low') renderer.shadowMap.enabled = false;
 
   let pinned = false;
   let dirty = true;
   let lastRenderAt = -Infinity; // never throttle the very first frame
   let lastActivity = -Infinity;
   let motionProbe = null;
+  let busyProbe = null;
   let motionAt = -Infinity;
   let renderCount = 0;
   let lastTick = null;
@@ -152,15 +152,64 @@ export function createPerfGovernor(renderer) {
     lastTick = now;
     if (dts.length >= 10) vsyncMs = [...dts].sort((a, b) => a - b)[dts.length >> 2];
   }
+
+  // Vsyncs to wait between renders. Auto renders every vsync (display rate); 60 and 30 skip vsyncs so
+  // 120/144 Hz panels still land near the cap (floor(refresh / (cap - 2))).
+  const baseInterval = () => {
+    const target = fpsCap === '30' ? 28 : fpsCap === '60' ? 58 : Infinity;
+    return Math.max(1, Math.floor(1000 / vsyncMs / target));
+  };
+
   const samples = [];
-  let overCount = 0;
-  let underCount = 0;
-  let lastStepAt = 0;
-  let loweredOnce = false; // never raise resolution again after lowering it: each step reallocates the buffer and shows as a hitch
+  let debugBudget = null, debugPad = 0;
+  const budgetMs = () => (debugBudget ?? (fpsCap === '30' ? 1000 / 30 : 1000 / 60));
+  let overSince = null, underSince = null, lastSampleAt = 0;
+  let lastStepAt = 0, lastUpAt = -Infinity, upHold = UP_HOLD_MS;
+  const listeners = new Set();
+  const changes = []; // { t, quality, level, pixelRatio, reason } for the settings panel and for tests
   let lastStats = { tier, pixelRatio, medianMs: null };
+  const state = () => ({ quality, level, auto: quality === 'auto', fpsCap, pixelRatio, budgetMs: +budgetMs().toFixed(1), avgMs: lastStats.medianMs, upHoldMs: upHold });
+  const note = (reason) => {
+    changes.push({ t: Math.round(performance.now()), quality, level, pixelRatio: +pixelRatio.toFixed(2), reason });
+    if (changes.length > 40) changes.shift();
+    for (const fn of listeners) { try { fn(state(), reason); } catch { /* a listener must not break the loop */ } }
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event('v3:graphics'));
+  };
+  const resetWindow = () => { samples.length = 0; overSince = underSince = null; };
 
   const api = {
     tier,
+    getState: state,
+    getChanges: () => changes.slice(),
+    levelDef: () => LEVEL_DEFS[level],
+    /** fn(state, reason) on every level / pixel-ratio / setting change, and once now. */
+    subscribe(fn) { listeners.add(fn); try { fn(state(), 'init'); } catch { /* ignore */ } return () => listeners.delete(fn); },
+    /** fn() -> true while a camera flight or held object must not be disturbed by a level change. */
+    setBusyProbe(fn) { busyProbe = fn; },
+
+    /** auto | high | medium | low. A fixed level also fixes the pixel ratio and turns the controller off. */
+    setQuality(value) {
+      if (value !== 'auto' && !LEVELS.includes(value)) return;
+      quality = value;
+      writeStore(QUALITY_KEY, value);
+      writeStore(OVERRIDE_KEY, null);
+      level = value === 'auto' ? (autoStart || guessLevel(renderer)) : value;
+      pixelRatio = ceilOf(level);
+      pinned = false;
+      renderer.setPixelRatio(pixelRatio);
+      upHold = UP_HOLD_MS; lastStepAt = performance.now(); resetWindow();
+      note('setting');
+      api.markDirty();
+    },
+    /** auto | 60 | 30 */
+    setFpsCap(value) {
+      if (value !== 'auto' && value !== '60' && value !== '30') return;
+      fpsCap = value; writeStore(FPS_CAP_KEY, value); resetWindow(); note('fps-cap');
+    },
+    /** Tests: pretend the frame budget is this many ms (null restores), or add synthetic cost per frame. */
+    debugBudget(ms) { debugBudget = ms; resetWindow(); },
+    debugCostPad(ms) { debugPad = ms || 0; resetWindow(); },
+
     // Test-only fixed-resolution measurements must not be silently downscaled.
     pinPixelRatio(value) { pinned = value !== null; if(pinned){pixelRatio=value;renderer.setPixelRatio(value);} samples.length=0; },
 
@@ -173,14 +222,14 @@ export function createPerfGovernor(renderer) {
     /**
      * True exactly when the caller should render THIS tick — consumes the
      * dirty flag. False while dirty stays true means "still pending, but
-     * throttled to the 60Hz floor" — the caller should requeue, not stop.
+     * throttled to the fps cap" — the caller should requeue, not stop.
      */
     shouldRender(now) {
       if (!dirty) { lastTick = null; return false; }
       trackVsync(now);
       if (motionProbe && motionProbe()) { lastActivity = now; motionAt = now; }
-      const base = Math.max(1, Math.floor(1000 / vsyncMs / TARGET_HZ));
-      const n = now - lastActivity > IDLE_MS ? base * 2 : base;
+      const base = baseInterval();
+      const n = now - lastActivity > IDLE_MS && fpsCap !== '30' ? base * 2 : base; // idle halves the rate, except under the 30 cap
       if (Math.round((now - lastRenderAt) / vsyncMs) < n) return false;
       dirty = false;
       lastRenderAt = now;
@@ -195,44 +244,55 @@ export function createPerfGovernor(renderer) {
     /** Pacing readout for tests and the HUD. */
     idleForMs() { return performance.now() - lastActivity; },
     getRenderCount() { return renderCount; },
-    getPacing() { const base = Math.max(1, Math.floor(1000 / vsyncMs / TARGET_HZ)); return { refreshHz: +(1000 / vsyncMs).toFixed(1), vsyncMs: +vsyncMs.toFixed(2), idle: performance.now() - lastActivity > IDLE_MS, base, sinceMotionMs: Math.round(performance.now() - motionAt) }; },
+    getPacing() { return { refreshHz: +(1000 / vsyncMs).toFixed(1), vsyncMs: +vsyncMs.toFixed(2), idle: performance.now() - lastActivity > IDLE_MS, base: baseInterval(), sinceMotionMs: Math.round(performance.now() - motionAt) }; },
 
-    /** Feed the measured CPU cost (ms) of the frame just rendered. Adapts pixel ratio off a rolling median. */
+    /**
+     * Feed the measured cost (ms) of the frame just rendered. In Auto, a rolling average over the
+     * budget for ~2 s steps down one notch (pixel ratio first, then features); well under budget for
+     * ~5 s steps back up, and a step down shortly after a step up lengthens the next hold so it cannot
+     * oscillate. Nothing changes during a camera transition.
+     */
     recordFrame(cpuMs, now) {
+      cpuMs += debugPad;
+      if (now - lastSampleAt > 400) resetWindow(); // frames were not continuous (idle): start over
+      lastSampleAt = now;
       samples.push(cpuMs);
       if (samples.length > WINDOW) samples.shift();
       if (samples.length < 8) return; // not enough signal yet
-      const m = median(samples);
-      lastStats = { tier, pixelRatio, medianMs: m };
-      // Persistence counters accumulate regardless of cooldown, so a run of
-      // bad (or good) frames during the cooldown window isn't thrown away —
-      // it's ready to act the instant the cooldown clears. Only the actual
-      // renderer.setPixelRatio() call is gated by cooldown.
-      if (m > DOWNSHIFT_MS) { overCount++; underCount = 0; }
-      else if (m < UPSHIFT_MS) { underCount++; overCount = 0; }
-      else { overCount = 0; underCount = 0; }
-      if (pinned) return;
+      const avg = samples.reduce((a, b) => a + b, 0) / samples.length;
+      lastStats = { tier, pixelRatio, medianMs: avg };
+      if (pinned || quality !== 'auto') return;
+      if (busyProbe && busyProbe()) { resetWindow(); return; }
+      const budget = budgetMs();
+      if (avg > budget) { overSince ??= now; underSince = null; }
+      else if (avg < budget * UP_FRACTION) { underSince ??= now; overSince = null; }
+      else { overSince = underSince = null; }
       if (now - lastStepAt < COOLDOWN_MS) return;
-      if (overCount >= PERSIST && pixelRatio > PR_FLOOR) {
-        pixelRatio = Math.max(PR_FLOOR, +(pixelRatio - STEP).toFixed(3));
-        loweredOnce = true;
-        renderer.setPixelRatio(pixelRatio);
-        lastStepAt = now; overCount = 0; samples.length = 0;
-      } else if (!loweredOnce && underCount >= PERSIST && pixelRatio < ceiling) {
-        pixelRatio = Math.min(ceiling, +(pixelRatio + STEP).toFixed(3));
-        renderer.setPixelRatio(pixelRatio);
-        lastStepAt = now; underCount = 0; samples.length = 0;
+      const at = LEVELS.indexOf(level);
+      if (overSince !== null && now - overSince >= DOWN_HOLD_MS) {
+        let moved = false;
+        if (pixelRatio > PR_FLOOR + 1e-3) { pixelRatio = Math.max(PR_FLOOR, +(pixelRatio - STEP).toFixed(3)); moved = true; }
+        else if (at < LEVELS.length - 1) { level = LEVELS[at + 1]; pixelRatio = Math.min(pixelRatio, ceilOf(level)); moved = true; }
+        if (moved) {
+          renderer.setPixelRatio(pixelRatio);
+          if (now - lastUpAt < RECENT_MS) upHold = Math.min(MAX_UP_HOLD_MS, upHold * 2);
+          lastStepAt = now; resetWindow(); note('down'); api.markDirty();
+        } else overSince = null;
+      } else if (underSince !== null && now - underSince >= upHold) {
+        let moved = false;
+        if (at > 0) { level = LEVELS[at - 1]; moved = true; }
+        else if (pixelRatio < ceilOf(level) - 1e-3) { pixelRatio = Math.min(ceilOf(level), +(pixelRatio + STEP).toFixed(3)); renderer.setPixelRatio(pixelRatio); moved = true; }
+        if (moved) { lastStepAt = now; lastUpAt = now; resetWindow(); note('up'); api.markDirty(); } else underSince = null;
       }
     },
 
     /** Snapshot for telemetry / debugging: { tier, pixelRatio, medianMs }. */
     getStats() { return lastStats; },
 
-    dispose() { samples.length = 0; if (typeof window !== 'undefined') for (const e of inputEvents) window.removeEventListener(e, touch, { capture: true }); },
+    dispose() { samples.length = 0; listeners.clear(); if (typeof window !== 'undefined') for (const e of inputEvents) window.removeEventListener(e, touch, { capture: true }); },
   };
 
-  // Debug/introspection hook only — not read by any app logic. Lets a human
-  // (or a headless probe) confirm the ladder is stepping without adding UI.
+  // Debug/introspection hook only — not read by any app logic.
   try {
     if (typeof window !== 'undefined') window.__perfGovernor = api;
   } catch { /* ignore */ }
