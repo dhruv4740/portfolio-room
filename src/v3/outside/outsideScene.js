@@ -75,6 +75,18 @@ function shopTexture(seed) {
   return tex(c, 4);
 }
 
+// Slim shopfront signs: short generic words on a warm board (the same textures are reused, some boards left unlit).
+const WORDS = [['CAFE', '#c98a4a', '#2a1608'], ['BOOKS', '#cdbf99', '#2a2416'], ['24H', '#6f93c8', '#0b1426'], ['LAUNDRY', '#9a6a4a', '#f3e6c0'], ['NOODLES', '#c9602a', '#fff0cc'], ['PHARMACY', '#5f9a86', '#0d2a22']];
+function signStripTextures() {
+  return WORDS.map(([word, bg, fg]) => {
+    const c = cv(256, 64), x = c.getContext('2d'); x.fillStyle = bg; x.fillRect(0, 0, 256, 64);
+    x.strokeStyle = fg; x.globalAlpha = 0.6; x.lineWidth = 3; x.strokeRect(4, 4, 248, 56); x.globalAlpha = 1;
+    x.fillStyle = fg; x.textAlign = 'center'; x.textBaseline = 'middle'; let sz = 40; x.font = `700 ${sz}px sans-serif`;
+    while (x.measureText(word).width > 220 && sz > 18) { sz -= 2; x.font = `700 ${sz}px sans-serif`; }
+    x.fillText(word, 128, 34); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 2; return t;
+  });
+}
+
 function building(w, floors, d, wallMat) {
   const h = floors * 3.4, g = new THREE.BoxGeometry(w, h, d), uv = g.attributes.uv, span = [d, d, 0, 0, w, w];
   for (let f = 0; f < 6; f++) for (let i = 0; i < 4; i++) {
@@ -99,31 +111,34 @@ function signTexture(title, level) {
 // Low-poly car facing +z, with handles for steering, wheel spin, roll and lights.
 function buildCar() {
   const car = new THREE.Group(), rig = new THREE.Group(); car.add(rig);
-  const body = new THREE.MeshLambertMaterial({ color: '#fff0cc', emissive: '#7a6a48' }), dark = new THREE.MeshLambertMaterial({ color: '#0b0f1c' });
-  const glass = new THREE.MeshLambertMaterial({ color: '#223a5e', emissive: '#0c1830' });
-  // Side profile points are (z, y); extruded across the car's width (bevelled edges give the soft look).
-  const extr = (pts, depth, bev, mat) => {
+  const body = new THREE.MeshLambertMaterial({ color: '#f6e3b0', emissive: '#7d6840' }), dark = new THREE.MeshLambertMaterial({ color: '#161a24' }), pit = new THREE.MeshBasicMaterial({ color: '#04060c', side: THREE.DoubleSide });
+  const rim = new THREE.MeshLambertMaterial({ color: '#b9bec8', emissive: '#30343c' });
+  const glass = new THREE.MeshLambertMaterial({ color: '#2a4570', emissive: '#102038' });
+  // Side profile points are (z, y), extruded across the width; then plan-view taper rounds the nose and tail.
+  const extr = (pts, depth, bev, mat, taper) => {
     const sh = new THREE.Shape(); pts.forEach(([z, y], i) => (i ? sh.lineTo(-z, y) : sh.moveTo(-z, y))); sh.closePath();
-    const g = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: true, bevelSize: bev, bevelThickness: bev, bevelSegments: 2, curveSegments: 1 });
-    g.rotateY(Math.PI / 2); g.translate(-depth / 2, 0, 0); const m = new THREE.Mesh(g, mat); rig.add(m); return m;
+    const g = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: true, bevelSize: bev, bevelThickness: bev, bevelSegments: 3, curveSegments: 1 });
+    g.rotateY(Math.PI / 2); g.translate(-depth / 2, 0, 0);
+    const P = g.attributes.position;
+    for (let i = 0; i < P.count; i++) { const y = P.getY(i), z = P.getZ(i); P.setX(i, P.getX(i) * taper(y, z)); }
+    g.computeVertexNormals(); const m = new THREE.Mesh(g, mat); rig.add(m); return m;
   };
-  extr([[-1.95, 0.35], [1.95, 0.35], [2.0, 0.7], [1.55, 0.88], [0.9, 0.95], [-1.6, 0.98], [-1.98, 0.78]], 1.6, 0.1, body);
-  extr([[-1.15, 0.95], [-0.8, 1.42], [0.35, 1.42], [0.95, 0.95]], 1.3, 0.05, glass);
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.07, 1.1), body); roof.position.set(0, 1.46, -0.35); rig.add(roof);
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.02, 3.2), new THREE.MeshLambertMaterial({ color: '#b34a1c' })); stripe.position.set(0, 1.01, 0); rig.add(stripe);
-  const tire = new THREE.CylinderGeometry(0.36, 0.36, 0.3, 14); tire.rotateZ(Math.PI / 2);
-  const hub = new THREE.CylinderGeometry(0.2, 0.2, 0.32, 8); hub.rotateZ(Math.PI / 2);
-  const arch = new THREE.CircleGeometry(0.47, 14), spin = [], steer = [];
-  for (const [x, z, front] of [[-0.82, 1.3, 1], [0.82, 1.3, 1], [-0.82, -1.25, 0], [0.82, -1.25, 0]]) {
-    const piv = new THREE.Group(); piv.position.set(x, 0.36, z); car.add(piv);
-    const wh = new THREE.Group(); wh.add(new THREE.Mesh(tire, dark), new THREE.Mesh(hub, body)); piv.add(wh); spin.push(wh); if (front) steer.push(piv);
-    const a = new THREE.Mesh(arch, dark); a.rotation.y = x < 0 ? -Math.PI / 2 : Math.PI / 2; a.position.set(x * 1.12, 0.42, z); rig.add(a);
+  extr([[-1.9, 0.5], [-1.95, 0.68], [-1.8, 0.86], [-1.5, 0.98], [1.0, 1.0], [1.55, 0.92], [1.88, 0.76], [1.95, 0.58], [1.8, 0.42], [-1.8, 0.42]], 1.6, 0.1, body,
+    (y, z) => 1 - 0.14 * Math.max(0, (Math.abs(z) - 1.3) / 0.75) ** 1.5);
+  extr([[-1.2, 0.97], [-0.62, 1.44], [0.2, 1.44], [0.95, 0.97]], 1.4, 0.04, glass, (y) => 1 - 0.3 * Math.max(0, (y - 0.97) / 0.5));
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.07, 0.9), body); roof.position.set(0, 1.47, -0.22); rig.add(roof);
+  for (const x of [-0.66, 0.66]) { const pil = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.45, 0.1), body); pil.position.set(x * 0.92, 1.2, -0.25); pil.rotation.z = x < 0 ? -0.2 : 0.2; rig.add(pil); }
+  const tire = new THREE.CylinderGeometry(0.38, 0.38, 0.28, 16); tire.rotateZ(Math.PI / 2);
+  const hub = new THREE.CylinderGeometry(0.22, 0.22, 0.3, 10); hub.rotateZ(Math.PI / 2);
+  const arch = new THREE.CircleGeometry(0.5, 16), spin = [], steer = [];
+  for (const [x, z, front] of [[-0.88, 1.28, 1], [0.88, 1.28, 1], [-0.88, -1.2, 0], [0.88, -1.2, 0]]) {
+    const piv = new THREE.Group(); piv.position.set(x, 0.38, z); car.add(piv);
+    const wh = new THREE.Group(); wh.add(new THREE.Mesh(tire, dark), new THREE.Mesh(hub, rim)); const sp = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.08, 0.34), dark); wh.add(sp); piv.add(wh); spin.push(wh); if (front) steer.push(piv);
+    const a = new THREE.Mesh(arch, pit); a.rotation.y = x < 0 ? -Math.PI / 2 : Math.PI / 2; a.position.set(x * 1.03, 0.45, z); rig.add(a);
   }
-  const head = new THREE.MeshBasicMaterial({ color: '#fff1c9' }), tail = new THREE.MeshBasicMaterial({ color: '#8a2414' });
-  for (const x of [-0.6, 0.6]) {
-    const h = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.16, 0.08), head); h.position.set(x, 0.66, 2.04);
-    const t = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.08), tail); t.position.set(x, 0.7, -2.03); rig.add(h, t);
-  }
+  const head = new THREE.MeshBasicMaterial({ color: '#fff1c9' }), tail = new THREE.MeshBasicMaterial({ color: '#c4261a' });
+  for (const x of [-0.55, 0.55]) { const h = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.15, 0.1), head); h.position.set(x, 0.64, 2.0); rig.add(h); }
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.12, 0.1), tail); bar.position.set(0, 0.74, -2.0); rig.add(bar);
   return { car, rig, spin, steer, tail };
 }
 
@@ -174,9 +189,9 @@ export function createOutside({ canvas, level, signs, onNear, onMode, onSpeed })
   const cell = low ? 64 : 96, aniso = low ? 1 : 4;
   const wallMats = WALLS.map((_, i) => { const t = facadeTextures(i, 11 + i * 12, cell, aniso); return new THREE.MeshLambertMaterial({ map: t.map, emissiveMap: t.emissiveMap, emissive: '#ffffff', emissiveIntensity: low ? 0.85 : 1 }); });
   const shopMats = [0, 1, 2].map((i) => new THREE.MeshBasicMaterial({ map: shopTexture(i), color: '#d8d8d8' }));
-  const signMats = ['#c98a4a', '#cdbf99', '#6f93c8', '#c9602a'].map((c) => new THREE.MeshBasicMaterial({ color: c }));
+  const signTex = signStripTextures(), signMats = signTex.map((t) => new THREE.MeshBasicMaterial({ map: t, color: '#e0e0e0' })), signOff = signTex.map((t) => new THREE.MeshBasicMaterial({ map: t, color: '#2c3140' }));
   const roofMat = new THREE.MeshLambertMaterial({ color: '#0f1626' }), railMat = new THREE.MeshLambertMaterial({ color: '#242d44' });
-  const bx = { par: new THREE.BoxGeometry(1, 0.6, 1), unit: new THREE.BoxGeometry(2, 1.2, 2), tank: new THREE.CylinderGeometry(1.2, 1.2, 2.2, 8), slab: new THREE.BoxGeometry(1.9, 0.12, 0.9), rail: new THREE.BoxGeometry(1.9, 0.55, 0.06), strip: new THREE.BoxGeometry(1, 0.45, 0.2) };
+  const bx = { par: new THREE.BoxGeometry(1, 0.6, 1), unit: new THREE.BoxGeometry(2, 1.2, 2), tank: new THREE.CylinderGeometry(1.2, 1.2, 2.2, 8), slab: new THREE.BoxGeometry(1.9, 0.12, 0.9), rail: new THREE.BoxGeometry(1.9, 0.55, 0.06), strip: new THREE.BoxGeometry(3.6, 0.5, 0.16) };
   const r = rand(5); let bi = 0; const colliders = [];
   // (cx, cz) centre, rot = direction the road-facing front looks (front normal = (sin rot, cos rot)), w along the front.
   const place = (cx, cz, rot, w, floors, d, style) => {
@@ -186,7 +201,7 @@ export function createOutside({ canvas, level, signs, onNear, onMode, onSpeed })
     const par = add(bx.par, roofMat, 0, h + 0.3, 0); par.scale.set(w + 0.5, 1, d + 0.5);
     const sh = new THREE.Mesh(new THREE.PlaneGeometry(w, 3.4), shopMats[k % 3]); const u = sh.geometry.attributes.uv, n = Math.max(1, Math.round(w / 6));
     for (let i = 0; i < u.count; i++) u.setX(i, u.getX(i) * n); sh.position.set(0, 1.7, d / 2 + 0.03); g.add(sh);
-    const st = add(bx.strip, signMats[(k * 7 + (r() * 4 | 0)) % 4], 0, 3.75, d / 2 + 0.12); st.scale.set(w * 0.7, 1, 1);
+    const wi = (k * 5 + (r() * 6 | 0)) % 6; add(bx.strip, r() < 0.3 ? signOff[wi] : signMats[wi], (r() - 0.5) * Math.max(0, w - 5), 3.7, d / 2 + 0.1);
     if (low) return;
     if (r() < 0.6) add(bx.unit, roofMat, (r() - 0.5) * (w - 4), h + 1.2, (r() - 0.5) * (d - 4));
     if (r() < 0.3) add(bx.tank, roofMat, (r() - 0.5) * (w - 4), h + 1.7, (r() - 0.5) * (d - 4));
@@ -298,7 +313,7 @@ export function createOutside({ canvas, level, signs, onNear, onMode, onSpeed })
     S.x += S.vx * dt; S.z += S.vz * dt; collide();
   }
 
-  const tailOff = new THREE.Color('#8a2414'), tailOn = new THREE.Color('#ff3a1c');
+  const tailOff = new THREE.Color('#c4261a'), tailOn = new THREE.Color('#ff5a30');
   function frame(now) {
     if (disposed) return;
     raf = requestAnimationFrame(frame);
@@ -320,8 +335,8 @@ export function createOutside({ canvas, level, signs, onNear, onMode, onSpeed })
       // The card is for the nearest sign that is ahead of the car, roughly in view; it clears once the sign is passed.
       let best = null, bd = 22 * 22;
       for (const p of signPos) {
-        const dx = p.x - S.x, dz = p.z - S.z, d2 = dx * dx + dz * dz, ahead = dx * fx + dz * fz;
-        if (ahead > 1.5 && ahead * ahead > 0.25 * d2 && d2 < bd) { bd = d2; best = p.sign; }
+        const dx = p.x - S.x, dz = p.z - S.z, d2 = dx * dx + dz * dz, ahead = dx * fx + dz * fz, side = Math.abs(dx * fz - dz * fx);
+        if (ahead > 1.5 && side < 11 && d2 < bd) { bd = d2; best = p.sign; }
       }
       if (best !== near) { near = best; onNear(near); }
       const sp = Math.round(spd * 3.6); if (sp !== speedShown) { speedShown = sp; onSpeed?.(sp); }
