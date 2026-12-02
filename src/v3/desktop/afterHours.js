@@ -109,7 +109,7 @@ export function createAfterHours({scene,model,renderer,invalidate,tier,onStatus}
   // The room's bake comes from scripts/blender/bake_true_scale_room.py.
   const BAKED=`${ROOT}baked-true-scale/`;
   const bakePromise=Promise.all(Object.entries(model.bakedMaterials).map(async([name,m])=>{
-    const [off,on]=await Promise.all(['off','on'].map(mode=>loadTexture(`${BAKED}${name}-${mode}.png`)));
+    const [off,on]=await Promise.all(['off','on'].map(mode=>loadTexture(`${BAKED}${name}-${mode}.webp`)));
     off.channel=on.channel=1;m.lightMap=off;m.lightMapIntensity=sky==='night'?.7:0;
     m.onBeforeCompile=shader=>{
       shader.uniforms.taskLamp=uniforms.lamp;shader.uniforms.lampLightmap={value:on};
