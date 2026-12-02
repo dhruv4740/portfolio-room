@@ -5,7 +5,7 @@
 // Composes WorkspaceStage (3D) with the presentational UI kit.
 // ============================================================================
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import WorkspaceStage from './WorkspaceStage.jsx';
 import Telemetry from '../ui/Telemetry.jsx';
@@ -26,6 +26,9 @@ import {
 
 
 const TOUCH_LINK_CARD = true;
+
+// The street outside the window. A lazy chunk: nothing of it loads until the visitor steps out.
+const Outside = lazy(() => import('../outside/Outside.jsx'));
 
 // Must track WorkspaceStage's fly() travel durations (entering/leaving) so
 // the phase flips to inside/room exactly when the camera arrives.
@@ -91,6 +94,8 @@ export default function Scan() {
   const handleStats = useCallback((stats) => statsSink.current?.(stats), []);
   const [liveMonitor,setLiveMonitor]=useState(false);
   const [seated, setSeated] = useState(false);
+  const [outside, setOutside] = useState(false);
+  const outsideBusy = useRef(false);
   const [overviewOpen, setOverviewOpen] = useState(true);
   const [coffeeEmpty, setCoffeeEmpty] = useState(false);
   const [roomMuted, setRoomMutedState] = useState(() => isRoomMuted());
@@ -239,8 +244,22 @@ export default function Scan() {
   }, [reduced]);
   useEffect(() => () => clearTimeout(phoneAfterSit.current), []);
 
+  // Lift the blinds if they are down, then hand over to the street. Leaving returns here, still seated.
+  const stepOutside = useCallback(async () => {
+    if (screenPhase !== 'room' || !seated || outsideBusy.current) return;
+    outsideBusy.current = true;
+    const host = document.querySelector('.workspace-stage');
+    if (host?.dataset.blindsOpen !== '1') {
+      document.querySelector('.workspace-marker[data-object="blinds"]')?.click();
+      await new Promise((r) => setTimeout(r, 900));
+    }
+    setOutside(true); outsideBusy.current = false;
+  }, [screenPhase, seated]);
+  const leaveOutside = useCallback(() => { setOutside(false); }, []);
+
   const handleSelect = useCallback((id, meta) => {
     if (screenPhase !== 'room') return;
+    if (id === 'outside') { stepOutside(); return; }
     if (meta?.completed) {
       setActiveId(current => current === id ? null : current);
       return;
@@ -255,7 +274,7 @@ export default function Scan() {
     }
     lastTrigger.current = document.activeElement;
     setActiveId((cur) => (cur === id ? null : id));
-  }, [cancelArrival, screenPhase, activeId, seated, pickUpAfterSit]);
+  }, [cancelArrival, screenPhase, activeId, seated, pickUpAfterSit, stepOutside]);
 
   const beginLaunch = useCallback((origin, trigger) => {
     if (launchLocked.current || screenPhase !== 'room') return false;
@@ -862,7 +881,7 @@ export default function Scan() {
         onTravel={handleTravel}
         onPhoneExit={handlePhoneExit}
         reducedMotion={reduced}
-        paused={screenPhase === 'preparing' || screenPhase === 'inside'}
+        paused={screenPhase === 'preparing' || screenPhase === 'inside' || outside}
         phase={screenPhase}
       />
 
@@ -983,6 +1002,7 @@ export default function Scan() {
             <button onClick={() => handleSelect('phone')}>PHONE</button>
             {['lamp','coffee','award','resume','blinds','headphones','keyboard'].map(id=><button key={id} onClick={()=>handleSelect(id)}>{id==='coffee'&&coffeeEmpty?'REFILL COFFEE':id.toUpperCase()}</button>)}
             <button onClick={() => handleSelect('window')}>CONTACT</button>
+            <button data-testid="step-outside" onClick={() => handleSelect('outside')}>STEP OUTSIDE</button>
             <button onClick={() => handleEnterScreen()}>MONITOR</button>
           </>}
           {activeId && <button className="seat-exit-back" onClick={handleClose}>BACK TO SEAT</button>}
@@ -1013,6 +1033,7 @@ export default function Scan() {
       {/* ---- instrument chrome -------------------------------------------- */}
       {showDebug && <LiveTelemetry sink={statsSink} anchorId={activeId} />}
       <FpsHud />
+      {outside && <Suspense fallback={null}><Outside onExit={leaveOutside} /></Suspense>}
       <GraphicsSettings hidden={screenPhase !== 'room' || !!error} />
 
       <AnchorPanel
