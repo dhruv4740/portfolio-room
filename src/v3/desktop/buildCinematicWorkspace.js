@@ -317,7 +317,7 @@ export function buildCinematicWorkspace(scene, options = {}) {
   const phoneBody = new THREE.Mesh(new RoundedBoxGeometry(phoneSize.width, phoneSize.depth, phoneSize.height, 2, 0.004), dark);
   phoneBody.position.y = -phoneSize.depth * 0.5; phone.add(phoneBody); tag(phoneBody, 'phone');
   const phoneTextures = { home: phoneHomeTexture(), hover: phoneHomeTexture(true), focuslock: phoneFocusLockTexture() };
-  const phoneMaterial = new THREE.MeshBasicMaterial({ map: phoneTextures.home, toneMapped: false });
+  const phoneMaterial = new THREE.MeshBasicMaterial({ map: phoneTextures.home, color: '#d6d6d6', toneMapped: false });
   const phoneDisplay = new THREE.Mesh(new THREE.PlaneGeometry(phoneSize.width - 0.006, phoneSize.height - 0.012), phoneMaterial);
   phoneDisplay.rotation.x = -Math.PI / 2; phoneDisplay.position.y = 0.0004; phone.add(phoneDisplay); tag(phoneDisplay, 'phone');
   const earpiece = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.001, 0.0015), black);

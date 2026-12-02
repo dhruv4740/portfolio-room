@@ -46,6 +46,15 @@ const GLYPHS = {
   blackout: ['M80 50 A30 30 0 1 1 20 50 A30 30 0 1 1 80 50 Z'],
 };
 
+// Tile gradients, same as the .ps-tile-* classes in PhoneScreen.jsx.
+const TILE_COLOURS = {
+  focuslock: ['#7C7FF7', '#4338CA'],
+  expense: ['#6FA0FF', '#2F5FD6'],
+  basketproof: ['#A678FF', '#6A35E8'],
+  contact: ['#5BE37A', '#1FA64A'],
+  blackout: ['#C2274A', '#6B0F2B'],
+};
+
 // The home screen the phone shows on the desk: wallpaper, clock and one icon
 // per app PhoneScreen opens (PHONE_HOME_APPS). 540 x 1200, same as PhoneScreen.
 export function phoneHomeTexture(highlighted = false) {
@@ -84,16 +93,23 @@ export function phoneHomeTexture(highlighted = false) {
         ctx.beginPath(); ctx.arc(x + size / 2, y + size / 2, size * 0.17, 0, Math.PI * 2); ctx.stroke();
         ctx.beginPath(); ctx.arc(x + size * 0.72, y + size * 0.28, stroke * 0.62, 0, Math.PI * 2); ctx.fillStyle = '#ffffff'; ctx.fill();
       } else {
-        const black = app.id === 'blackout';
+        const [c0, c1] = TILE_COLOURS[app.id];
         ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = 14; ctx.shadowOffsetY = 4;
         ctx.beginPath(); ctx.roundRect(x, y, size, size, radius);
-        if (black) ctx.fillStyle = '#000';
-        else { const g = ctx.createLinearGradient(x, y, x + size * 0.4, y + size); g.addColorStop(0, '#2c2b28'); g.addColorStop(1, '#1b1a18'); ctx.fillStyle = g; }
+        const g = ctx.createLinearGradient(x, y, x + size * 0.4, y + size); g.addColorStop(0, c0); g.addColorStop(1, c1); ctx.fillStyle = g;
         ctx.fill(); ctx.restore();
-        if (!black) { ctx.beginPath(); ctx.roundRect(x, y, size, size, radius); ctx.strokeStyle = '#4a4842'; ctx.lineWidth = 1.5; ctx.stroke(); }
+        ctx.beginPath(); ctx.roundRect(x, y, size, size, radius); ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 1.5; ctx.stroke();
         ctx.save(); ctx.translate(x + size * 0.19, y + size * 0.19); ctx.scale(size * 0.62 / 100, size * 0.62 / 100);
-        ctx.strokeStyle = black ? '#ffffff' : '#e8e4d8'; ctx.lineWidth = black ? 3 : 5.5; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-        for (const d of GLYPHS[app.id]) ctx.stroke(new Path2D(d));
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = app.id === 'blackout' ? 10 : 8; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        GLYPHS[app.id].forEach((d, i) => {
+          const path = new Path2D(d);
+          if (i === 0 && (app.id === 'focuslock' || app.id === 'basketproof' || app.id === 'contact')) { ctx.fillStyle = '#ffffff'; ctx.fill(path); }
+          if (app.id === 'focuslock' && i > 0) {
+            ctx.save(); ctx.strokeStyle = c1;
+            if (i === 1) { ctx.fillStyle = c1; ctx.fill(path); } else ctx.stroke(path);
+            ctx.restore();
+          } else ctx.stroke(path);
+        });
         ctx.restore();
       }
       ctx.textAlign = 'center'; ctx.fillStyle = '#e9e9ea';
