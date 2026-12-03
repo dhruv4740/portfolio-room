@@ -1,7 +1,9 @@
-// "Step outside": a night street below the window with a small car to drive.
+// "Step outside": a night city below the window with a small car to drive.
 // This whole folder is a lazy chunk (Scan.jsx imports it with React.lazy), so the room's startup is unchanged.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createOutside } from './outsideScene.js';
+import { drawMini, drawFull, mapToWorld, mapTransform } from './minimap.js';
+import { DISTRICTS, XE, ZE } from './city.js';
 import { experience, projects, projectSlugs } from '../content/index.js';
 
 const TOUCH = () => typeof window !== 'undefined' && window.matchMedia?.('(pointer:coarse)').matches;
@@ -23,6 +25,19 @@ export default function Outside({ onExit }) {
   const [near, setNear] = useState(null);
   const [level, setLevel] = useState(levelNow);
   const touch = useMemo(TOUCH, []);
+  const [speed, setSpeed] = useState(0);
+  const [route, setRoute] = useState(null);
+  const [toast, setToast] = useState(null);
+  const [hint, setHint] = useState(false);
+  const [mapOpen, setMapOpen] = useState(false);
+  const mini = useRef(null), full = useRef(null), firstDest = useRef(null);
+  const modeRef = useRef(mode), mapRef = useRef(false), toastT = useRef(0), hintShown = useRef(false);
+  modeRef.current = mode; mapRef.current = mapOpen;
+
+  const showToast = useCallback((text) => {
+    clearTimeout(toastT.current); setToast({ text, id: Date.now() });
+    toastT.current = setTimeout(() => setToast(null), 2500);
+  }, []);
 
   useEffect(() => {
     const sync = () => setLevel(levelNow());
@@ -32,10 +47,42 @@ export default function Outside({ onExit }) {
 
   // One scene per quality level, so Low really has fewer lamps and lights.
   useEffect(() => {
-    const scene = createOutside({ canvas: canvas.current, level, signs, onNear: setNear, onMode: setMode });
+    const scene = createOutside({ canvas: canvas.current, level, signs, onNear: setNear, onMode: setMode, onSpeed: setSpeed, onRoute: setRoute, onDistrict: (k) => { if (k >= 0 && signs[k]) showToast(signs[k].title); } });
     api.current = scene; window.__outside = scene;
     return () => { scene.dispose(); if (window.__outside === scene) window.__outside = null; api.current = null; };
-  }, [level, signs]);
+  }, [level, signs, showToast]);
+
+  useEffect(() => { api.current?.setPaused(mapOpen); }, [mapOpen, level]);
+  useEffect(() => { if (mapOpen) firstDest.current?.focus(); }, [mapOpen]);
+  useEffect(() => () => clearTimeout(toastT.current), []);
+
+  // The one-time hint for the map, shown the first time the car is driven.
+  useEffect(() => {
+    if (mode !== 'drive' || hintShown.current) return undefined;
+    let seen = false; try { seen = localStorage.getItem('v3:outside-map-hint') === '1'; localStorage.setItem('v3:outside-map-hint', '1'); } catch { /* storage blocked */ }
+    hintShown.current = true; if (seen) return undefined;
+    setHint(true); const t = setTimeout(() => setHint(false), 6000); return () => clearTimeout(t);
+  }, [mode]);
+
+  // The minimap and the open map redraw at about 15 fps, not every frame.
+  useEffect(() => {
+    const id = setInterval(() => {
+      const a = api.current; if (!a || modeRef.current !== 'drive') return;
+      const info = a.routeInfo();
+      if (mini.current) drawMini(mini.current, a.state, info);
+      if (mapRef.current && full.current) drawFull(full.current, a.state, info);
+    }, 66);
+    return () => clearInterval(id);
+  }, [level]);
+
+  const goTo = (k) => api.current?.setWaypoint(0, 0, k);
+  const mapClick = (e) => {
+    const c = full.current, a = api.current; if (!c || !a) return;
+    const rc = c.getBoundingClientRect(), k = c.width / rc.width, px = (e.clientX - rc.left) * k, py = (e.clientY - rc.top) * k, { s, ox, oz } = mapTransform(c);
+    for (const D of DISTRICTS) if (Math.hypot(ox + D.cx * s - px, oz + D.cz * s - py) < 18 * k) { goTo(D.k); return; }
+    const w = mapToWorld(c, px, py);
+    if (Math.abs(w.x) <= XE + 10 && Math.abs(w.z) <= ZE + 10) a.setWaypoint(w.x, w.z);
+  };
 
   const drive = useCallback(() => { api.current?.drive(); }, []);
 
@@ -47,12 +94,15 @@ export default function Outside({ onExit }) {
       if (typing(e.target)) return;
       if (e.key === 'Escape') {
         if (document.querySelector('.gfx-panel')) return; // the graphics panel closes itself first
-        e.preventDefault(); e.stopImmediatePropagation(); onExit(); return;
+        e.preventDefault(); e.stopImmediatePropagation();
+        if (mapRef.current) { setMapOpen(false); return; } // the map closes before the scene does
+        onExit(); return;
       }
+      if ((e.key === 'm' || e.key === 'M') && !e.metaKey && !e.ctrlKey && !e.altKey && modeRef.current === 'drive') { e.preventDefault(); e.stopImmediatePropagation(); setMapOpen((v) => !v); return; }
       const k = KEYS[e.key];
-      if (k) { e.preventDefault(); e.stopImmediatePropagation(); if (api.current) api.current.input[k] = 1; return; }
+      if (k) { e.preventDefault(); e.stopImmediatePropagation(); if (api.current && !mapRef.current) api.current.input[k] = 1; return; }
       if (e.key === 'e' || e.key === 'E' || (e.key === 'Enter' && !(e.target instanceof Element && e.target.closest('button,a')))) {
-        e.preventDefault(); e.stopImmediatePropagation(); drive();
+        e.preventDefault(); e.stopImmediatePropagation(); if (!mapRef.current) drive();
       }
     };
     const up = (e) => { const k = KEYS[e.key]; if (k && api.current) api.current.input[k] = 0; };
@@ -62,7 +112,7 @@ export default function Outside({ onExit }) {
   }, [onExit, drive]);
 
   const hold = (k) => ({
-    onPointerDown: (e) => { e.preventDefault(); e.currentTarget.setPointerCapture?.(e.pointerId); if (api.current) api.current.input[k] = 1; },
+    onPointerDown: (e) => { e.preventDefault(); try { e.currentTarget.setPointerCapture?.(e.pointerId); } catch { /* synthetic or already released pointer */ } if (api.current) api.current.input[k] = 1; },
     onPointerUp: () => { if (api.current) api.current.input[k] = 0; },
     onPointerCancel: () => { if (api.current) api.current.input[k] = 0; },
     onContextMenu: (e) => e.preventDefault(),
@@ -70,7 +120,7 @@ export default function Outside({ onExit }) {
 
   return (
     <div className="outside-root" data-testid="outside" data-mode={mode} data-level={level}>
-      <canvas key={level} ref={canvas} className="outside-canvas" aria-label="A night street with a parked car" />
+      <canvas key={level} ref={canvas} className="outside-canvas" aria-label="A night city with a car to drive" />
       <button type="button" className="btn btn-secondary outside-back" data-testid="outside-back" onClick={onExit}>Back inside</button>
       {mode === 'walk' && (
         <div className="outside-drive">
@@ -79,6 +129,39 @@ export default function Outside({ onExit }) {
         </div>
       )}
       {mode === 'drive' && !touch && <p className="outside-hint">Arrow keys or WASD to drive</p>}
+      {mode === 'drive' && (
+        <>
+          <button type="button" className="outside-mini" data-testid="outside-minimap" aria-label="Open the city map" onClick={() => setMapOpen(true)}>
+            <canvas ref={mini} width="340" height="340" />
+          </button>
+          {route && <p className="outside-route" data-testid="outside-route">{route.name ? `${route.name}, ` : ''}{route.remaining} m</p>}
+          <p className="outside-speed" data-testid="outside-speed"><b>{speed}</b> km/h</p>
+          <div className="outside-toasts" aria-live="polite">
+            {toast && <p key={toast.id} className="outside-toast" data-testid="outside-toast">{toast.text}</p>}
+            {hint && <p className="outside-toast outside-toast-hint" data-testid="outside-map-hint">{touch ? 'Tap the map' : 'Press M for the map'}</p>}
+          </div>
+        </>
+      )}
+      {mapOpen && (
+        <div className="outside-map" role="dialog" aria-label="City map" data-testid="outside-map">
+          <div className="outside-map-body">
+            <canvas ref={full} className="outside-map-canvas" width="1200" height="915" data-testid="outside-map-canvas" onClick={mapClick} />
+            <div className="outside-map-side">
+              <h2>Districts</h2>
+              <ul>
+                {signs.slice(0, DISTRICTS.length).map((s, k) => (
+                  <li key={s.slug}><button type="button" ref={k === 0 ? firstDest : null} className="btn btn-secondary" data-testid={`map-dest-${k}`} onClick={() => goTo(k)}><span className="outside-num">{k + 1}</span>{s.title}</button></li>
+                ))}
+              </ul>
+              <p className="outside-map-note" data-testid="outside-map-note">{route ? `Route set, ${route.remaining} m` : 'Pick a district, or click a road to set a waypoint'}</p>
+              <div className="outside-map-actions">
+                <button type="button" className="btn btn-secondary" disabled={!route} onClick={() => api.current?.clearWaypoint()}>Clear route</button>
+                <button type="button" className="btn btn-primary" data-testid="outside-map-close" onClick={() => setMapOpen(false)}>Close</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
       {mode === 'drive' && touch && (
         <div className="outside-pad" data-testid="outside-pad">
           <div className="outside-pad-l"><button type="button" className="btn btn-secondary btn-icon" aria-label="Steer left" {...hold('left')}>&lt;</button><button type="button" className="btn btn-secondary btn-icon" aria-label="Steer right" {...hold('right')}>&gt;</button></div>
@@ -114,11 +197,43 @@ body[data-outside] .escape-link { display:none !important; }
 .outside-card h2 { margin:2px 0 6px; font:600 17px/1.25 system-ui, sans-serif; }
 .outside-card-kicker { margin:0; font-size:12px; color:#ffb067; }
 .outside-card-line { margin:0 0 10px; font:400 13px/1.4 system-ui, sans-serif; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
-@media (max-width:640px) { .outside-back { top:10px; left:10px; } .outside-card { bottom:auto; top:64px; } }
+.outside-mini { position:absolute; top:60px; right:12px; width:170px; height:170px; padding:0; border:0; border-radius:50%; background:none; cursor:pointer; box-shadow:0 2px 16px rgba(0,0,0,.5); }
+.outside-mini canvas { width:100%; height:100%; display:block; }
+.outside-mini:focus-visible { outline:2px solid #FF5F1F; outline-offset:3px; }
+.outside-route { position:absolute; top:238px; right:12px; max-width:240px; margin:0; padding:6px 12px; border-radius:999px; font-size:13px; background:rgba(13,16,17,.8); border:1px solid #FF5F1F; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.outside-speed { position:absolute; left:20px; bottom:max(24px, env(safe-area-inset-bottom)); margin:0; padding:6px 14px; border-radius:16px; font-size:13px; background:rgba(13,16,17,.7); }
+.outside-speed b { font-size:26px; font-variant-numeric:tabular-nums; margin-right:4px; }
+.outside-toasts { position:absolute; left:50%; top:64px; transform:translateX(-50%); display:grid; gap:8px; justify-items:center; pointer-events:none; }
+.outside-toast { margin:0; padding:8px 18px; border-radius:999px; font-size:15px; background:rgba(13,16,17,.85); border:1px solid #FF5F1F; white-space:nowrap; max-width:calc(100vw - 32px); overflow:hidden; text-overflow:ellipsis; }
+.outside-toast-hint { border-color:#555b59; font-size:13px; }
+.outside-map { position:absolute; inset:0; z-index:5; display:grid; place-items:center; padding:16px; background:rgba(5,8,16,.82); overflow:auto; }
+.outside-map-body { display:flex; gap:20px; align-items:flex-start; max-width:1040px; width:100%; justify-content:center; }
+.outside-map-canvas { width:min(640px, 62vw); height:auto; aspect-ratio:1200/915; border:1px solid #555b59; border-radius:16px; cursor:crosshair; touch-action:manipulation; }
+.outside-map-side { width:280px; display:grid; gap:10px; }
+.outside-map-side h2 { margin:0; font:600 15px/1.2 system-ui, sans-serif; color:#ffb067; }
+.outside-map-side ul { list-style:none; margin:0; padding:0; display:grid; gap:8px; }
+.outside-map-side .btn { width:100%; justify-content:flex-start; gap:10px; text-align:left; }
+.outside-num { flex:none; width:22px; height:22px; border-radius:50%; background:#FF5F1F; color:#0b1222; font:700 13px/22px system-ui, sans-serif; text-align:center; }
+.outside-map-note { margin:0; font:400 13px/1.4 system-ui, sans-serif; }
+.outside-map-actions { display:flex; gap:10px; }
+@media (max-width:640px) {
+  .outside-back { top:10px; left:10px; }
+  .outside-mini { top:58px; right:10px; width:108px; height:108px; }
+  .outside-route { top:172px; right:10px; max-width:190px; font-size:12px; }
+  .outside-toasts { top:208px; }
+  .outside-card { bottom:auto; top:250px; }
+  .outside-map { place-items:start center; }
+  .outside-map-body { flex-direction:column; align-items:center; }
+  .outside-map-canvas { width:100%; }
+  .outside-map-side { width:100%; }
+}
 @media (prefers-reduced-motion: no-preference) {
   .outside-root { animation:outside-in .28s ease-out both; }
   .outside-canvas { animation:outside-reveal .9s ease-out both; }
+  .outside-toast { animation:outside-toast 2.5s ease both; }
+  .outside-toast-hint { animation-duration:6s; }
 }
+@keyframes outside-toast { 0% { opacity:0; transform:translateY(-6px); } 10%,75% { opacity:1; transform:none; } 100% { opacity:0; } }
 @keyframes outside-in { from { opacity:0; } to { opacity:1; } }
 @keyframes outside-reveal { 0%,30% { opacity:0; } 100% { opacity:1; } }
 `;
