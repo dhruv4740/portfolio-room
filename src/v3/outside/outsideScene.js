@@ -213,7 +213,7 @@ export function createOutside({ canvas, level, signs, onNear, onMode, onSpeed, o
   inst(flat(B, B), new THREE.MeshLambertMaterial({ color: '#2b2020' }), plaza.map((b) => [b.cx, 0.035, b.cz, 1, 1, 1, 0]));
   inst(new THREE.RingGeometry(7.5, 8.5, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: ACCENT }), plaza.map((b) => [b.cx, 0.045, b.cz, 1, 1, 1, 0]));
   inst(flat(44, 44), new THREE.MeshBasicMaterial({ map: radialTex('255,95,31'), transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending }), plaza.map((b) => [b.cx, 0.05, b.cz, 1, 1, 1, 0]));
-  inst(unit, new THREE.MeshBasicMaterial({ color: ACCENT }), plaza.flatMap((b) => [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sz]) => [b.cx + sx * (B / 2 - 3), 4.5, b.cz + sz * (B / 2 - 3), 0.6, 9, 0.6, 0])));
+  inst(unit, new THREE.MeshBasicMaterial({ color: ACCENT }), plaza.flatMap((b) => [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sz]) => [b.cx + sx * (B / 2 - 3), 2, b.cz + sz * (B / 2 - 3), 0.4, 4, 0.4, 0])));
 
   // Buildings: facade textures with small framed windows, ground-floor shopfronts, parapets, balconies. All baked into one mesh per material.
   const buckets = new Map();
@@ -304,10 +304,10 @@ export function createOutside({ canvas, level, signs, onNear, onMode, onSpeed, o
   for (const [mat, geos] of buckets) { const mg = mergeGeometries(geos, false); if (mg) scene.add(new THREE.Mesh(mg, mat)); geos.forEach((q) => q.dispose()); }
   if (!low) {
     const bc = document.createElement('canvas'); bc.width = 8; bc.height = 128; const bctx = bc.getContext('2d'), bg = bctx.createLinearGradient(0, 0, 0, 128);
-    bg.addColorStop(0, 'rgba(255,110,50,0)'); bg.addColorStop(0.6, 'rgba(255,110,50,0.16)'); bg.addColorStop(1, 'rgba(255,140,70,0.45)'); bctx.fillStyle = bg; bctx.fillRect(0, 0, 8, 128);
+    bg.addColorStop(0, 'rgba(255,110,50,0)'); bg.addColorStop(0.35, 'rgba(255,110,50,0.05)'); bg.addColorStop(0.7, 'rgba(255,120,60,0.16)'); bg.addColorStop(1, 'rgba(255,150,80,0.38)'); bctx.fillStyle = bg; bctx.fillRect(0, 0, 8, 128);
     const beamMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(bc), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
-    beamMatRef = beamMat; const beamGeo = new THREE.CylinderGeometry(2.6, 3.6, 150, 16, 1, true);
-    for (const D of DISTRICTS.slice(0, signPos.length)) { const m = new THREE.Mesh(beamGeo, beamMat); m.position.set(D.cx, 75, D.cz); scene.add(m); }
+    beamMatRef = beamMat; const beamGeo = new THREE.CylinderGeometry(3.2, 3.8, 60, 20, 1, true);
+    for (const D of DISTRICTS.slice(0, signPos.length)) { const m = new THREE.Mesh(beamGeo, beamMat); m.position.set(D.cx, 30, D.cz); scene.add(m); }
   }
 
   // Waypoint marker and the route ribbon (a glowing accent strip on the road surface).
@@ -315,13 +315,21 @@ export function createOutside({ canvas, level, signs, onNear, onMode, onSpeed, o
   const rc = cv(128, 64), rx = rc.getContext('2d'), rimg = rx.createImageData(128, 64);
   for (let y = 0; y < 64; y++) for (let x = 0; x < 128; x++) {
     const edge = Math.exp(-((((y / 63) - 0.5) * 2.5) ** 2)), saw = 0.35 + 0.65 * Math.pow(1 - x / 128, 1.5), core = edge > 0.8 ? 1 : 0, o = (y * 128 + x) * 4;
-    rimg.data.set([255, 95 + core * 90, 31 + core * 70, Math.round(255 * edge * saw)], o);
+    rimg.data.set([255, 100 + core * 20, 30 + core * 5, Math.round(255 * edge * saw)], o);
   }
   rx.putImageData(rimg, 0, 0);
   const ribTex = tex(rc, 4); ribTex.wrapT = THREE.ClampToEdgeWrapping;
-  const ribMats = [new THREE.MeshBasicMaterial({ map: ribTex, transparent: true, opacity: 0.95, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })];
-  if (!low) ribMats.push(new THREE.MeshBasicMaterial({ map: ribTex, transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
-  const ribbons = ribMats.map((m, n) => { const q = new THREE.Mesh(new THREE.BufferGeometry(), m); q.visible = false; q.frustumCulled = false; q.userData.hw = n ? 2.6 : 1.0; scene.add(q); return q; });
+  const ribMats = [new THREE.MeshBasicMaterial({ map: ribTex, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide })];
+  if (!low) ribMats.push(new THREE.MeshBasicMaterial({ map: ribTex, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide }));
+  const carU = { value: new THREE.Vector3() };
+  ribMats.forEach((m) => { // normal blending, and the strip fades out over the first 6 m in front of the car
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uCar = carU;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; uniform vec3 uCar;').replace('#include <opaque_fragment>', 'gl_FragColor.a *= smoothstep(0.0, 6.0, distance(vW.xz, uCar.xz));\n#include <opaque_fragment>');
+    };
+  });
+  const ribbons = ribMats.map((m, n) => { const q = new THREE.Mesh(new THREE.BufferGeometry(), m); q.visible = false; q.frustumCulled = false; q.userData.hw = n ? 1.4 : 0.6; scene.add(q); return q; });
   function ribbonGeo(pts, hw, y) {
     const pos = [], uv = [], idx = []; let cum = 0;
     for (let i = 0; i < pts.length - 1; i++) {
@@ -419,6 +427,7 @@ export function createOutside({ canvas, level, signs, onNear, onMode, onSpeed, o
     roll += (-S.steer * Math.min(1, spd / 14) * 0.05 - roll) * Math.min(1, dt * 6); C.rig.rotation.z = roll;
     C.rig.rotation.x += ((braking ? 0.025 : 0) - C.rig.rotation.x) * Math.min(1, dt * 8);
     C.tail.color.copy(braking ? tailOn : tailOff); rear.material.opacity = braking ? 0.6 : 0.18;
+    carU.value.set(S.x, 0, S.z);
     if (wp) { marker.rotation.y += dt * 1.6; marker.position.y = 4 + Math.sin(now / 400) * 0.4; ribTex.offset.x -= dt * 0.9; }
     if (mode === 'drive') {
       const k = 1 - Math.exp(-dt * 3.4), fx = Math.sin(S.h), fz = Math.cos(S.h);
