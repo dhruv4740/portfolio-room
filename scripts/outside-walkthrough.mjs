@@ -1,10 +1,10 @@
 // Step outside -> drive -> minimap, map, waypoint, route, arrival card -> back to the room, at 1440x900 and 390x844, plus frame time and draw calls per tier.
-//   GPU=1 for the real GPU (AGENTS.md). Screenshots default to shots/city-r1 in the worktree (untracked).
+//   GPU=1 for the real GPU (AGENTS.md). Screenshots default to shots/city-r1b in the worktree (untracked).
 //   BASE=http://localhost:4173 node scripts/outside-walkthrough.mjs [outDir]
 import { chromium } from 'playwright';
 import fs from 'fs';
 const BASE = process.env.BASE || 'http://localhost:4173';
-const OUT = process.argv[2] || 'C:/dev/projects/portfolio-room-worktrees/pf-outside-city/shots/city-r1';
+const OUT = process.argv[2] || 'C:/dev/projects/portfolio-room-worktrees/pf-outside-city/shots/city-r1b';
 fs.mkdirSync(OUT, { recursive: true });
 const ARGS = ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--disable-gpu-shader-disk-cache'];
 const b = await chromium.launch({ channel: 'chromium', args: process.env.GPU ? ARGS : [] });
@@ -81,8 +81,15 @@ async function phoneMap(p, shot) {
   must(!!(await p.evaluate(() => window.__outside.routeInfo().wp)), '390 tapping a destination sets a route');
   await p.locator('[data-testid="outside-map-close"]').tap(); await p.waitForTimeout(500);
   must(!(await p.locator('[data-testid="outside-map"]').count()), '390 map closes');
-  await p.evaluate(() => { const o = window.__outside, s = o.state; s.x = -59; s.z = 40; s.h = 0; s.vx = s.vz = 0; });
-  await p.waitForTimeout(800); await shot('10-phone-route');
+  await p.evaluate(() => { const o = window.__outside, s = o.state; o.setWaypoint(0, 0, 1); s.x = 14; s.z = 88.5; s.h = Math.PI / 2; s.vx = s.vz = 0; });
+  await p.locator('[data-testid="outside-card"]').waitFor({ timeout: 4000 }); await p.waitForTimeout(800); await shot('10-phone-route');
+  const sel = { back: '[data-testid="outside-back"]', gear: '.gfx-gear', minimap: '[data-testid="outside-minimap"]', route: '[data-testid="outside-route"]', speed: '[data-testid="outside-speed"]', card: '[data-testid="outside-card"]', padL: '.outside-pad-l', padR: '.outside-pad-r', ask: '#ask-pill-root, #ask-wrap' };
+  const bx = {}; for (const [k, q] of Object.entries(sel)) { const l = p.locator(q).first(); if (await l.count() && await l.isVisible()) bx[k] = await l.boundingBox(); }
+  const names = Object.keys(bx), hit = (a, c) => a.x < c.x + c.width && a.x + a.width > c.x && a.y < c.y + c.height && a.y + a.height > c.y, bad = [];
+  for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) if (hit(bx[names[i]], bx[names[j]])) bad.push(names[i] + '/' + names[j]);
+  must(['card', 'speed', 'route', 'minimap', 'padL'].every((k) => bx[k]), '390 HUD pieces visible: ' + names.join(','));
+  must(!bad.length, '390 no HUD overlaps (' + names.length + ' boxes) ' + bad.join(' '));
+  must(!bx.ask, '390 Ask pill hidden while outside on touch');
   await p.evaluate(() => window.__outside.clearWaypoint());
 }
 

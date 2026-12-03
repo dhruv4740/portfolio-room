@@ -30,6 +30,7 @@ export default function Outside({ onExit }) {
   const [toast, setToast] = useState(null);
   const [hint, setHint] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
+  const [keysHint, setKeysHint] = useState(true);
   const mini = useRef(null), full = useRef(null), firstDest = useRef(null);
   const modeRef = useRef(mode), mapRef = useRef(false), toastT = useRef(0), hintShown = useRef(false);
   modeRef.current = mode; mapRef.current = mapOpen;
@@ -55,6 +56,8 @@ export default function Outside({ onExit }) {
   useEffect(() => { api.current?.setPaused(mapOpen); }, [mapOpen, level]);
   useEffect(() => { if (mapOpen) firstDest.current?.focus(); }, [mapOpen]);
   useEffect(() => () => clearTimeout(toastT.current), []);
+
+  useEffect(() => { if (mode !== 'drive') return undefined; const t = setTimeout(() => setKeysHint(false), 5000); return () => clearTimeout(t); }, [mode]);
 
   // The one-time hint for the map, shown the first time the car is driven.
   useEffect(() => {
@@ -128,7 +131,7 @@ export default function Outside({ onExit }) {
           <button type="button" className="btn btn-primary" data-testid="outside-drive" onClick={drive}>Drive</button>
         </div>
       )}
-      {mode === 'drive' && !touch && <p className="outside-hint">Arrow keys or WASD to drive</p>}
+      {mode === 'drive' && !touch && keysHint && <p className="outside-hint">Arrow keys or WASD to drive</p>}
       {mode === 'drive' && (
         <>
           <button type="button" className="outside-mini" data-testid="outside-minimap" aria-label="Open the city map" onClick={() => setMapOpen(true)}>
@@ -183,6 +186,7 @@ export default function Outside({ onExit }) {
 
 const CSS = `
 body[data-outside] .escape-link { display:none !important; }
+@media (pointer:coarse) { body[data-outside] #ask-pill-root, body[data-outside] #ask-wrap { display:none !important; } }
 .outside-root { position:fixed; inset:0; z-index:calc(var(--z-panel) + 3); background:#000; color:var(--bone,#e8dcc0); font-family:var(--font-display, system-ui, sans-serif); touch-action:none; user-select:none; -webkit-user-select:none; }
 .outside-canvas { position:absolute; inset:0; width:100%; height:100%; display:block; }
 .outside-back { position:absolute; top:12px; left:12px; }
@@ -219,9 +223,15 @@ body[data-outside] .escape-link { display:none !important; }
 @media (max-width:640px) {
   .outside-back { top:10px; left:10px; }
   .outside-mini { top:58px; right:10px; width:108px; height:108px; }
+  .outside-speed { left:auto; right:10px; bottom:auto; top:214px; padding:4px 10px; font-size:12px; }
+  .outside-speed b { font-size:20px; }
   .outside-route { top:172px; right:10px; max-width:190px; font-size:12px; }
-  .outside-toasts { top:208px; }
-  .outside-card { bottom:auto; top:250px; }
+  .outside-toasts { top:266px; }
+  .outside-card { left:10px; transform:none; bottom:auto; top:58px; width:calc(100% - 136px); padding:10px 12px; border-radius:16px; }
+  .outside-card h2 { font-size:15px; margin:0 0 4px; }
+  .outside-card-kicker { display:none; }
+  .outside-card-line { -webkit-line-clamp:1; margin:0 0 8px; font-size:12px; }
+  .outside-card .btn { min-height:34px; height:34px; padding:0 16px; font-size:13px; }
   .outside-map { place-items:start center; }
   .outside-map-body { flex-direction:column; align-items:center; }
   .outside-map-canvas { width:100%; }
@@ -232,6 +242,7 @@ body[data-outside] .escape-link { display:none !important; }
   .outside-canvas { animation:outside-reveal .9s ease-out both; }
   .outside-toast { animation:outside-toast 2.5s ease both; }
   .outside-toast-hint { animation-duration:6s; }
+  .outside-hint { animation:outside-toast 5s ease both; }
 }
 @keyframes outside-toast { 0% { opacity:0; transform:translateY(-6px); } 10%,75% { opacity:1; transform:none; } 100% { opacity:0; } }
 @keyframes outside-in { from { opacity:0; } to { opacity:1; } }
