@@ -282,7 +282,7 @@ export function createOutside({ canvas, level, signs, onNear, onMode, onSpeed, o
   inst(new THREE.SphereGeometry(0.4, 8, 6), new THREE.MeshBasicMaterial({ color: PAL.lamp }), lampPos.map(([x, z]) => [x, 6.2, z]));
   inst(flat(13, 13), new THREE.MeshBasicMaterial({ map: radialTex('255,154,77'), transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending }), lampPos.map(([x, z]) => [x, 0.05, z]));
   // High only: faint streaks of lamp light on the wet road, pointing at the camera, plus real lights near the car.
-  let streaks = null; const lights = [];
+  let streaks = null, beamMatRef = null; const lights = [];
   if (high) {
     streaks = inst(flat(1.6, 13), new THREE.MeshBasicMaterial({ map: radialTex('255,170,100'), transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending }), lampPos.map(([x, z]) => [x, 0.06, z]));
     for (let n = 0; n < 4; n++) { const l = new THREE.PointLight('#ff9a4d', 90, 22, 2); l.position.set(0, 6, 0); scene.add(l); lights.push(l); }
@@ -304,9 +304,9 @@ export function createOutside({ canvas, level, signs, onNear, onMode, onSpeed, o
   for (const [mat, geos] of buckets) { const mg = mergeGeometries(geos, false); if (mg) scene.add(new THREE.Mesh(mg, mat)); geos.forEach((q) => q.dispose()); }
   if (!low) {
     const bc = document.createElement('canvas'); bc.width = 8; bc.height = 128; const bctx = bc.getContext('2d'), bg = bctx.createLinearGradient(0, 0, 0, 128);
-    bg.addColorStop(0, 'rgba(255,110,50,0)'); bg.addColorStop(0.6, 'rgba(255,110,50,0.22)'); bg.addColorStop(1, 'rgba(255,140,70,0.6)'); bctx.fillStyle = bg; bctx.fillRect(0, 0, 8, 128);
+    bg.addColorStop(0, 'rgba(255,110,50,0)'); bg.addColorStop(0.6, 'rgba(255,110,50,0.16)'); bg.addColorStop(1, 'rgba(255,140,70,0.45)'); bctx.fillStyle = bg; bctx.fillRect(0, 0, 8, 128);
     const beamMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(bc), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
-    const beamGeo = new THREE.CylinderGeometry(2.6, 3.6, 150, 16, 1, true);
+    beamMatRef = beamMat; const beamGeo = new THREE.CylinderGeometry(2.6, 3.6, 150, 16, 1, true);
     for (const D of DISTRICTS.slice(0, signPos.length)) { const m = new THREE.Mesh(beamGeo, beamMat); m.position.set(D.cx, 75, D.cz); scene.add(m); }
   }
 
@@ -452,6 +452,10 @@ export function createOutside({ canvas, level, signs, onNear, onMode, onSpeed, o
       camLook.set(S.x + 2, THREE.MathUtils.lerp(6, 0.9, k), THREE.MathUtils.lerp(S.z - 1, S.z, k));
     }
     camera.position.copy(camPos); camera.lookAt(camLook); sky.position.copy(camPos);
+    if (beamMatRef) { // up close the additive beam would blow out the view, so it thins out near the camera
+      let dn = 1e9; for (const D of DISTRICTS) dn = Math.min(dn, Math.hypot(camPos.x - D.cx, camPos.z - D.cz));
+      beamMatRef.opacity = 0.12 + 0.88 * Math.min(1, Math.max(0, (dn - 6) / 30));
+    }
     if (high) {
       if (tick % 4 === 0) {
         const near4 = lampPos.map(([x, z]) => [(x - S.x) ** 2 + (z - S.z) ** 2, x, z]).sort((a, b) => a[0] - b[0]);
