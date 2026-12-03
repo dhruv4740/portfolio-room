@@ -1,11 +1,11 @@
 // The night street below the room's window. Low-poly, procedural, no assets.
 // Loaded lazily from Outside.jsx, so none of this is in the room's startup bytes.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { B, XE, ZE, BLOCKS, DISTRICTS, NODES, EDGES, snap, findRoute, pathLen, nearestOnPath, pointAt } from './city.js';
 
 const PAL = { sky: '#0a1224', fog: '#0d1830', ground: '#10192b', road: '#1a2233', kerb: '#8f8a7a', cream: '#e8dcc0', lamp: '#ffb067', win: '#ffc27a', navy: '#16233f' };
-// Road ring between the inner block (I) and the outer wall (O), in metres.
-const IX = 34, IZ = 24, OX = 46, OZ = 36;
-const MID_X = (IX + OX) / 2, MID_Z = (IZ + OZ) / 2;
+const ACCENT = '#FF5F1F';
 const CAR_R = 1.25;
 const PR_CEIL = { high: 1.25, medium: 1.1, low: 0.85 };
 const rand = (seed) => () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
@@ -142,13 +142,13 @@ function buildCar() {
   return { car, rig, spin, steer, tail };
 }
 
-export function createOutside({ canvas, level, signs, onNear, onMode, onSpeed }) {
+export function createOutside({ canvas, level, signs, onNear, onMode, onSpeed, onRoute, onDistrict }) {
   let lv = level;
   const high = lv === 'high', low = lv === 'low';
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !low, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, PR_CEIL[lv] || 1.1));
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(PAL.fog); scene.fog = new THREE.FogExp2(PAL.fog, low ? 0.017 : 0.0125);
+  scene.background = new THREE.Color(PAL.fog); scene.fog = new THREE.FogExp2(PAL.fog, low ? 0.013 : 0.009);
   const camera = new THREE.PerspectiveCamera(60, 1, 0.5, 520);
   scene.add(new THREE.HemisphereLight('#6f86b8', '#1a2236', 1.1));
   const moon = new THREE.DirectionalLight('#9db4e6', 0.7); moon.position.set(-30, 50, -20); scene.add(moon);
@@ -168,24 +168,59 @@ export function createOutside({ canvas, level, signs, onNear, onMode, onSpeed })
     sky.add(new THREE.Points(sg, new THREE.PointsMaterial({ color: '#cfd8f2', size: 1.4, sizeAttenuation: false, fog: false })));
   }
 
-  // Ground, wet road ring, markings.
+  // Instanced helper: list of [x, y, z, sx, sy, sz, rotY]. Flat shapes are pre-rotated so rotY is a heading.
+  const inst = (geo, mat, list) => {
+    const m = new THREE.InstancedMesh(geo, mat, Math.max(1, list.length)), o = new THREE.Object3D();
+    list.forEach(([x, y, z, sx = 1, sy = 1, sz = 1, ry = 0], n) => { o.position.set(x, y, z); o.rotation.set(0, ry, 0); o.scale.set(sx, sy, sz); o.updateMatrix(); m.setMatrixAt(n, o.matrix); });
+    m.count = list.length; m.instanceMatrix.needsUpdate = true; scene.add(m); return m;
+  };
+  const flat = (w, d) => new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2);
+
+  // Ground, one wet road surface for the whole grid, intersections, kerbs, lane dashes and crossings.
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), new THREE.MeshLambertMaterial({ color: PAL.ground }));
   ground.rotation.x = -Math.PI / 2; scene.add(ground);
   const roadMat = low ? new THREE.MeshLambertMaterial({ color: '#141b2b' }) : new THREE.MeshStandardMaterial({ color: '#171f30', roughness: high ? 0.25 : 0.4, metalness: 0.15 });
-  const strip = (w, d, x, z) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), roadMat); m.rotation.x = -Math.PI / 2; m.position.set(x, 0.02, z); scene.add(m); };
-  strip(2 * OX, OZ - IZ, 0, MID_Z); strip(2 * OX, OZ - IZ, 0, -MID_Z); strip(OX - IX, 2 * OZ, MID_X, 0); strip(OX - IX, 2 * OZ, -MID_X, 0);
-  const kerbMat = new THREE.MeshLambertMaterial({ color: PAL.kerb });
-  const kerb = (w, d, x, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.25, d), kerbMat); m.position.set(x, 0.12, z); scene.add(m); };
-  kerb(2 * IX + 1, 0.6, 0, IZ - 0.3); kerb(2 * IX + 1, 0.6, 0, -IZ + 0.3); kerb(0.6, 2 * IZ, IX - 0.3, 0); kerb(0.6, 2 * IZ, -IX + 0.3, 0);
-  kerb(2 * OX, 0.6, 0, OZ + 0.3); kerb(2 * OX, 0.6, 0, -OZ - 0.3); kerb(0.6, 2 * OZ, OX + 0.3, 0); kerb(0.6, 2 * OZ, -OX - 0.3, 0);
-  const dash = new THREE.InstancedMesh(new THREE.PlaneGeometry(3, 0.3), new THREE.MeshBasicMaterial({ color: '#8d8668' }), 64);
-  const dm = new THREE.Object3D(); let di = 0;
-  const put = (x, z, rot) => { if (di >= 64) return; dm.position.set(x, 0.03, z); dm.rotation.set(-Math.PI / 2, 0, rot); dm.updateMatrix(); dash.setMatrixAt(di++, dm.matrix); };
-  for (let x = -OX + 4; x < OX - 3; x += 7) { put(x, MID_Z, 0); put(x, -MID_Z, 0); }
-  for (let z = -IZ + 3; z < IZ - 2; z += 7) { put(MID_X, z, Math.PI / 2); put(-MID_X, z, Math.PI / 2); }
-  dash.count = di; scene.add(dash);
+  const road = new THREE.Mesh(flat(2 * XE, 2 * ZE), roadMat); road.position.y = 0.02; scene.add(road);
+  const dim = [];
+  for (const [x, z] of NODES) dim.push([x, 0.03, z, 1, 1, 1, 0]);
+  inst(flat(12, 12), new THREE.MeshBasicMaterial({ color: '#1d2639' }), dim);
+  const dashes = [];
+  for (const [n, m] of EDGES) {
+    const [ax, az] = NODES[n], [bx, bz] = NODES[m], hor = az === bz;
+    for (let t = 10; t < 49 - 2; t += 7) dashes.push(hor ? [ax + t + 1.5, 0.04, az, 1, 1, 1, 0] : [ax, 0.04, az + t + 1.5, 1, 1, 1, Math.PI / 2]);
+  }
+  inst(flat(3, 0.3), new THREE.MeshBasicMaterial({ color: '#8d8668' }), dashes);
+  if (!low) {
+    const zebra = [];
+    NODES.forEach(([x, z]) => {
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const ex = x + dx * 59, ez = z + dz * 59; if (Math.abs(ex) > XE - 5 || Math.abs(ez) > ZE - 5) continue;
+        for (let k = -3; k <= 3; k++) zebra.push(dx ? [x + dx * 8, 0.04, z + k * 1.4, 1, 1, 1, 0] : [x + k * 1.4, 0.04, z + dz * 8, 1, 1, 1, Math.PI / 2]);
+      }
+    });
+    inst(flat(3, 0.6), new THREE.MeshBasicMaterial({ color: '#7d7860' }), zebra);
+  }
+  const bpad = [], rims = [], plaza = [];
+  for (const b of BLOCKS) {
+    if (b.plaza) { plaza.push(b); continue; }
+    bpad.push([b.cx, 0.125, b.cz, B, 0.25, B, 0]);
+    rims.push([b.cx, 0.14, b.cz - B / 2 + 0.3, B, 0.28, 0.6, 0], [b.cx, 0.14, b.cz + B / 2 - 0.3, B, 0.28, 0.6, 0], [b.cx - B / 2 + 0.3, 0.14, b.cz, 0.6, 0.28, B - 1.2, 0], [b.cx + B / 2 - 0.3, 0.14, b.cz, 0.6, 0.28, B - 1.2, 0]);
+  }
+  const unit = new THREE.BoxGeometry(1, 1, 1);
+  inst(unit, new THREE.MeshLambertMaterial({ color: '#262c3c' }), bpad);
+  inst(unit, new THREE.MeshLambertMaterial({ color: PAL.kerb }), rims);
+  // District plazas: open lots with a warm floor, an accent ring and corner pylons.
+  inst(flat(B, B), new THREE.MeshLambertMaterial({ color: '#2b2020' }), plaza.map((b) => [b.cx, 0.035, b.cz, 1, 1, 1, 0]));
+  inst(new THREE.RingGeometry(7.5, 8.5, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: ACCENT }), plaza.map((b) => [b.cx, 0.045, b.cz, 1, 1, 1, 0]));
+  inst(flat(44, 44), new THREE.MeshBasicMaterial({ map: radialTex('255,95,31'), transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending }), plaza.map((b) => [b.cx, 0.05, b.cz, 1, 1, 1, 0]));
+  inst(unit, new THREE.MeshBasicMaterial({ color: ACCENT }), plaza.flatMap((b) => [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sz]) => [b.cx + sx * (B / 2 - 3), 4.5, b.cz + sz * (B / 2 - 3), 0.6, 9, 0.6, 0])));
 
-  // Buildings: facade textures with small framed windows, ground-floor shopfronts, parapets, balconies.
+  // Buildings: facade textures with small framed windows, ground-floor shopfronts, parapets, balconies. All baked into one mesh per material.
+  const buckets = new Map();
+  const bake = (g) => {
+    g.updateMatrixWorld(true);
+    g.traverse((o) => { if (!o.isMesh) return; const ge = o.geometry.clone(); ge.applyMatrix4(o.matrixWorld); const a = buckets.get(o.material) || []; a.push(ge); buckets.set(o.material, a); });
+  };
   const cell = low ? 64 : 96, aniso = low ? 1 : 4;
   const wallMats = WALLS.map((_, i) => { const t = facadeTextures(i, 11 + i * 12, cell, aniso); return new THREE.MeshLambertMaterial({ map: t.map, emissiveMap: t.emissiveMap, emissive: '#ffffff', emissiveIntensity: low ? 0.85 : 1 }); });
   const shopMats = [0, 1, 2].map((i) => new THREE.MeshBasicMaterial({ map: shopTexture(i), color: '#d8d8d8' }));
@@ -196,76 +231,109 @@ export function createOutside({ canvas, level, signs, onNear, onMode, onSpeed })
   // (cx, cz) centre, rot = direction the road-facing front looks (front normal = (sin rot, cos rot)), w along the front.
   const place = (cx, cz, rot, w, floors, d, style) => {
     const k = bi++, g = building(w, floors, d, wallMats[style % wallMats.length]), h = g.userData.h;
-    g.position.set(cx, 0, cz); g.rotation.y = rot; scene.add(g);
+    g.position.set(cx, 0, cz); g.rotation.y = rot;
     const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m; };
     const par = add(bx.par, roofMat, 0, h + 0.3, 0); par.scale.set(w + 0.5, 1, d + 0.5);
     const sh = new THREE.Mesh(new THREE.PlaneGeometry(w, 3.4), shopMats[k % 3]); const u = sh.geometry.attributes.uv, n = Math.max(1, Math.round(w / 6));
     for (let i = 0; i < u.count; i++) u.setX(i, u.getX(i) * n); sh.position.set(0, 1.7, d / 2 + 0.03); g.add(sh);
     const wi = (k * 5 + (r() * 6 | 0)) % 6; add(bx.strip, r() < 0.3 ? signOff[wi] : signMats[wi], (r() - 0.5) * Math.max(0, w - 5), 3.7, d / 2 + 0.1);
-    if (low) return;
-    if (r() < 0.6) add(bx.unit, roofMat, (r() - 0.5) * (w - 4), h + 1.2, (r() - 0.5) * (d - 4));
-    if (r() < 0.3) add(bx.tank, roofMat, (r() - 0.5) * (w - 4), h + 1.7, (r() - 0.5) * (d - 4));
-    const cols = Math.max(1, Math.round(w / 3));
-    if (floors >= 5) for (let b = 0; b < 3; b++) {
-      const fl = 2 + Math.floor(r() * (floors - 3)), c = Math.floor(r() * cols), x = -w / 2 + (c + 0.5) * (w / cols), y = fl * 3.4 + 0.95;
-      add(bx.slab, railMat, x, y, d / 2 + 0.45); add(bx.rail, railMat, x, y + 0.33, d / 2 + 0.88);
+    if (!low) {
+      if (r() < 0.6) add(bx.unit, roofMat, (r() - 0.5) * (w - 4), h + 1.2, (r() - 0.5) * (d - 4));
+      if (r() < 0.3) add(bx.tank, roofMat, (r() - 0.5) * (w - 4), h + 1.7, (r() - 0.5) * (d - 4));
+      const cols = Math.max(1, Math.round(w / 3));
+      if (floors >= 5) for (let b = 0; b < 3; b++) {
+        const fl = 2 + Math.floor(r() * (floors - 3)), c = Math.floor(r() * cols), x = -w / 2 + (c + 0.5) * (w / cols), y = fl * 3.4 + 0.95;
+        add(bx.slab, railMat, x, y, d / 2 + 0.45); add(bx.rail, railMat, x, y + 0.33, d / 2 + 0.88);
+      }
     }
+    bake(g);
   };
   const flo = (lo, hi) => lo + Math.floor(r() * (hi - lo + 1));
-  // Inner block: rows flush to the inner kerb, facing the road, plus a core.
-  let x = -IX, i = 0;
-  while (x < IX - 8) { const w = Math.min(IX - x, 12 + 3 * flo(0, 3)); place(x + w / 2, IZ - 6, 0, w, flo(4, 9), 12, i++); x += w; }
-  x = -IX; while (x < IX - 8) { const w = Math.min(IX - x, 12 + 3 * flo(0, 3)); place(x + w / 2, -IZ + 6, Math.PI, w, flo(4, 9), 12, i++); x += w; }
-  place(IX - 6, 0, Math.PI / 2, 24, flo(5, 9), 12, i++); place(-IX + 6, 0, -Math.PI / 2, 24, flo(5, 9), 12, i++);
-  place(0, 0, 0, 44, 10, 24, i++);
-  colliders.push({ minX: -IX, maxX: IX, minZ: -IZ, maxZ: IZ });
-  // Outer ring walls the street in, facing the centre. The tall one on the south side is the room's own building.
-  for (let ox = -OX - 6; ox < OX + 8; ox += 14) {
-    place(ox, OZ + 9, Math.PI, 12, flo(4, 10) + (Math.abs(ox) < 8 ? 7 : 0), 14, i++); place(ox, -OZ - 9, 0, 12, flo(4, 10), 14, i++);
+  let i = 0;
+  // Each block: rows flush to the kerb on all four sides, facing the road, plus a core. District blocks stay open.
+  for (const b of BLOCKS) {
+    if (b.plaza) continue;
+    const x0 = b.cx - B / 2, z0 = b.cz - B / 2;
+    for (const [zc, rot] of [[z0 + 6, Math.PI], [z0 + B - 6, 0]]) {
+      let x = x0; while (x < x0 + B - 8) { let w = 12 + 3 * flo(0, 3); if (x0 + B - x - w < 8) w = x0 + B - x; place(x + w / 2, zc, rot, w, flo(4, 9), 12, i++); x += w; }
+    }
+    place(x0 + 6, b.cz, -Math.PI / 2, B - 24, flo(5, 9), 12, i++); place(x0 + B - 6, b.cz, Math.PI / 2, B - 24, flo(5, 9), 12, i++);
+    place(b.cx, b.cz, 0, B - 24, flo(6, 11), B - 24, i++);
+    colliders.push({ minX: x0, maxX: x0 + B, minZ: z0, maxZ: z0 + B });
   }
-  for (let oz = -OZ + 2; oz < OZ; oz += 14) { place(OX + 9, oz, -Math.PI / 2, 12, flo(4, 10), 14, i++); place(-OX - 9, oz, Math.PI / 2, 12, flo(4, 10), 14, i++); }
-  colliders.push({ minX: -OX - 40, maxX: OX + 40, minZ: OZ, maxZ: OZ + 40 }, { minX: -OX - 40, maxX: OX + 40, minZ: -OZ - 40, maxZ: -OZ },
-    { minX: OX, maxX: OX + 40, minZ: -OZ - 40, maxZ: OZ + 40 }, { minX: -OX - 40, maxX: -OX, minZ: -OZ - 40, maxZ: OZ + 40 });
+  // Outer ring walls the city in, facing the centre. The tall one on the south side is the room's own building.
+  for (let ox = -136; ox < XE + 14; ox += 14) {
+    place(ox, ZE + 9, Math.PI, 12, flo(4, 10) + (Math.abs(ox) < 8 ? 7 : 0), 14, i++); place(ox, -ZE - 9, 0, 12, flo(4, 10), 14, i++);
+  }
+  for (let oz = -ZE + 7; oz < ZE; oz += 14) { place(XE + 9, oz, -Math.PI / 2, 12, flo(4, 10), 14, i++); place(-XE - 9, oz, Math.PI / 2, 12, flo(4, 10), 14, i++); }
+  colliders.push({ minX: -XE - 40, maxX: XE + 40, minZ: ZE, maxZ: ZE + 40 }, { minX: -XE - 40, maxX: XE + 40, minZ: -ZE - 40, maxZ: -ZE },
+    { minX: XE, maxX: XE + 40, minZ: -ZE - 40, maxZ: ZE + 40 }, { minX: -XE - 40, maxX: -XE, minZ: -ZE - 40, maxZ: ZE + 40 });
 
-  // Street lamps along the inner kerb (half as many on Low), each with a soft radial pool on the road.
-  const lampPos = [], step = low ? 40 : 20;
-  for (let lx = -IX + 8; lx < IX - 4; lx += step) lampPos.push([lx, IZ + 0.8], [lx + step / 2, -IZ - 0.8]);
-  for (let lz = -IZ + 8; lz < IZ - 4; lz += step) lampPos.push([IX + 0.8, lz], [-IX - 0.8, lz]);
+  // Street lamps along every block edge (a third as many on Low), each with a soft radial pool on the road.
+  const lampPos = [], per = low ? 1 : 3;
+  for (const b of BLOCKS) for (let k = 0; k < per; k++) {
+    const t = ((k + 0.5) / per - 0.5) * B, e = B / 2 + 0.8;
+    lampPos.push([b.cx + t, b.cz - e], [b.cx - t, b.cz + e], [b.cx - e, b.cz + t], [b.cx + e, b.cz - t]);
+  }
   // No lamp head close to the spawn camera: up close it fills the corner as an orange blob.
-  for (let n = lampPos.length - 1; n >= 0; n--) if (Math.hypot(lampPos[n][0] + 17, lampPos[n][1] - (OZ - 0.6)) < 19) lampPos.splice(n, 1);
-  const pole = new THREE.CylinderGeometry(0.1, 0.14, 6, 6), poleMat = new THREE.MeshLambertMaterial({ color: '#1d2740' });
-  const head = new THREE.SphereGeometry(0.4, 8, 6), headMat = new THREE.MeshBasicMaterial({ color: PAL.lamp });
-  const poolMat = new THREE.MeshBasicMaterial({ map: radialTex('255,154,77'), transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending });
-  const pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(13, 13), poolMat, lampPos.length), pm = new THREE.Object3D();
-  lampPos.forEach(([lx, lz], n) => {
-    const p = new THREE.Mesh(pole, poleMat); p.position.set(lx, 3, lz); scene.add(p);
-    const h = new THREE.Mesh(head, headMat); h.position.set(lx, 6.2, lz); scene.add(h);
-    pm.position.set(lx, 0.05, lz); pm.rotation.set(-Math.PI / 2, 0, 0); pm.updateMatrix(); pools.setMatrixAt(n, pm.matrix);
-  });
-  scene.add(pools);
+  for (let n = lampPos.length - 1; n >= 0; n--) if (Math.hypot(lampPos[n][0] + 17, lampPos[n][1] - (ZE - 0.6)) < 19) lampPos.splice(n, 1);
+  const poleMat = new THREE.MeshLambertMaterial({ color: '#1d2740' });
+  inst(new THREE.CylinderGeometry(0.1, 0.14, 6, 6), poleMat, lampPos.map(([x, z]) => [x, 3, z]));
+  inst(new THREE.SphereGeometry(0.4, 8, 6), new THREE.MeshBasicMaterial({ color: PAL.lamp }), lampPos.map(([x, z]) => [x, 6.2, z]));
+  inst(flat(13, 13), new THREE.MeshBasicMaterial({ map: radialTex('255,154,77'), transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending }), lampPos.map(([x, z]) => [x, 0.05, z]));
   // High only: faint streaks of lamp light on the wet road, pointing at the camera, plus real lights near the car.
-  const streaks = [], lights = [];
+  let streaks = null; const lights = [];
   if (high) {
-    const sm = new THREE.MeshBasicMaterial({ map: radialTex('255,170,100'), transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending });
-    const sg = new THREE.PlaneGeometry(1.6, 13); sg.rotateX(-Math.PI / 2);
-    for (const [lx, lz] of lampPos) { const m = new THREE.Mesh(sg, sm); m.position.set(lx, 0.06, lz); m.userData.b = [lx, lz]; scene.add(m); streaks.push(m); }
+    streaks = inst(flat(1.6, 13), new THREE.MeshBasicMaterial({ map: radialTex('255,170,100'), transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending }), lampPos.map(([x, z]) => [x, 0.06, z]));
     for (let n = 0; n < 4; n++) { const l = new THREE.PointLight('#ff9a4d', 90, 22, 2); l.position.set(0, 6, 0); scene.add(l); lights.push(l); }
   }
 
-  // Billboards on posts along the inner kerb, facing the road, lit by a lamp rail and an emissive frame.
-  const spots = [[6, IZ + 1.2, 0], [28, IZ + 1.2, 0], [IX + 1.2, 8, Math.PI / 2], [20, -IZ - 1.2, Math.PI], [-IX - 1.2, -8, -Math.PI / 2]];
+  // One billboard per district, on posts at the plaza edge facing the road. Medium and High add a tall soft light beam you can see from far away.
   const signPos = [], frameMat = new THREE.MeshBasicMaterial({ color: '#ffb067' });
-  signs.slice(0, spots.length).forEach((s, n) => {
-    const [sx, sz, rot] = spots[n];
-    const g = new THREE.Group(); g.position.set(sx, 0, sz); g.rotation.y = rot;
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.3, 5.5, 0.3), poleMat); post.position.set(-4, 2.75, 0); const post2 = post.clone(); post2.position.x = 4; g.add(post, post2);
-    const back = new THREE.Mesh(new THREE.BoxGeometry(10.4, 5.4, 0.3), poleMat); back.position.set(0, 6.2, 0); g.add(back);
-    const board = new THREE.Mesh(new THREE.PlaneGeometry(10, 5), new THREE.MeshBasicMaterial({ map: signTexture(s.title, s.level) })); board.position.set(0, 6.2, 0.2); g.add(board);
-    for (const [w, h, x, y] of [[10.6, 0.14, 0, 8.95], [10.6, 0.14, 0, 3.45], [0.14, 5.5, -5.3, 6.2], [0.14, 5.5, 5.3, 6.2]]) { const f = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.12), frameMat); f.position.set(x, y, 0.3); g.add(f); }
-    for (const x of [-3.5, 0, 3.5]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.2, 0.3), frameMat); l.position.set(x, 9.3, 0.7); g.add(l); }
-    scene.add(g);
-    signPos.push({ sign: s, x: sx + Math.sin(rot) * 2, z: sz + Math.cos(rot) * 2 });
+  signs.slice(0, DISTRICTS.length).forEach((s, n) => {
+    const D = DISTRICTS[n], g = new THREE.Group(); g.position.set(D.sx, 0, D.sz); g.rotation.y = D.rot;
+    const mesh = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m; };
+    const post = new THREE.BoxGeometry(0.3, 5.5, 0.3);
+    mesh(post, poleMat, -4, 2.75, 0); mesh(post, poleMat, 4, 2.75, 0); mesh(new THREE.BoxGeometry(10.4, 5.4, 0.3), poleMat, 0, 6.2, 0);
+    mesh(new THREE.PlaneGeometry(10, 5), new THREE.MeshBasicMaterial({ map: signTexture(s.title, s.level) }), 0, 6.2, 0.2);
+    for (const [w, h, x, y] of [[10.6, 0.14, 0, 8.95], [10.6, 0.14, 0, 3.45], [0.14, 5.5, -5.3, 6.2], [0.14, 5.5, 5.3, 6.2]]) mesh(new THREE.BoxGeometry(w, h, 0.12), frameMat, x, y, 0.3);
+    for (const x of [-3.5, 0, 3.5]) mesh(new THREE.BoxGeometry(0.5, 0.2, 0.3), frameMat, x, 9.3, 0.7);
+    bake(g);
+    signPos.push({ sign: s, k: n, x: D.sx + Math.sin(D.rot) * 2, z: D.sz + Math.cos(D.rot) * 2 });
   });
+  for (const [mat, geos] of buckets) { const mg = mergeGeometries(geos, false); if (mg) scene.add(new THREE.Mesh(mg, mat)); geos.forEach((q) => q.dispose()); }
+  if (!low) {
+    const bc = document.createElement('canvas'); bc.width = 8; bc.height = 128; const bctx = bc.getContext('2d'), bg = bctx.createLinearGradient(0, 0, 0, 128);
+    bg.addColorStop(0, 'rgba(255,110,50,0)'); bg.addColorStop(0.6, 'rgba(255,110,50,0.22)'); bg.addColorStop(1, 'rgba(255,140,70,0.6)'); bctx.fillStyle = bg; bctx.fillRect(0, 0, 8, 128);
+    const beamMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(bc), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
+    const beamGeo = new THREE.CylinderGeometry(2.6, 3.6, 150, 16, 1, true);
+    for (const D of DISTRICTS.slice(0, signPos.length)) { const m = new THREE.Mesh(beamGeo, beamMat); m.position.set(D.cx, 75, D.cz); scene.add(m); }
+  }
+
+  // Waypoint marker and the route ribbon (a glowing accent strip on the road surface).
+  const marker = new THREE.Mesh(new THREE.OctahedronGeometry(1.3), new THREE.MeshBasicMaterial({ color: ACCENT, fog: false })); marker.visible = false; scene.add(marker);
+  const rc = cv(128, 64), rx = rc.getContext('2d'), rimg = rx.createImageData(128, 64);
+  for (let y = 0; y < 64; y++) for (let x = 0; x < 128; x++) {
+    const edge = Math.exp(-((((y / 63) - 0.5) * 2.5) ** 2)), saw = 0.35 + 0.65 * Math.pow(1 - x / 128, 1.5), core = edge > 0.8 ? 1 : 0, o = (y * 128 + x) * 4;
+    rimg.data.set([255, 95 + core * 90, 31 + core * 70, Math.round(255 * edge * saw)], o);
+  }
+  rx.putImageData(rimg, 0, 0);
+  const ribTex = tex(rc, 4); ribTex.wrapT = THREE.ClampToEdgeWrapping;
+  const ribMats = [new THREE.MeshBasicMaterial({ map: ribTex, transparent: true, opacity: 0.95, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })];
+  if (!low) ribMats.push(new THREE.MeshBasicMaterial({ map: ribTex, transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+  const ribbons = ribMats.map((m, n) => { const q = new THREE.Mesh(new THREE.BufferGeometry(), m); q.visible = false; q.frustumCulled = false; q.userData.hw = n ? 2.6 : 1.0; scene.add(q); return q; });
+  function ribbonGeo(pts, hw, y) {
+    const pos = [], uv = [], idx = []; let cum = 0;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i + 1], dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz); if (len < 0.01) continue;
+      const ux = dx / len, uz = dz / len, nx = -uz * hw, nz = ux * hw, s0 = i > 0 ? hw : 0, s1 = i < pts.length - 2 ? hw : 0;
+      const ax = a.x - ux * s0, az = a.z - uz * s0, ex = b.x + ux * s1, ez = b.z + uz * s1, k = pos.length / 3;
+      pos.push(ax + nx, y, az + nz, ax - nx, y, az - nz, ex + nx, y, ez + nz, ex - nx, y, ez - nz);
+      uv.push((cum - s0) / 8, 0, (cum - s0) / 8, 1, (cum + len + s1) / 8, 0, (cum + len + s1) / 8, 1);
+      idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); cum += len;
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); return g;
+  }
 
   const C = buildCar(), car = C.car; scene.add(car);
   const cone = new THREE.Mesh(new THREE.PlaneGeometry(8, 16), new THREE.MeshBasicMaterial({ map: coneTex(), transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
@@ -273,11 +341,12 @@ export function createOutside({ canvas, level, signs, onNear, onMode, onSpeed })
   const rear = new THREE.Mesh(new THREE.PlaneGeometry(5, 5), new THREE.MeshBasicMaterial({ map: radialTex('255,60,30'), transparent: true, opacity: 0.18, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
   rear.rotation.x = Math.PI / 2; rear.position.set(0, 0.07, -3); car.add(rear);
   if (high) { const sl = new THREE.SpotLight('#fff1c9', 160, 34, 0.55, 0.7, 1.5); sl.position.set(0, 0.8, 1.9); sl.target.position.set(0, 0, 14); car.add(sl, sl.target); }
-  const S = { x: -10, z: OZ - 2.2, h: Math.PI / 2, vx: 0, vz: 0, steer: 0 };
+  const S = { x: -10, z: ZE - 2.2, h: Math.PI / 2, vx: 0, vz: 0, steer: 0 };
   const input = { left: 0, right: 0, go: 0, brake: 0 };
   let mode = 'walk', t0 = performance.now(), near = null, disposed = false, raf = 0, last = t0, speedShown = -1, frames = 0, ms = 0, spin = 0, rms = 0, roll = 0, fov = 60;
-  const camPos = new THREE.Vector3(S.x - 1, 26, OZ + 6), camLook = new THREE.Vector3(S.x + 2, 6, S.z - 1);
-  const want = new THREE.Vector3(), wantLook = new THREE.Vector3();
+  let paused = false, wp = null, route = null, rt = 0, remShown = -1, curD = -1, pinned = -1, tick = 0;
+  const camPos = new THREE.Vector3(S.x - 1, 26, ZE + 6), camLook = new THREE.Vector3(S.x + 2, 6, S.z - 1);
+  const want = new THREE.Vector3(), wantLook = new THREE.Vector3(), dummy = new THREE.Object3D();
 
   function resize() {
     const w = canvas.clientWidth || window.innerWidth, h = canvas.clientHeight || window.innerHeight;
@@ -315,12 +384,34 @@ export function createOutside({ canvas, level, signs, onNear, onMode, onSpeed })
     S.x += S.vx * dt; S.z += S.vz * dt; collide();
   }
 
+  // Waypoint and route. The route is the shortest road path from the car; it is rebuilt when the car leaves it.
+  function buildRoute() {
+    if (!wp) { route = null; ribbons.forEach((q) => { q.visible = false; }); marker.visible = false; return; }
+    const pts = findRoute({ x: S.x, z: S.z }, wp); route = { pts, total: pathLen(pts) };
+    ribbons.forEach((q) => { q.geometry.dispose(); q.geometry = ribbonGeo(pts, q.userData.hw, 0.07); q.visible = pts.length > 1; });
+    marker.position.set(wp.x, 4, wp.z); marker.visible = true;
+  }
+  function report(force) {
+    if (!wp || !route) { if (remShown !== -1) { remShown = -1; onRoute?.(null); } return; }
+    const pr = nearestOnPath(route.pts, S.x, S.z), rem = Math.round(Math.max(0, route.total - pr.along) / 5) * 5;
+    if (force || rem !== remShown) { remShown = rem; onRoute?.({ remaining: rem, idx: wp.d, name: wp.d != null ? signs[wp.d]?.title : null }); }
+  }
+  function setWaypoint(x, z, d = null) {
+    const q = d != null && DISTRICTS[d] ? { x: DISTRICTS[d].tx, z: DISTRICTS[d].tz } : snap(x, z);
+    wp = { x: q.x, z: q.z, d: d != null && DISTRICTS[d] ? d : null }; buildRoute(); report(true); return { ...wp };
+  }
+  function clearWaypoint() { wp = null; buildRoute(); report(true); }
+  function arrive() {
+    const d = wp.d; clearWaypoint();
+    if (d != null && signs[d]) { pinned = d; near = signs[d]; onNear(near); }
+  }
+
   const tailOff = new THREE.Color('#c4261a'), tailOn = new THREE.Color('#ff5a30');
   function frame(now) {
     if (disposed) return;
     raf = requestAnimationFrame(frame);
-    const dt = Math.min(0.05, (now - last) / 1000); last = now;
-    if (mode === 'drive') { frames++; ms += dt * 1000; sim(dt); }
+    const dt = Math.min(0.05, (now - last) / 1000); last = now; tick++;
+    if (mode === 'drive' && !paused) { frames++; ms += dt * 1000; sim(dt); }
     car.position.set(S.x, 0, S.z); car.rotation.y = S.h;
     const spd = Math.hypot(S.vx, S.vz), vf = S.vx * Math.sin(S.h) + S.vz * Math.cos(S.h), braking = mode === 'drive' && input.brake && vf > 0.5;
     spin += vf * dt / 0.36; C.spin.forEach((w) => { w.rotation.x = spin; });
@@ -328,6 +419,7 @@ export function createOutside({ canvas, level, signs, onNear, onMode, onSpeed })
     roll += (-S.steer * Math.min(1, spd / 14) * 0.05 - roll) * Math.min(1, dt * 6); C.rig.rotation.z = roll;
     C.rig.rotation.x += ((braking ? 0.025 : 0) - C.rig.rotation.x) * Math.min(1, dt * 8);
     C.tail.color.copy(braking ? tailOn : tailOff); rear.material.opacity = braking ? 0.6 : 0.18;
+    if (wp) { marker.rotation.y += dt * 1.6; marker.position.y = 4 + Math.sin(now / 400) * 0.4; ribTex.offset.x -= dt * 0.9; }
     if (mode === 'drive') {
       const k = 1 - Math.exp(-dt * 3.4), fx = Math.sin(S.h), fz = Math.cos(S.h);
       want.set(S.x - fx * 7.2, 3.1 + spd * 0.03, S.z - fz * 7.2); wantLook.set(S.x + fx * 5, 1.0, S.z + fz * 5);
@@ -335,26 +427,43 @@ export function createOutside({ canvas, level, signs, onNear, onMode, onSpeed })
       const tf = 60 + 9 * Math.min(1, spd / 26); fov += (tf - fov) * Math.min(1, dt * 3);
       if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
       // The card is for the nearest sign that is ahead of the car, roughly in view; it clears once the sign is passed.
+      // After arriving at a district its card stays until the car drives well away.
       let best = null, bd = 22 * 22;
-      for (const p of signPos) {
-        const dx = p.x - S.x, dz = p.z - S.z, d2 = dx * dx + dz * dz, ahead = dx * fx + dz * fz, side = Math.abs(dx * fz - dz * fx);
-        if (ahead > 1.5 && side < 11 && d2 < bd) { bd = d2; best = p.sign; }
+      if (pinned >= 0 && Math.hypot(S.x - DISTRICTS[pinned].cx, S.z - DISTRICTS[pinned].cz) < 45) best = signs[pinned];
+      else {
+        pinned = -1;
+        for (const p of signPos) {
+          const dx = p.x - S.x, dz = p.z - S.z, d2 = dx * dx + dz * dz, ahead = dx * fx + dz * fz, side = Math.abs(dx * fz - dz * fx);
+          if (ahead > 1.5 && side < 11 && d2 < bd) { bd = d2; best = p.sign; }
+        }
       }
       if (best !== near) { near = best; onNear(near); }
       const sp = Math.round(spd * 3.6); if (sp !== speedShown) { speedShown = sp; onSpeed?.(sp); }
+      let inD = -1; for (const p of signPos) { const D = DISTRICTS[p.k]; if (Math.abs(S.x - D.cx) < B / 2 + 3 && Math.abs(S.z - D.cz) < B / 2 + 3) inD = p.k; }
+      if (inD !== curD) { curD = inD; onDistrict?.(inD); }
+      if (wp && route) {
+        if (Math.hypot(S.x - wp.x, S.z - wp.z) < 10) arrive();
+        else if ((rt += dt) > 0.25) { rt = 0; if (nearestOnPath(route.pts, S.x, S.z).d > 9) buildRoute(); report(); }
+      }
     } else {
       // The camera glides out of the window and down to the kerb beside the car.
       const e = Math.min(1, (now - t0) / 2400), k = e * e * (3 - 2 * e);
-      camPos.set(THREE.MathUtils.lerp(S.x - 1, S.x - 7, k), THREE.MathUtils.lerp(26, 2.4, k), THREE.MathUtils.lerp(OZ + 6, OZ - 0.6, k));
+      camPos.set(THREE.MathUtils.lerp(S.x - 1, S.x - 7, k), THREE.MathUtils.lerp(26, 2.4, k), THREE.MathUtils.lerp(ZE + 6, ZE - 0.6, k));
       camLook.set(S.x + 2, THREE.MathUtils.lerp(6, 0.9, k), THREE.MathUtils.lerp(S.z - 1, S.z, k));
     }
     camera.position.copy(camPos); camera.lookAt(camLook); sky.position.copy(camPos);
     if (high) {
-      const sorted = lampPos.map(([x, z]) => [(x - S.x) ** 2 + (z - S.z) ** 2, x, z]).sort((a, b) => a[0] - b[0]);
-      lights.forEach((l, n) => l.position.set(sorted[n][1], 6, sorted[n][2]));
-      streaks.forEach((m) => { const [bx0, bz0] = m.userData.b, dx = camPos.x - bx0, dz = camPos.z - bz0, d = Math.hypot(dx, dz) || 1; m.rotation.y = Math.atan2(dx, dz); m.position.set(bx0 + dx / d * 5.5, 0.06, bz0 + dz / d * 5.5); });
+      if (tick % 4 === 0) {
+        const near4 = lampPos.map(([x, z]) => [(x - S.x) ** 2 + (z - S.z) ** 2, x, z]).sort((a, b) => a[0] - b[0]);
+        lights.forEach((l, n) => l.position.set(near4[n][1], 6, near4[n][2]));
+      }
+      lampPos.forEach(([lx, lz], n) => {
+        const dx = camPos.x - lx, dz = camPos.z - lz, d = Math.hypot(dx, dz) || 1;
+        dummy.position.set(lx + dx / d * 5.5, 0.06, lz + dz / d * 5.5); dummy.rotation.set(0, Math.atan2(dx, dz), 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); streaks.setMatrixAt(n, dummy.matrix);
+      });
+      streaks.instanceMatrix.needsUpdate = true;
     }
-    const r0 = performance.now(); renderer.render(scene, camera); if (mode === 'drive') rms += performance.now() - r0;
+    const r0 = performance.now(); renderer.render(scene, camera); if (mode === 'drive' && !paused) rms += performance.now() - r0;
   }
   raf = requestAnimationFrame(frame);
 
@@ -362,8 +471,17 @@ export function createOutside({ canvas, level, signs, onNear, onMode, onSpeed })
     input,
     state: S,
     drive() { if (mode === 'drive') return; mode = 'drive'; onMode('drive'); },
+    setPaused(v) { paused = !!v; if (paused) Object.keys(input).forEach((k) => { input[k] = 0; }); },
+    setWaypoint, clearWaypoint,
+    // Current route for the HUD and the walkthrough script.
+    routeInfo() {
+      if (!wp || !route) return { wp: null, pts: [], total: 0, along: 0, remaining: 0, off: 0 };
+      const pr = nearestOnPath(route.pts, S.x, S.z);
+      return { wp: { ...wp }, pts: route.pts, total: route.total, along: pr.along, remaining: Math.max(0, route.total - pr.along), off: pr.d };
+    },
+    pathAt(s) { return route ? pointAt(route.pts, s) : null },
     // Average frame time while driving, for the walkthrough script.
-    stats() { return { rms, frames, ms, avgMs: frames ? ms / frames : 0, level: lv, pixelRatio: renderer.getPixelRatio(), lights: lights.length, lamps: lampPos.length }; },
+    stats() { return { rms, frames, ms, avgMs: frames ? ms / frames : 0, level: lv, pixelRatio: renderer.getPixelRatio(), lights: lights.length, lamps: lampPos.length, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, beams: low ? 0 : DISTRICTS.length }; },
     setPixelRatio(l) { lv = l; renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, PR_CEIL[l] || 1.1)); resize(); },
     dispose() {
       disposed = true; cancelAnimationFrame(raf); window.removeEventListener('resize', resize);
