@@ -5,11 +5,12 @@
 // Composes WorkspaceStage (3D) with the presentational UI kit.
 // ============================================================================
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import WorkspaceStage from './WorkspaceStage.jsx';
 import Telemetry from '../ui/Telemetry.jsx';
 import FpsHud from '../ui/FpsHud.jsx';
+import GraphicsSettings from '../ui/GraphicsSettings.jsx';
 import AnchorPanel from '../ui/AnchorPanel.jsx';
 import DhruvOSScreen from './DhruvOSScreen.jsx';
 import { istParts } from '../lib/mumbai.js';
@@ -23,9 +24,11 @@ import {
   markIntroSeen,
 } from '../lib/capability.js';
 
-import { LIVE_APPS_HERO } from '../lib/features.js';
 
 const TOUCH_LINK_CARD = true;
+
+// The street outside the window. A lazy chunk: nothing of it loads until the visitor steps out.
+const Outside = lazy(() => import('../outside/Outside.jsx'));
 
 // Must track WorkspaceStage's fly() travel durations (entering/leaving) so
 // the phase flips to inside/room exactly when the camera arrives.
@@ -54,7 +57,7 @@ function markArrivalSeen() {
 // long it stays once it is there.
 const TOUR = [
   { caption: 'This is my desk in Mumbai, and everything on it works.', hold: 5000, scene: 'room' },
-  { caption: 'CrisisWatch checks claims, and I built it at MumbaiHacks.', hold: 9500, scene: 'os', app: 'crisiswatch' },
+  { caption: 'Fact or Cap checks claims, and I built it at MumbaiHacks.', hold: 9500, scene: 'os', app: 'crisiswatch' },
   { caption: 'F-Shield scores transactions with XGBoost and won Innovathon 2025.', hold: 9000, scene: 'os', app: 'fraud' },
   { caption: 'Back to the desk.', hold: 3000, scene: 'room' },
   { caption: 'FocusLock puts friction before distracting apps and has over 250 automated tests.', hold: 10000, scene: 'phone', app: 'focuslock' },
@@ -91,6 +94,8 @@ export default function Scan() {
   const handleStats = useCallback((stats) => statsSink.current?.(stats), []);
   const [liveMonitor,setLiveMonitor]=useState(false);
   const [seated, setSeated] = useState(false);
+  const [outside, setOutside] = useState(false);
+  const outsideBusy = useRef(false);
   const [overviewOpen, setOverviewOpen] = useState(true);
   const [coffeeEmpty, setCoffeeEmpty] = useState(false);
   const [roomMuted, setRoomMutedState] = useState(() => isRoomMuted());
@@ -107,6 +112,8 @@ export default function Scan() {
     try { sessionStorage.setItem('v3:controls', open ? 'closed' : 'open'); } catch {}
     return !open;
   });
+  // One short hint once seated. It fades after about 5 s or on the first touch.
+  const [hintOn, setHintOn] = useState(true);
   const [activeId, setActiveId] = useState(null);
   const [screenPhase, setScreenPhase] = useState('room');
   const [osReady, setOsReady] = useState(false);
@@ -233,29 +240,43 @@ export default function Scan() {
   // Sit first, then pick the phone up. Starting the pick-up during the seat's
   // camera flight made its lean snap the camera straight into the chair.
   const phoneAfterSit = useRef(0);
-  const pickUpAfterSit = useCallback(() => {
+  const pickUpAfterSit = useCallback((id = 'phone') => {
     clearTimeout(phoneAfterSit.current);
-    phoneAfterSit.current = setTimeout(() => setActiveId('phone'), reduced ? 0 : 1250);
+    phoneAfterSit.current = setTimeout(() => setActiveId(id), reduced ? 0 : 1250);
   }, [reduced]);
   useEffect(() => () => clearTimeout(phoneAfterSit.current), []);
 
+  // Lift the blinds if they are down, then hand over to the street. Leaving returns here, still seated.
+  const stepOutside = useCallback(async () => {
+    if (screenPhase !== 'room' || !seated || outsideBusy.current) return;
+    outsideBusy.current = true;
+    const host = document.querySelector('.workspace-stage');
+    if (host?.dataset.blindsOpen !== '1') {
+      document.querySelector('.workspace-marker[data-object="blinds"]')?.click();
+      await new Promise((r) => setTimeout(r, 900));
+    }
+    setOutside(true); outsideBusy.current = false;
+  }, [screenPhase, seated]);
+  const leaveOutside = useCallback(() => { setOutside(false); }, []);
+
   const handleSelect = useCallback((id, meta) => {
     if (screenPhase !== 'room') return;
+    if (id === 'outside') { stepOutside(); return; }
     if (meta?.completed) {
       setActiveId(current => current === id ? null : current);
       return;
     }
-    if (id === 'phone' && !seated) {
+    if ((id === 'phone' || id === 'resume') && !seated) {
       cancelArrival();
       returnOrigin.current = 'overview';
-      overviewFocusAction.current = 'mobile-projects';
+      overviewFocusAction.current = 'explore-room';
       setOverviewOpen(false); setSeated(true);
-      pickUpAfterSit();
+      pickUpAfterSit(id);
       return;
     }
     lastTrigger.current = document.activeElement;
     setActiveId((cur) => (cur === id ? null : id));
-  }, [cancelArrival, screenPhase, activeId, seated, pickUpAfterSit]);
+  }, [cancelArrival, screenPhase, activeId, seated, pickUpAfterSit, stepOutside]);
 
   const beginLaunch = useCallback((origin, trigger) => {
     if (launchLocked.current || screenPhase !== 'room') return false;
@@ -263,7 +284,7 @@ export default function Scan() {
     launchLocked.current = true;
     returnOrigin.current = origin;
     lastTrigger.current = trigger || document.activeElement;
-    overviewFocusAction.current = trigger?.dataset?.launchpadAction || 'desktop-projects';
+    overviewFocusAction.current = trigger?.dataset?.launchpadAction || 'explore-room';
     setOverviewOpen(false);
     return true;
   }, [cancelArrival, screenPhase]);
@@ -289,7 +310,7 @@ export default function Scan() {
   const handleOpenPhone = useCallback((event) => {
     if (!beginLaunch('overview', event.currentTarget)) return;
     setSeated(true);
-    pickUpAfterSit();
+    pickUpAfterSit('phone');
   }, [beginLaunch, pickUpAfterSit]);
 
   const handleOpenContact = useCallback((event) => {
@@ -430,7 +451,7 @@ export default function Scan() {
     const fake = (action) => ({ currentTarget: document.querySelector(`[data-launchpad-action="${action}"]`) });
     if (kind === 'about') { setAboutOpen(true); return undefined; }
     if (kind === 'contact') { handleOpenContact(fake('contact')); return undefined; }
-    if ((kind === 'os' || kind === 'phone') && arg && TOUCH_LINK_CARD && window.matchMedia('(pointer:coarse)').matches) {
+    if ((kind === 'os' || kind === 'phone') && arg && TOUCH_LINK_CARD && window.matchMedia('(pointer:coarse)').matches && !document.body.hasAttribute('data-tour-open')) {
       // Touch: a shared project link does not launch an app under the visitor's thumb.
       // Show what it opens and let them tap. Set TOUCH_LINK_CARD=false to restore auto-open.
       const project = projects.find((p) => p.id === (arg === 'basketproof' ? 'basket' : arg));
@@ -456,9 +477,10 @@ export default function Scan() {
   }, [location.pathname, introDone]);
 
   const handlePhoneExit = useCallback(() => {
+    // The phone is only ever held seated: putting it down leaves the visitor seated, never back at the intro.
     launchLocked.current = false;
-    if (returnOrigin.current === 'overview') returnToOverview();
-  }, [returnToOverview]);
+    returnOrigin.current = 'room';
+  }, []);
 
   // Unlock room foley from a real gesture. Arrival itself never creates or
   // starts audio, and every event is short enough to clean up without a loop.
@@ -507,7 +529,7 @@ export default function Scan() {
 
   const handleClose = useCallback(() => {
     if (screenPhase !== 'room') return;
-    const returnsToOverview = returnOrigin.current === 'overview';
+    const returnsToOverview = returnOrigin.current === 'overview' && !seated;
     setActiveId(null);
     setScreenError(null);
     if (returnsToOverview) {
@@ -516,7 +538,7 @@ export default function Scan() {
     }
     // Return focus to whatever opened the panel.
     if (lastTrigger.current?.focus) lastTrigger.current.focus();
-  }, [returnToOverview, screenPhase]);
+  }, [returnToOverview, screenPhase, seated]);
 
   const handleEnterScreen = useCallback((origin = 'room', trigger = null) => {
     if (screenPhase !== 'room') return;
@@ -588,6 +610,12 @@ export default function Scan() {
   // hidden page pauses it too; modifier keys (Alt-Tab) are ignored.
   const [tour, setTour] = useState(null); // null | { step, paused, done }
   const tourApi = useRef({});
+  // Lets phone CSS hide the Ask pill while the tour runs.
+  useEffect(() => {
+    document.body.toggleAttribute('data-tour-open', !!tour);
+    return () => document.body.removeAttribute('data-tour-open');
+  }, [tour]);
+
   tourApi.current = { navigate, handleLeaveScreen, handleSelect, screenPhase, activeId, seated };
   // id bumps on every step change or stop, so a stale step's waits give up.
   const tourRun = useRef({ id: 0, step: 0, timer: 0, holdStart: 0, remaining: 0, paused: false, autoPaused: false });
@@ -597,6 +625,16 @@ export default function Scan() {
     clearTimeout(r.timer); r.id++; r.paused = false; r.autoPaused = false;
     setTour(null);
   }, []);
+  // Closing the tour always leaves the visitor seated, wherever it was started.
+  const closeTour = useCallback(() => {
+    stopTour();
+    returnOrigin.current = 'room';
+    launchLocked.current = false;
+    if (tourApi.current.activeId === 'phone') tourApi.current.handleSelect('phone');
+    if (tourApi.current.screenPhase === 'inside') tourApi.current.handleLeaveScreen();
+    setOverviewOpen(false);
+    setSeated(true);
+  }, [stopTour]);
   const holdTour = useCallback((ms) => {
     const r = tourRun.current;
     clearTimeout(r.timer); r.timer = 0;
@@ -683,7 +721,7 @@ export default function Scan() {
       if (e.key === 'ArrowRight') { e.preventDefault(); goTourRef.current(tourRun.current.step + 1); return; }
       if (e.key === 'ArrowLeft') { e.preventDefault(); goTourRef.current(tourRun.current.step - 1); return; }
       if (e.key === ' ') { e.preventDefault(); if (tourRun.current.paused) resumeTour(); else pauseTour(); return; }
-      if (e.key === 'Escape') { stopTour(); return; }
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeTour(); return; }
       pauseTour();
     };
     // A click into the OS only reaches this window as focus moving into the
@@ -711,7 +749,7 @@ export default function Scan() {
       window.removeEventListener('blur', onBlur);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [tour, stopTour, pauseTour, resumeTour]);
+  }, [tour, closeTour, pauseTour, resumeTour]);
 
   // Escape backs out one level: the embedded OS, then the selected anchor.
   useEffect(() => {
@@ -733,11 +771,17 @@ export default function Scan() {
         if (returnOrigin.current === 'overview') returnToOverview();
         else pendingFocus.current = true;
       } else if (activeId) handleClose();
+      else if (seated && liveMonitor && !overviewOpen) {
+        // Typing at the keyboard zooms toward the monitor; Escape relaxes that view first and stays seated.
+        e.preventDefault();
+        setLiveMonitor(false);
+        setTimeout(() => window.dispatchEvent(new Event('workspace:typing-end')), 0);
+      }
       else if (seated && !overviewOpen) returnToOverview();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [activeId, cancelArrival, handleClose, handleLeaveScreen, overviewOpen, returnToOverview, screenPhase, seated]);
+  }, [activeId, cancelArrival, handleClose, handleLeaveScreen, liveMonitor, overviewOpen, returnToOverview, screenPhase, seated]);
 
   // The destination is prepared before the camera handoff commits. If the
   // child never answers, restore the room instead of leaving an inert overlay.
@@ -816,6 +860,15 @@ export default function Scan() {
     setScreenError(null);
   }, []);
 
+  useEffect(() => {
+    if (!seated || overviewOpen || !hintOn) return undefined;
+    const off = () => setHintOn(false);
+    const timer = setTimeout(off, 5000);
+    window.addEventListener('pointerdown', off, { once: true });
+    window.addEventListener('keydown', off, { once: true });
+    return () => { clearTimeout(timer); window.removeEventListener('pointerdown', off); window.removeEventListener('keydown', off); };
+  }, [seated, overviewOpen, hintOn]);
+
   return (
     <div className="scan-root" data-entrance-state={screenPhase} data-seated={seated} data-overview={overviewOpen}>
       <style>{css}</style>
@@ -839,7 +892,7 @@ export default function Scan() {
         onTravel={handleTravel}
         onPhoneExit={handlePhoneExit}
         reducedMotion={reduced}
-        paused={screenPhase === 'preparing' || screenPhase === 'inside'}
+        paused={screenPhase === 'preparing' || screenPhase === 'inside' || outside}
         phase={screenPhase}
       />
 
@@ -850,38 +903,19 @@ export default function Scan() {
         </div>
       )}
 
-      {introDone && screenPhase === 'room' && (
-        <p className="mumbai-readout mono" data-testid="mumbai-readout">
-          MUMBAI · {clock}{weather?.temperature != null ? ` · ${weather.temperature}°C` : ''}{weather ? ` · ${weather.label}` : ''}
-        </p>
-      )}
 
       {introDone && overviewOpen && screenPhase === 'room' && !error && (
-        <section className="launchpad" aria-labelledby="launchpad-name" data-testid="room-overview">
-          <p className="launchpad-kicker mono">WELCOME TO THE WORKSPACE</p>
-          <h1 id="launchpad-name">{identity.name}</h1>
-          <p className="launchpad-role mono">{identity.role} · {identity.location}</p>
-          <p className="launchpad-statement">{identity.statement}</p>
-          <div className="launchpad-actions">
-            {LIVE_APPS_HERO && (
-              <button className="launchpad-primary launchpad-live" data-launchpad-action="desktop-projects" onClick={gate(handleLaunchDesktop)}>
-                <span className="mono">TRY MY LIVE APPS</span><small>Real, running builds, not mockups. Opens the project list on the monitor.</small>
-              </button>
-            )}
-            <button className="launchpad-primary" data-launchpad-action="tour" onClick={gate(startTour)}>
-              <span className="mono">TAKE THE GUIDED TOUR</span><small>A short walk through the room. No clicking needed.</small>
-            </button>
-            <button className="launchpad-secondary" data-launchpad-action="explore-room" onClick={gate(handleExploreRoom)}>
-              <span className="mono">LOOK AROUND YOURSELF</span><small>Click the monitor, phone and keyboard to open things.</small>
-            </button>
-            <Link className="launchpad-quick mono" to="/work" onClick={cancelArrival}>Skip the 3D: résumé &amp; projects →</Link>
-            <details className="launchpad-extra mono">
-              <summary>{LIVE_APPS_HERO ? 'More: phone demos' : 'More: live apps, phone demos'}</summary>
-              {!LIVE_APPS_HERO && <button data-launchpad-action="desktop-projects" onClick={gate(handleLaunchDesktop)}>Live apps on the computer</button>}
-              <button data-launchpad-action="mobile-projects" onClick={gate(handleOpenPhone)}>Demos on the phone</button>
-            </details>
+        <section className="launchpad" aria-labelledby="launchpad-name" data-testid="room-overview" data-welcome={welcomeOn ? '1' : undefined}>
+          <div className="launchpad-block">
+            <h1 id="launchpad-name">{identity.name}</h1>
+            <p className="launchpad-line">Software engineer. Everything on this desk works.</p>
+            <div className="launchpad-actions">
+              <button type="button" className="btn btn-primary" data-launchpad-action="explore-room" onClick={gate(handleExploreRoom)}>Sit down</button>
+              <button type="button" className="btn btn-secondary" data-launchpad-action="tour" onClick={gate(startTour)}>Take the tour</button>
+              <Link className="btn btn-secondary" to="/work" onClick={cancelArrival}>Résumé</Link>
+            </div>
+            {!roomRevealed && <p className="launchpad-pending" role="status">{queuedAction ? 'Getting the room ready. Your choice starts by itself.' : 'The 3D room is loading.'}</p>}
           </div>
-          {!roomRevealed && <p className="launchpad-pending mono" role="status">{queuedAction ? 'PREPARING THE ROOM… YOUR CHOICE STARTS AUTOMATICALLY' : 'THE 3D ROOM IS LOADING…'}</p>}
         </section>
       )}
 
@@ -890,8 +924,8 @@ export default function Scan() {
           <p>My desk in Mumbai. Everything here works.</p>
           <p>A 60-second guided tour starts in <span className="tour-welcome-count">{tourWelcome}</span> s, or look around on your own.</p>
           <div className="tour-welcome-actions">
-            <button type="button" className="tour-welcome-primary" onClick={startWelcomeTour}>Start the tour</button>
-            <button type="button" className="tour-welcome-secondary" onClick={() => setTourWelcome(null)}>Look around first</button>
+            <button type="button" className="btn btn-primary" onClick={startWelcomeTour}>Start the tour</button>
+            <button type="button" className="btn btn-secondary" onClick={() => setTourWelcome(null)}>Look around first</button>
           </div>
         </div>
       )}
@@ -899,25 +933,25 @@ export default function Scan() {
         <div className="tour-ui tour-caption" role="status" aria-live="polite" data-testid="tour-caption" data-paused={tour.paused ? 'true' : 'false'} data-step={tour.step}>
           {/* Paused, the caption shrinks so it doesn't cover what the visitor stopped to use. */}
           <div className="tour-bar" aria-hidden="true">{tour.holdMs ? <i key={tour.holdKey} style={{ animationDuration: `${tour.holdMs}ms`, animationDelay: `${tour.holdDelay}ms` }} /> : null}</div>
-          {tour.paused ? <p className="tour-paused mono">PAUSED · LOOK AROUND, THEN RESUME</p> : <p>{TOUR[tour.step].caption}</p>}
+          {tour.paused ? <p className="tour-paused">Paused. Look around, then resume.</p> : <p>{TOUR[tour.step].caption}</p>}
           <div className="tour-controls">
-            <span className="mono tour-count">{tour.step + 1} / {TOUR.length}</span>
-            <button className="mono" onClick={() => goTourRef.current(tour.step - 1)} disabled={tour.step === 0} aria-label="Previous step">◀ PREV</button>
-            <button className="mono tour-play" data-testid="tour-pause" onClick={() => (tour.paused ? resumeTour() : pauseTour())}>{tour.paused ? '▶ RESUME' : '❚❚ PAUSE'}</button>
-            <button className="mono" onClick={() => goTourRef.current(tour.step + 1)} aria-label="Next step">NEXT ▶</button>
-            <button className="mono tour-exit" onClick={() => { stopTour(); if (seated && !overviewOpen) returnToOverview(); }} aria-label="Exit tour">✕</button>
+            <span className="tour-count">{tour.step + 1} / {TOUR.length}</span>
+            <button className="btn btn-secondary" onClick={() => goTourRef.current(tour.step - 1)} disabled={tour.step === 0} aria-label="Previous step">Prev</button>
+            <button className="btn btn-secondary tour-play" data-testid="tour-pause" onClick={() => (tour.paused ? resumeTour() : pauseTour())}>{tour.paused ? 'Resume' : 'Pause'}</button>
+            <button className="btn btn-secondary" onClick={() => goTourRef.current(tour.step + 1)} aria-label="Next step">Next</button>
+            <button className="btn btn-secondary btn-icon tour-exit" onClick={closeTour} aria-label="Exit tour">✕</button>
           </div>
         </div>
       )}
       {tour?.done && (
         <div className="tour-ui tour-end" role="dialog" aria-label="Tour finished" data-testid="tour-end">
-          <p className="mono">THAT WAS THE TOUR</p>
+          <p>That was the tour.</p>
           <div>
-            <button className="mono tour-end-primary" onClick={() => { stopTour(); navigate('/work'); }}>See my work</button>
-            <button className="mono" onClick={() => { stopTour(); navigate('/contact'); }}>Contact</button>
-            <button className="mono" onClick={stopTour}>Stay in the room</button>
+            <button className="btn btn-primary" onClick={() => { stopTour(); navigate('/work'); }}>See my work</button>
+            <button className="btn btn-secondary" onClick={() => { stopTour(); navigate('/contact'); }}>Contact</button>
+            <button className="btn btn-secondary" onClick={closeTour}>Stay in the room</button>
           </div>
-          <button className="mono tour-close" onClick={stopTour} aria-label="Close">✕</button>
+          <button className="btn btn-secondary btn-icon tour-close" onClick={closeTour} aria-label="Close">✕</button>
         </div>
       )}
 
@@ -925,17 +959,17 @@ export default function Scan() {
         <div className="link-card-scrim"><div className="link-card" role="dialog" aria-label={`Open ${linkCard.project.name}`}>
           <b>{linkCard.project.name}</b>
           <p>{linkCard.project.tagline || linkCard.project.description}</p>
-          <button type="button" className="link-card-go" onClick={() => { const c = linkCard; setLinkCard(null); runDeepLinkRef.current(c.kind, c.arg); }}>
-            Try the {linkCard.project.name} demo →
+          <button type="button" className="btn btn-primary link-card-go" onClick={() => { const c = linkCard; setLinkCard(null); runDeepLinkRef.current(c.kind, c.arg); }}>
+            Try the {linkCard.project.name} demo
           </button>
           <small>{linkCard.kind === 'phone' ? 'Opens it on the phone on the desk.' : 'Opens it on the monitor.'}</small>
-          <button type="button" className="link-card-x" onClick={() => setLinkCard(null)} aria-label="Dismiss">✕</button>
+          <button type="button" className="btn btn-secondary btn-icon link-card-x" onClick={() => setLinkCard(null)} aria-label="Dismiss">✕</button>
         </div></div>
       )}
       {aboutOpen && (
         <div className="about-scrim" onClick={(e) => { if (e.target === e.currentTarget) closeAbout(); }}>
           <section className="about-panel" role="dialog" aria-modal="true" aria-labelledby="about-name" data-testid="about-panel">
-            <button className="about-close mono" onClick={closeAbout} aria-label="Close about">ESC ✕</button>
+            <button className="btn btn-secondary btn-icon about-close" onClick={closeAbout} aria-label="Close about">✕</button>
             <p className="mono about-kicker">ABOUT</p>
             <h2 id="about-name">{identity.name}</h2>
             <p className="mono about-role">{identity.role} · {identity.location}</p>
@@ -964,19 +998,20 @@ export default function Scan() {
       )}
 
       {screenPhase === 'room' && seated && !overviewOpen && (
-        <div className="seat-exit mono" data-open={controlsOpen}>
-          <button className="seat-exit-toggle" aria-expanded={controlsOpen} onClick={toggleControls}>OBJECTS {controlsOpen ? '▾' : '▸'}</button>
+        <div className="seat-exit" data-open={controlsOpen}>
+          <button className="btn btn-secondary seat-exit-toggle" aria-expanded={controlsOpen} onClick={toggleControls}>Objects {controlsOpen ? '▾' : '▸'}</button>
           {controlsOpen && <>
-            <button type="button" aria-pressed={!roomMuted} onClick={toggleRoomMute}>ROOM SOUND {roomMuted ? 'OFF' : 'ON'}</button>
-            {arrivalToken === 0 && !activeId && <button data-testid="replay-arrival" onClick={replayArrival}>REPLAY ARRIVAL</button>}
-            <button onClick={() => handleSelect('phone')}>PHONE</button>
-            {['lamp','coffee','award','resume','blinds','headphones','keyboard'].map(id=><button key={id} onClick={()=>handleSelect(id)}>{id==='coffee'&&coffeeEmpty?'REFILL COFFEE':id.toUpperCase()}</button>)}
-            <button onClick={() => handleSelect('window')}>CONTACT</button>
-            <button onClick={() => handleEnterScreen()}>MONITOR</button>
+            <button type="button" className="btn btn-secondary" aria-pressed={!roomMuted} onClick={toggleRoomMute}>Room sound {roomMuted ? 'off' : 'on'}</button>
+            {arrivalToken === 0 && !activeId && <button className="btn btn-secondary" data-testid="replay-arrival" onClick={replayArrival}>Replay arrival</button>}
+            <button className="btn btn-secondary" onClick={() => handleSelect('phone')}>Phone</button>
+            {['lamp','coffee','award','resume','blinds','headphones','keyboard'].map(id=><button key={id} className="btn btn-secondary" onClick={()=>handleSelect(id)}>{id==='coffee'&&coffeeEmpty?'Refill coffee':id[0].toUpperCase()+id.slice(1)}</button>)}
+            <button className="btn btn-secondary" onClick={() => handleSelect('window')}>Contact</button>
+            <button className="btn btn-secondary" data-testid="step-outside" onClick={() => handleSelect('outside')}>Step outside</button>
+            <button className="btn btn-secondary" onClick={() => handleEnterScreen()}>Monitor</button>
           </>}
-          {activeId && <button className="seat-exit-back" onClick={handleClose}>BACK TO SEAT</button>}
-          {!activeId && <button className="seat-exit-back" onClick={returnToOverview}>BACK TO OVERVIEW</button>}
-          {controlsOpen && <button className="seat-exit-back" onClick={() => { setActiveId(null); setSeated(false); returnToOverview(); }}>STAND UP / ESC</button>}
+          {activeId && <button className="btn btn-secondary seat-exit-back" onClick={handleClose}>Back</button>}
+          {!activeId && <button className="btn btn-secondary seat-exit-back" onClick={returnToOverview}>Back</button>}
+          {controlsOpen && <button className="btn btn-secondary seat-exit-back" onClick={() => { setActiveId(null); setSeated(false); returnToOverview(); }}>Stand up</button>}
         </div>
       )}
       {/* ---- masthead ---------------------------------------------------- */}
@@ -1002,6 +1037,8 @@ export default function Scan() {
       {/* ---- instrument chrome -------------------------------------------- */}
       {showDebug && <LiveTelemetry sink={statsSink} anchorId={activeId} />}
       <FpsHud />
+      {outside && <Suspense fallback={null}><Outside onExit={leaveOutside} /></Suspense>}
+      <GraphicsSettings hidden={screenPhase !== 'room' || !!error} />
 
       <AnchorPanel
         anchor={activeAnchor}
@@ -1012,9 +1049,9 @@ export default function Scan() {
 
       {monitorIsActive && screenPhase === 'room' && (
         <div className="screen-cue-wrap">
-          {screenError && <p className="screen-cue-error mono" role="alert">{screenError}</p>}
-          <button className="lab-cue mono" data-testid="enter-screen" onClick={() => handleEnterScreen()}>
-            ENTER THE SCREEN <span aria-hidden="true">→</span>
+          {screenError && <p className="screen-cue-error" role="alert">{screenError}</p>}
+          <button className="btn btn-primary lab-cue" data-testid="enter-screen" onClick={() => handleEnterScreen()}>
+            Enter the screen
           </button>
         </div>
       )}
@@ -1035,14 +1072,13 @@ export default function Scan() {
 
       {arrivalToken !== 0 && (
         <div className="arrival-cue" role="status">
-          <span className="arrival-cue-label mono">ARRIVAL</span>
-          <button type="button" className="arrival-skip mono" data-testid="arrival-skip" onClick={() => { markArrivalSeen(); cancelArrival(); }}>SKIP</button>
+          <button type="button" className="btn btn-secondary arrival-skip" data-testid="arrival-skip" onClick={() => { markArrivalSeen(); cancelArrival(); }}>Skip</button>
         </div>
       )}
 
       {/* Hint shown once the scene is live and nothing is selected. */}
-      {introDone && !overviewOpen && !activeId && !error && (
-        <p className="scan-hint mono">{seated ? 'DRAG TO LOOK / SELECT AN OBJECT' : 'SIT TO ENTER'}</p>
+      {hintOn && seated && introDone && !overviewOpen && !activeId && !error && !tour && (
+        <p className="scan-hint" role="status">Type, or click anything on the desk</p>
       )}
     </div>
   );
@@ -1050,53 +1086,42 @@ export default function Scan() {
 
 const css = `
 .launchpad { position:absolute; inset:0; z-index:var(--z-panel); pointer-events:none; color:var(--bone); animation:launchpad-in .6s var(--ease) both; }
-.arrival-cue { position:absolute; top:78px; right:var(--gutter); z-index:var(--z-panel); display:flex; align-items:center; gap:.75rem; padding:7px 9px; border:1px solid color-mix(in srgb, var(--dim) 70%, transparent); background:color-mix(in srgb, var(--void) 82%, transparent); color:var(--dim); pointer-events:auto; }
-.arrival-cue-label { font-size:10px; letter-spacing:.16em; }
-.arrival-skip { min-height:44px; padding:8px 14px; border:1px solid #8a908c; color:#F2EEE6; font-size:12px; letter-spacing:.12em; }
-.arrival-skip:hover,.arrival-skip:focus-visible { border-color:var(--signal); color:var(--signal); }
-.launchpad > * { position:absolute; left:var(--gutter); }
-.launchpad-kicker { top:32px; color:#b7b9b2; font-size:11px; letter-spacing:.18em; }
-.launchpad h1 { top:56px; margin:0; font-size:clamp(30px,3.5vw,52px); font-weight:500; line-height:1; letter-spacing:-.04em; text-shadow:0 2px 18px #000; }
-.launchpad-role { top:118px; color:#c0c2bd; font-size:11px; letter-spacing:.12em; text-transform:uppercase; }
-.launchpad-statement { top:146px; width:420px; max-width:calc(100vw - 64px); margin:0; color:#d3d4cc; font-size:14px; line-height:1.55; text-shadow:0 1px 12px #000; }
-.launchpad-actions { top:222px; width:372px; max-width:calc(100vw - 2*var(--gutter)); display:flex; flex-direction:column; gap:8px; pointer-events:auto; }
-.launchpad-actions button { position:relative; min-height:64px; padding:13px 18px 13px 58px; border:1px solid #555b59; color:var(--bone); background:rgba(16,20,21,.92); text-align:left; transition:transform .18s,border-color .18s; }
-.launchpad-actions button:first-child { border-left:2px solid var(--signal); }
-.launchpad-actions button.launchpad-live { background:var(--bone); color:#101213; border-color:var(--bone); }
-.launchpad-actions button.launchpad-live small { color:#3a403d; }
-.launchpad-actions button:hover,.launchpad-actions button:focus-visible { border-color:var(--bone); transform:translateX(4px); }
-.launchpad-actions kbd { position:absolute; left:16px; top:50%; transform:translateY(-50%); width:26px; height:26px; display:grid; place-items:center; border:1px solid #6b716e; color:#d3d4cc; font-size:12px; }
-.launchpad-actions span { display:block; font-size:14px; letter-spacing:.10em; }
-.launchpad-actions small { display:block; margin-top:5px; color:#b2b7b4; font-size:12.5px; }
+.launchpad::before { content:''; position:absolute; inset:0; background:linear-gradient(90deg, rgba(8,9,11,.82) 0%, rgba(8,9,11,.35) 30%, rgba(8,9,11,0) 46%); }
+.launchpad-block { position:absolute; left:var(--gutter); bottom:56px; width:min(440px, calc(100vw - 2*var(--gutter))); }
+.launchpad[data-welcome] .launchpad-block { display:none; }
+/* The tour has its own caption and exit, so the seat bar and typing hint stay out of its way. */
+/* While the tour runs its caption owns the bottom of the screen: no Ask pill, no hotspots. */
+body[data-tour-open] #ask-pill-root { display:none; }
+body[data-tour-open] .workspace-marker { visibility:hidden !important; pointer-events:none !important; }
+body[data-tour-open] .seat-exit { display:none; }
+.launchpad h1 { margin:0; font-size:clamp(34px,3.6vw,52px); font-weight:500; line-height:1; letter-spacing:-.04em; text-shadow:0 2px 18px #000; }
+.launchpad h1, .launchpad-line { width:fit-content; max-width:100%; }
+.launchpad-actions { display:flex; flex-wrap:wrap; gap:8px; pointer-events:auto; }
+.launchpad-line { margin:12px 0 20px; color:#d3d4cc; font-size:15px; line-height:1.45; text-shadow:0 1px 12px #000; }
+.launchpad-pending { margin:12px 0 0; color:#d3d4cc; font-size:13px; text-shadow:0 1px 10px #000; }
+.arrival-cue { position:absolute; top:64px; right:var(--gutter); z-index:var(--z-panel); pointer-events:auto; }
 .room-load { position:fixed; left:0; right:0; top:0; z-index:calc(var(--z-panel) + 1); height:2px; background:#1d2122; pointer-events:none; }
 .room-load i { position:absolute; inset:0; background:var(--signal); transform-origin:left; transition:transform .25s; }
 .room-load span { position:absolute; top:8px; left:50%; transform:translateX(-50%); width:34ch; text-align:center; font-variant-numeric:tabular-nums; white-space:nowrap; color:#9ea39f; font-size:10px; letter-spacing:.16em; }
-.mumbai-readout { position:fixed; right:var(--gutter); bottom:14px; z-index:var(--z-panel); margin:0; padding:5px 9px; background:rgba(10,12,13,.72); color:#b2b7b4; font-size:10.5px; letter-spacing:.14em; text-transform:uppercase; pointer-events:none; text-shadow:0 1px 8px #000; }
-.tour-caption { position:fixed; left:50%; bottom:64px; transform:translateX(-50%); z-index:calc(var(--z-panel) + 4); width:min(640px, calc(100vw - 32px)); padding:14px 18px; border:1px solid #555b59; border-left:2px solid var(--signal); background:rgba(13,16,17,.92); color:var(--bone); display:flex; gap:16px; align-items:center; justify-content:space-between; }
+.tour-caption { position:fixed; left:50%; bottom:64px; transform:translateX(-50%); z-index:calc(var(--z-panel) + 4); width:min(640px, calc(100vw - 32px)); padding:14px 18px; border:1px solid #555b59; border-radius:20px; overflow:hidden; background:rgba(13,16,17,.92); color:var(--bone); display:flex; gap:16px; align-items:center; justify-content:space-between; }
 .tour-bar { height:3px; margin:-14px -18px 12px; background:#2a2f2d; overflow:hidden; }
 .tour-bar i { display:block; height:100%; background:var(--signal); transform-origin:left; transform:scaleX(0); animation:tour-fill linear forwards; }
 .tour-caption[data-paused='true'] .tour-bar i { animation-play-state:paused; }
 @keyframes tour-fill { to { transform:scaleX(1); } }
 .tour-caption p { margin:0; font-size:15px; line-height:1.45; }
 .tour-caption { flex-direction:column; align-items:stretch; }
-.tour-caption .tour-paused { font-size:10.5px; letter-spacing:.14em; color:var(--signal); }
+.tour-caption .tour-paused { font-size:14px; color:var(--bone); }
 .tour-controls { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
-.tour-controls .tour-count { color:#9ea39f; font-size:10.5px; letter-spacing:.12em; margin-right:auto; }
-.tour-controls button { padding:0 10px; border:1px solid #3d4341; }
-.tour-controls button:hover:not(:disabled), .tour-controls button:focus-visible { border-color:#9ea39f; color:var(--bone); }
-.tour-controls button:disabled { opacity:.35; cursor:default; }
+.tour-controls .tour-count { color:#9ea39f; font-size:13px; margin-right:auto; font-variant-numeric:tabular-nums; }
+.tour-controls .btn:disabled { opacity:.35; cursor:default; }
 /* The phone stage (fixed, z-index 100) covered the caption on the tour's phone steps.
    Above it, and in the free column right of the phone where there is room. */
 .scan-root:has(.phone-presentation--stage) .tour-caption { z-index:101; }
 @media (min-width:1100px) { .scan-root:has(.phone-presentation--stage) .tour-caption { left:auto; right:max(24px, calc(50% - 543px)); top:50%; bottom:auto; transform:translateY(-50%); width:300px; flex-direction:column; align-items:stretch; } }
-.tour-caption button { flex:none; color:#9ea39f; font-size:10.5px; letter-spacing:.12em; min-height:32px; }
-.tour-end { position:fixed; left:50%; top:50%; transform:translate(-50%,-50%); z-index:calc(var(--z-panel) + 4); padding:26px 30px; border:1px solid #555b59; border-top:2px solid var(--signal); background:#0d1011; color:var(--bone); text-align:center; }
-.tour-end p { margin:0 0 16px; color:#b7b9b2; font-size:11px; letter-spacing:.18em; }
+.tour-end { position:fixed; padding-top:40px; left:50%; top:50%; transform:translate(-50%,-50%); z-index:calc(var(--z-panel) + 4); padding:26px 30px; border:1px solid #555b59; border-radius:20px; background:#0d1011; color:var(--bone); text-align:center; }
+.tour-end p { margin:0 0 16px; color:var(--bone); font-size:16px; }
 .tour-end div { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }
-.tour-end div button { padding:12px 16px; border:1px solid #555b59; color:var(--bone); font-size:12px; letter-spacing:.1em; }
-.tour-end div button:hover,.tour-end div button:focus-visible { border-color:var(--signal); }
-.tour-end div button.tour-end-primary { background:var(--signal); border-color:var(--signal); color:#0A0A0B; font-weight:600; }
-.tour-close { position:absolute; top:6px; right:10px; color:#9ea39f; min-height:28px; }
+.tour-close { position:absolute; top:8px; right:8px; }
 .about-scrim { position:fixed; inset:0; z-index:calc(var(--z-panel) + 5); background:rgba(0,0,0,.55); display:grid; place-items:center; padding:24px; }
 .about-panel { position:relative; width:min(620px,100%); max-height:calc(100vh - 48px); overflow:auto; padding:28px 30px; border:1px solid #555b59; border-left:2px solid var(--signal); background:#0d1011; color:#d3d4cc; font-size:14px; line-height:1.6; }
 .about-panel h2 { margin:4px 0 2px; color:var(--bone); font-size:30px; font-weight:500; letter-spacing:-.03em; }
@@ -1105,57 +1130,30 @@ const css = `
 .about-panel strong { color:var(--bone); font-weight:500; }
 .about-kicker,.about-role { margin:0; color:#b7b9b2; font-size:11px; letter-spacing:.14em; text-transform:uppercase; }
 .about-muted { color:#9ea39f; }
+.link-card-x { position:absolute; top:8px; right:8px; }
 .link-card-scrim { position:fixed; inset:0; z-index:40; display:grid; place-items:center; background:rgba(8,10,10,.72); padding:12px; }
 .link-card { position:relative; width:min(92vw,380px); max-height:92vh; overflow:auto; padding:16px 18px; background:rgba(20,24,25,.94); color:#e8e4dc; border:1px solid #3b4442; display:grid; gap:8px; }
 .link-card b { font:600 18px var(--font-sans,system-ui); }
 .link-card p { font-size:14px; color:#b7b9b2; }
 .link-card small { font:11px var(--font-mono); color:#8f948d; }
-.link-card-go { min-height:48px; background:#e8e4dc; color:#141819; font-weight:600; font-size:15px; }
-.link-card-x { position:absolute; top:6px; right:8px; min-height:32px; min-width:32px; color:#b7b9b2; }
-.about-close { position:absolute; top:14px; right:14px; color:#b7b9b2; font-size:11px; letter-spacing:.1em; min-height:32px; }
+.about-close { position:absolute; top:12px; right:12px; }
 .about-links { display:flex; gap:20px; margin-top:22px; font-size:12px; letter-spacing:.1em; }
 .about-links a { color:var(--bone); }
-.launchpad-pending { top:auto; bottom:28px; margin:0; color:#d3d4cc; font-size:11px; letter-spacing:.14em; text-shadow:0 1px 10px #000; }
-.tour-welcome { position:fixed; left:var(--gutter); bottom:64px; z-index:calc(var(--z-panel) + 3); width:min(420px, calc(100vw - 2*var(--gutter))); padding:18px 20px; border:1px solid #555b59; border-left:2px solid var(--signal); background:rgba(13,16,17,.94); color:var(--bone); pointer-events:auto; }
+.tour-welcome { position:fixed; left:var(--gutter); bottom:64px; z-index:calc(var(--z-panel) + 3); width:min(420px, calc(100vw - 2*var(--gutter))); padding:18px 20px; border:1px solid #555b59; border-radius:20px; background:rgba(13,16,17,.94); color:var(--bone); pointer-events:auto; }
 @media (prefers-reduced-motion: no-preference) { .tour-welcome { animation:launchpad-in .4s var(--ease) both; } }
 .tour-welcome p { margin:0; font-size:14px; line-height:1.5; color:#d3d4cc; }
 .tour-welcome p + p { margin-top:8px; }
 .tour-welcome-count { font-variant-numeric:tabular-nums; color:var(--bone); }
 .tour-welcome-actions { display:flex; gap:8px; margin-top:16px; flex-wrap:wrap; }
-.tour-welcome-actions button { min-height:44px; padding:10px 16px; font-size:13px; letter-spacing:.06em; border:1px solid #8a908c; color:var(--bone); background:transparent; }
-.tour-welcome-actions .tour-welcome-primary { background:var(--signal); border-color:var(--signal); color:#0A0A0B; font-weight:600; }
-.tour-welcome-actions button:hover,.tour-welcome-actions button:focus-visible { border-color:var(--bone); }
-.launchpad-links { top:36px; left:auto; right:var(--gutter); display:flex; gap:24px; font-size:12px; letter-spacing:.1em; pointer-events:auto; }
-.launchpad-links a,.launchpad-links button { color:var(--bone); min-height:32px; }
 @keyframes launchpad-in { from { opacity:0; } }
-@media(max-height:650px) { .launchpad-statement { display:none; } .launchpad-actions {top:136px;} .launchpad-actions button {min-height:52px;padding-top:8px;padding-bottom:8px;} .launchpad h1 {font-size:30px;} .launchpad-role {top:98px;} }
 body[data-launchpad-open] .escape-link { display:none; }
-.launchpad-actions { width:min(420px,calc(100vw - 2*var(--gutter))); }
-.launchpad-actions a, .launchpad-actions button { position:relative; display:block; min-height:64px; padding:14px 20px; text-align:left; text-decoration:none; transition:transform .18s,border-color .18s,background .18s; }
-.launchpad-actions .launchpad-primary { background:var(--signal); color:#0A0A0B; border:1px solid var(--signal); }
-.launchpad-actions .launchpad-primary span { color:#0A0A0B; font-size:15px; font-weight:600; letter-spacing:.08em; }
-.launchpad-actions .launchpad-primary small { color:#2b1a12; }
-.launchpad-actions .launchpad-primary:hover,.launchpad-actions .launchpad-primary:focus-visible { background:var(--bone); border-color:var(--bone); transform:translateX(4px); }
-.launchpad-actions .launchpad-secondary { padding-left:20px; }
-.launchpad-actions .launchpad-secondary span { color:#F2EEE6; }
-.launchpad-quick { display:flex; align-items:center; min-height:44px; color:#F2EEE6; font-size:13px; letter-spacing:.06em; text-decoration:underline; text-underline-offset:3px; }
-.launchpad-extra { color:#b7b9b2; font-size:13px; letter-spacing:.06em; }
-.launchpad-extra summary { display:flex; align-items:center; min-height:44px; cursor:pointer; text-decoration:underline; text-underline-offset:3px; }
-.launchpad-extra button { display:block; width:100%; min-height:44px; margin-top:6px; padding:8px 16px; color:#F2EEE6; background:rgba(10,10,11,.72); border:1px solid #8a908c; text-align:left; }
 @media(max-height:450px) { .scan-hint { display:none; } }
-.launchpad-more { top:400px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; pointer-events:auto; font-size:13px; letter-spacing:.08em; color:#b7b9b2; }
-.launchpad-more button { color:#F2EEE6; background:rgba(10,10,11,.72); border:1px solid #8a908c; border-radius:999px; padding:9px 16px; min-height:44px; backdrop-filter:blur(6px); }
-.launchpad-more button:hover,.launchpad-more button:focus-visible { color:var(--signal); border-color:var(--signal); }
-@media(max-height:650px) { .launchpad-more {top:284px;} }
-@media(max-height:450px) { .launchpad-kicker {display:none;} .launchpad h1 {top:20px;font-size:26px;} .launchpad-role {top:54px;} .launchpad-actions {top:84px;} .launchpad-more {top:226px;} .launchpad-actions a,.launchpad-actions button {min-height:52px;padding:8px 16px;} }
-@media(max-height:450px) { .launchpad-actions small { display:none; } .launchpad-actions a,.launchpad-actions button,.launchpad-extra summary { min-height:44px; padding-top:6px; padding-bottom:6px; } body[data-launchpad-open] .mumbai-readout { display:none; } }
 @media(pointer:coarse) and (max-height:450px) { .escape-link { display:none !important; } }
 /* On a phone the monitor fills the screen and its own BACK TO ROOM bar sits where this link floats. */
 @media(max-width:600px) { body:has([data-testid="dhruv-os-frame"]) .escape-link { display:none; } }
 @media(max-width:640px) { .arrival-cue { top:68px; right:12px; } }
-@media(max-width:640px) { .mumbai-readout { display:none; } } /* sat on top of the overview's 'More: live apps' line on phones */
 
-.seat-exit { display:flex; align-items:center; gap:10px; flex-wrap:wrap; max-width:calc(100% - 280px); position:absolute; bottom:calc(var(--gutter) + 48px); left:var(--gutter); z-index:var(--z-panel); padding:9px 12px; color:var(--bone); background:color-mix(in srgb, var(--void) 92%, transparent); border:1px solid var(--dim); }
+.seat-exit { display:flex; align-items:center; gap:8px; flex-wrap:wrap; max-width:calc(100% - 280px); position:absolute; bottom:calc(var(--gutter) + 48px); left:var(--gutter); z-index:var(--z-panel); }
 .workspace-stage[data-phone-state="zoomed"] ~ .seat-exit,
 .workspace-stage[data-phone-state="focuslock"] ~ .seat-exit {
   max-width: 260px;
@@ -1191,7 +1189,6 @@ body[data-launchpad-open] .escape-link { display:none; }
 .scan-root[data-overview="true"] .scan-head { opacity: 0; visibility: hidden; }
 .scan-root[data-seated="true"] .scan-head { opacity: 0; }
 .scan-root[data-seated="true"] .scan-head > * { pointer-events: none; }
-.seat-exit-toggle { color: var(--signal); }
 .scan-id h1 {
   font-size: 1.05rem;
   font-weight: 500;
@@ -1211,36 +1208,27 @@ body[data-launchpad-open] .escape-link { display:none; }
 
 .scan-hint {
   position: absolute;
-  bottom: var(--gutter);
-  right: var(--gutter);
+  top: 22px;
+  left: 50%;
+  transform: translateX(-50%);
   z-index: var(--z-hud);
-  color: #b7b9b2;
+  margin: 0;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(13,16,17,.6);
+  color: var(--bone);
+  font-size: 14px;
+  white-space: nowrap;
   pointer-events: none;
-  animation: hint-in var(--d-reveal) var(--ease) both;
+  animation: hint-in var(--d-reveal) var(--ease) both, hint-out .6s var(--ease) 4.4s forwards;
 }
+@keyframes hint-out { to { opacity: 0 } }
 @keyframes hint-in { from { opacity: 0 } to { opacity: 0.75 } }
 
 @media (prefers-reduced-motion: reduce) {
   .scan-hint { animation: none; }
   .launchpad { animation: none; }
 }
-
-.lab-cue {
-  position: absolute;
-  left: 50%;
-  bottom: calc(var(--gutter) * 2.5);
-  transform: translateX(-50%);
-  z-index: var(--z-panel);
-  padding: 0.7rem 1.1rem;
-  border: var(--hair) solid var(--signal);
-  color: var(--signal);
-  font-family: var(--font-mono);
-  font-size: var(--t-data);
-  letter-spacing: var(--track-data);
-  transition: background-color var(--d-feedback) var(--ease),
-              color var(--d-feedback) var(--ease);
-}
-.lab-cue:hover { background: var(--signal); color: var(--void); }
 
 .screen-cue-wrap {
   position: absolute;
@@ -1252,7 +1240,7 @@ body[data-launchpad-open] .escape-link { display:none; }
   gap: 0.75rem;
   transform: translateX(-50%);
 }
-.screen-cue-error {
+.screen-cue-error { font-size:13px;
   max-width: 18rem;
   color: var(--signal);
   text-align: right;
@@ -1286,11 +1274,18 @@ body[data-launchpad-open] .escape-link { display:none; }
 
 @media (max-width: 640px) {
   .scan-hint { display: none; }
+  .launchpad::before { background:linear-gradient(0deg, rgba(8,9,11,.92) 0%, rgba(8,9,11,.6) 40%, rgba(8,9,11,0) 65%); }
+  .launchpad-block { left:20px; right:20px; bottom:24px; width:auto; }
+  .launchpad h1 { font-size:38px; }
+  .launchpad-line { margin:10px 0 18px; font-size:16px; }
+  .launchpad-actions .btn { flex:1 1 auto; padding:0 14px; }
+  /* Start and the tour show nothing else on a phone: the Ask pill waits. */
+  body[data-launchpad-open] #ask-pill-root { display:none; }
+  .tour-caption { bottom:max(16px, env(safe-area-inset-bottom)); }
+  /* Seated: the bar drops to one row under the Ask pill (which sits 68px up), and the pill steps aside while the bar is open and tall. */
+  .seat-exit { bottom:max(16px, env(safe-area-inset-bottom)); left:16px; max-width:calc(100% - 32px); }
+  .seat-exit button { white-space:nowrap; }
+  body:has(.seat-exit[data-open="true"]) #ask-pill-root { display:none; }
   .launchpad { inset:0; width:100%; }
-  .launchpad-role {max-width:240px;line-height:1.6;}
-  .launchpad-statement {display:none;}
-  .launchpad-actions { top:auto; bottom:16px; gap:6px; }
-  @media (min-height:560px) { .launchpad-actions { bottom:124px; } } /* clears the Ask pill (bottom:68px + 46px tall) */
-  .launchpad-actions button { min-height:52px; padding:8px 12px 8px 50px; } .launchpad-actions small { font-size:11.5px; }
 }
 `;

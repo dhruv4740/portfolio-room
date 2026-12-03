@@ -313,6 +313,7 @@ export const ANCHORS = {
   mouse: [0.30, MAT.topY, 0.17],
   blinds: [WINDOW.opening.maxX - 0.06, WINDOW.opening.maxY - 0.30, WINDOW.wallZ + 0.07],
   window: [WINDOW.center[0], WINDOW.center[1], WINDOW.wallZ],
+  outside: [WINDOW.center[0] + 0.05, WINDOW.center[1] - 0.38, WINDOW.wallZ],
   windowOpen: [WINDOW.center[0] + 0.22, WINDOW.center[1], WINDOW.wallZ + 0.03],
   ceilingFixture: [-0.42, ROOM.interior.ceilingY, 0.30],
   speakers: [[-0.80, DESK.topY, -0.30], [0.80, DESK.topY, -0.30]],

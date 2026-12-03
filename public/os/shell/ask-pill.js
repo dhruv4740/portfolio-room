@@ -14,8 +14,8 @@ export function mountAskPill() {
   root.innerHTML = `<style>
 #ask-pill-root{position:fixed;z-index:2147483000;left:0;top:0;width:0;height:0;font:400 14px/1.4 system-ui,-apple-system,sans-serif}
 html[data-overlay] #ask-pill-root{display:none}
-#ask-wrap{position:fixed;z-index:2;left:50%;transform:translateX(-50%);bottom:16px;width:min(280px,calc(100vw - 32px));height:46px}
-#ask-pill{position:relative;width:100%;height:100%;box-sizing:border-box;display:flex;align-items:center;gap:6px;padding:4px 4px 4px 16px;border:1px solid rgba(255,255,255,.16);border-radius:99px;background:rgba(30,30,34,.72);-webkit-backdrop-filter:blur(18px) saturate(170%);backdrop-filter:blur(18px) saturate(170%);box-shadow:0 10px 30px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.22),inset 0 -1px 0 rgba(255,255,255,.05);margin:0;transition:transform .35s cubic-bezier(.2,.9,.25,1.2),box-shadow .35s}
+#ask-wrap{position:fixed;z-index:2;left:50%;transform:translateX(-50%);bottom:16px;width:min(280px,calc(100vw - 32px));height:44px}
+#ask-pill{position:relative;width:100%;height:100%;box-sizing:border-box;display:flex;align-items:center;gap:6px;padding:3px 3px 3px 18px;border:1px solid rgba(232,228,220,.55);border-radius:99px;background:rgba(30,30,34,.72);-webkit-backdrop-filter:blur(18px) saturate(170%);backdrop-filter:blur(18px) saturate(170%);box-shadow:0 10px 30px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.22),inset 0 -1px 0 rgba(255,255,255,.05);margin:0;transition:transform .35s cubic-bezier(.2,.9,.25,1.2),box-shadow .35s}
 #ask-pill:hover,#ask-pill:focus-within{box-shadow:0 14px 38px rgba(0,0,0,.34),inset 0 1px 0 rgba(255,255,255,.3)}
 #ask-pill input{flex:1;min-width:0;border:0;background:transparent;color:#f6f4ee;font:15px system-ui,-apple-system,sans-serif;outline:none;padding:0}
 #ask-pill input::placeholder{color:rgba(246,244,238,.85)}
@@ -78,7 +78,12 @@ html[data-overlay] #ask-pill-root{display:none}
   const $ = (s) => root.querySelector(s);
   const wrap = $('#ask-wrap'), pill = $('#ask-pill'), pillInput = pill.querySelector('input'), scrim = $('#ask-scrim'), card = $('#ask-card'), body = card.querySelector('.body'), col = card.querySelector('.col'), cvs = $('#ask-glow'), newBtn = card.querySelector('.new'), safe = $('#ask-safe');
   let chat = null, isOpen = false, settled = false, byKey = false;
-  const hero = { on: false, st: 'closed', from: null, input: null, anims: [], timers: [], popping: false, raf: 0, m: null, answered: false };
+  const hero = { on: false, st: 'closed', from: null, input: null, anims: [], timers: [], raf: 0, m: null, answered: false };
+  // History: exactly one entry while a panel is up. `pushed` is our own record, because history.state can be stale (reload, Forward); a stale askOpen entry is adopted instead of stacking a second one.
+  let pushed = false, expectPop = false;
+  const panelUp = () => isOpen || (hero.on && hero.st !== 'closing' && hero.st !== 'closed');
+  function pushAsk() { if (pushed) return; pushed = true; if (!expectPop && !history.state?.askOpen) history.pushState({ askOpen: 1 }, ''); }
+  function popAsk() { if (!pushed) return; pushed = false; if (history.state?.askOpen && !expectPop) { expectPop = true; history.back(); } }
 
   // Where the pill lives (decided from the URL as well as the DOM: <Scan> is lazy, so waiting for .scan-root made the pill start centred and jump right): bottom-right in the room (its HUD and object list sit bottom-left/centre), above the CTA bar on /work.
   const place = () => { root.dataset.ctx = document.querySelector('.scan-root') || location.pathname.startsWith('/room') ? 'room' : document.querySelector('.w-root') ? 'work' : 'page'; };
@@ -249,7 +254,7 @@ gl_FragColor=vec4(mix(c,vec3(1.),.45*core)*al,al);}`;
     A = pillBox(); B = cardBox(); sizeCol();
     wrap.style.pointerEvents = 'none'; wrap.classList.add('morph'); pillInput.blur();
     card.style.opacity = '';
-    if (!history.state?.askOpen) history.pushState({ askOpen: 1 }, ''); // Back closes the panel instead of leaving the page
+    pushAsk(); // Back closes the panel instead of leaving the page
     scrim.classList.add('open'); card.classList.add('open'); pill.setAttribute('aria-expanded', 'true');
     newBtn.hidden = !chat.started();
     const lit = !reduced() && initGL();
@@ -277,11 +282,10 @@ gl_FragColor=vec4(mix(c,vec3(1.),.45*core)*al,al);}`;
     // Back to the pill's field for keyboard users; on a touch screen that would just pop the keyboard back up.
     if (byKey || !coarse()) pillInput.focus({ preventScroll: true });
   }
-  let floatPopping = false;
   const close = (o = {}) => {
     if (hero.on) return closeHero();
     if (!isOpen) return;
-    if (!o.pop && history.state?.askOpen) { floatPopping = true; history.back(); }
+    if (!o.pop) popAsk();
     isOpen = false; settled = false; removeEventListener('keydown', onKey, true); pill.setAttribute('aria-expanded', 'false');
     if (document.activeElement && card.contains(document.activeElement)) document.activeElement.blur();
     if (reduced()) { Object.assign(S, { x: 0, v: 0, to: 0, live: false }); return finish(); }
@@ -395,7 +399,7 @@ gl_FragColor=vec4(mix(c,vec3(1.),.45*core)*al,al);}`;
     card.classList.remove('fallback'); card.classList.add('open'); scrim.classList.add('open');
     setBox(startR, startRad); setSt('opening');
     newBtn.hidden = !chat.started();
-    if (!history.state?.askOpen) history.pushState({ askOpen: 1 }, '');
+    pushAsk();
     addEventListener('keydown', onKey, true);
     const [pr, pg, pb] = hrgb(v('--paper')), [ar, ag, ab] = hrgb(v('--acc'));
     const ask = () => { if (hero.st !== 'opening' && hero.st !== 'open') return; if (d.q && d.q.length >= 2) { chat.ask(d.q); card.focus({ preventScroll: true }); } else if (coarse()) card.focus({ preventScroll: true }); else chat.input.focus({ preventScroll: true }); };
@@ -427,7 +431,7 @@ gl_FragColor=vec4(mix(c,vec3(1.),.45*core)*al,al);}`;
     if (!hero.on || hero.st === 'closing' || hero.st === 'closed') return;
     setSt('closing'); removeEventListener('keydown', onKey, true);
     if (document.activeElement && card.contains(document.activeElement)) document.activeElement.blur();
-    if (!o.pop && history.state?.askOpen) { hero.popping = true; history.back(); }
+    if (!o.pop) popAsk();
     const s = snap(), from = hero.from; stopHero(); setBox(s.r, s.rad);
     // The text keeps its width while the box shrinks, so it never re-wraps as it fades.
     Object.assign(col.style, { left: 'auto', right: '0px', width: col.offsetWidth + 'px' });
@@ -458,10 +462,11 @@ gl_FragColor=vec4(mix(c,vec3(1.),.45*core)*al,al);}`;
   }
   card.addEventListener('ask-hero', (e) => openHero(e.detail || {}));
   addEventListener('popstate', () => {
-    if (hero.popping) { hero.popping = false; return; }
-    if (floatPopping) { floatPopping = false; return; }
-    if (isOpen && !hero.on && !history.state?.askOpen) close({ pop: true });
-    if (hero.on && (hero.st === 'open' || hero.st === 'opening') && !history.state?.askOpen) closeHero({ pop: true });
+    if (expectPop) { expectPop = false; if (pushed && panelUp()) history.pushState({ askOpen: 1 }, ''); return; } // our own history.back() landed; a panel reopened meanwhile needs its entry back
+    if (!pushed || history.state?.askOpen) return;
+    pushed = false; // the user's Back popped our entry
+    if (isOpen && !hero.on) close({ pop: true });
+    if (hero.on && (hero.st === 'open' || hero.st === 'opening')) closeHero({ pop: true });
   });
   pill.addEventListener('submit', (e) => { e.preventDefault(); const q = pillInput.value.trim(); pillInput.value = ''; open(q.length >= 2 ? q : ''); });
   for (const t of ['keydown', 'keyup', 'keypress']) { pill.addEventListener(t, (e) => e.stopPropagation()); card.addEventListener(t, (e) => e.stopPropagation()); }

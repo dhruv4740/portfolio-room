@@ -6,6 +6,7 @@ Last updated 2026-11-29. The previous version, with the history behind older ite
 
 ## Where things are
 
+- **Graphics settings (feat/room-graphics, unmerged):** gear top-right in the room, Quality Auto/High/Medium/Low and FPS cap, adaptive Auto. Details and measurements: [GRAPHICS.md](GRAPHICS.md). Owner review on the preview needed.
 - **Team:** an Opus lead (decisions, review, no code changes) plus one Sonnet worker session
   (all changes). The worker commits and pushes to branches; `main` is merged only after the
   owner says yes; the owner reviews visual changes on the preview URL after being told what

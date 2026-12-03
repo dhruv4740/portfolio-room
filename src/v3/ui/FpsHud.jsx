@@ -20,10 +20,13 @@ export default function FpsHud() {
   useEffect(() => {
     const onKey = (e) => {
       if (!(e.altKey && e.shiftKey && e.code === 'KeyF')) return;
-      setOn((v) => { const next = !v; try { next ? localStorage.setItem(KEY, '1') : localStorage.removeItem(KEY); } catch { /* ignore */ } return next; });
+      setOn((v) => { const next = !v; try { next ? localStorage.setItem(KEY, '1') : localStorage.removeItem(KEY); } catch { /* ignore */ } queueMicrotask(() => window.dispatchEvent(new CustomEvent('v3:fps-hud', { detail: next }))); return next; });
     };
+    // The graphics panel's Show FPS switch flips the same stored flag.
+    const onSwitch = (e) => setOn(!!e.detail);
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('v3:fps-hud', onSwitch);
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('v3:fps-hud', onSwitch); };
   }, []);
   useEffect(() => {
     if (!on) return undefined;

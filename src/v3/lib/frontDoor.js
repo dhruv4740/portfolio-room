@@ -56,7 +56,7 @@ export function dismissFrontDoor(instant = false) {
   door.style.opacity = '0';
   door.style.pointerEvents = 'none';
   if (instant) { door.remove(); return; }
-  setTimeout(() => door.remove(), 600);
+  setTimeout(() => door.remove(), 1300);
 }
 
 const readStore = (k) => { try { return localStorage.getItem(k); } catch { return null; } };

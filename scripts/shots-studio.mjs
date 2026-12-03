@@ -23,7 +23,7 @@ await page.getByRole('button',{name:'WINDOW',exact:true}).click();
 await page.waitForTimeout(1700);
 await page.screenshot({path:'scripts/shots/studio-window.png'});
 await page.keyboard.press('Escape');
-await page.getByRole('button',{name:'BACK TO OVERVIEW',exact:true}).click();
+await page.getByRole('button',{name:'Back',exact:true}).click();
 await page.locator('[data-launchpad-action="desktop-projects"]').click();
 await page.waitForFunction(()=>document.querySelector('.scan-root')?.dataset.entranceState==='inside');
 await page.screenshot({path:'scripts/shots/studio-catalog.png'});

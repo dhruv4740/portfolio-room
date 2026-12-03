@@ -317,7 +317,7 @@ export function buildCinematicWorkspace(scene, options = {}) {
   const phoneBody = new THREE.Mesh(new RoundedBoxGeometry(phoneSize.width, phoneSize.depth, phoneSize.height, 2, 0.004), dark);
   phoneBody.position.y = -phoneSize.depth * 0.5; phone.add(phoneBody); tag(phoneBody, 'phone');
   const phoneTextures = { home: phoneHomeTexture(), hover: phoneHomeTexture(true), focuslock: phoneFocusLockTexture() };
-  const phoneMaterial = new THREE.MeshBasicMaterial({ map: phoneTextures.home, toneMapped: false });
+  const phoneMaterial = new THREE.MeshBasicMaterial({ map: phoneTextures.home, color: '#d6d6d6', toneMapped: false });
   const phoneDisplay = new THREE.Mesh(new THREE.PlaneGeometry(phoneSize.width - 0.006, phoneSize.height - 0.012), phoneMaterial);
   phoneDisplay.rotation.x = -Math.PI / 2; phoneDisplay.position.y = 0.0004; phone.add(phoneDisplay); tag(phoneDisplay, 'phone');
   const earpiece = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.001, 0.0015), black);
@@ -552,7 +552,7 @@ export function buildCinematicWorkspace(scene, options = {}) {
   // The hand rig is authored in this room's coordinates (seatedHands.js). The
   // seated figure is still modelled in the old room's, so its root maps the old
   // shoulders (0.05, 1.40, 1.23) onto BODY.shoulderMidpoint with the floor fixed.
-  const hands = seatedHands(); root.add(hands.root); hands.root.visible = true;
+  const hands = seatedHands(); root.add(hands.root); /* shown once the skinned surface has loaded (seatedHands ensureSurface) */
   const figure = buildSeatedFigure(); root.add(figure.root);
   const FIG_XZ = 0.9, FIG_Y = BODY.shoulderMidpoint[1] / 1.40;
   figure.root.scale.set(FIG_XZ, FIG_Y, FIG_XZ);
@@ -604,7 +604,7 @@ export function buildCinematicWorkspace(scene, options = {}) {
     },
     // `wanted` survives the render loop's out-of-seat gate, which used to
     // hide the hands for good when an action started before the camera sat.
-    setHandsVisible(visible) { hands.root.userData.wanted = visible; hands.root.visible = visible; },
+    setHandsVisible(visible) { hands.root.userData.wanted = visible; hands.root.visible = visible && hands.surfaceReady; },
     setEntryPower(value) {
       pendantLight.intensity = 0.85 * value;
       pendantMaterial.emissiveIntensity = 0.7 * value;

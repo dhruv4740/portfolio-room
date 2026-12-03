@@ -90,7 +90,7 @@ function cityTexture() {
 export function createRoomAtmosphere({ scene, model, tier, ready, invalidate }) {
   // The low tier gets nothing: no meshes, no canvases, no material edits.
   if (tier === 'low') {
-    return { enabled: false, setSky() {}, update() {}, dispose() {} };
+    return { stub: true, enabled: false, setEnabled() { return false; }, setSky() {}, update() {}, dispose() {} };
   }
 
   const group = new THREE.Group(); group.name = 'Room atmosphere';
@@ -184,6 +184,7 @@ export function createRoomAtmosphere({ scene, model, tier, ready, invalidate }) 
   const api = {
     get enabled() { return enabled; },
     toggle() { enabled = !enabled; refresh(); return enabled; },
+    setEnabled(value) { if (enabled !== !!value) { enabled = !!value; refresh(); } return enabled; },
     setSky(value) {
       sky = value;
       if (tweaked) revertTweaks();

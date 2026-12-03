@@ -72,7 +72,7 @@ for (const [id, label] of OBJECTS) {
   const heldBuf = await p.screenshot({ style: HIDE }); await writeFile(`${OUT}/obj-${id}-${tag}-held.png`, heldBuf);
   const held = await probe(); log(`obj-${id} held ${JSON.stringify(held)} actionState=${await stage('actionState')}`);
   await mark();
-  const back = p.getByRole('button', { name: 'BACK TO SEAT', exact: true });
+  const back = p.getByRole('button', { name: 'Back', exact: true });
   // Held objects return with BACK TO SEAT; switches (lamp, blinds, window) toggle back with a second click.
   // Escape with nothing held would stand the visitor up.
   if (id === 'phone') await p.keyboard.press('Escape'); // the phone stage owns Escape

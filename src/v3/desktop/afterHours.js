@@ -7,7 +7,10 @@ const ROOT = `${import.meta.env.BASE_URL}materials/after-hours/`;
 // Resources are optional upgrades: failure leaves the working authored scene.
 // All URLs are local; runtime never depends on an asset-library service.
 export function createAfterHours({scene,model,renderer,invalidate,tier,onStatus}) {
-  let disposed=false, sky='night', probeDirty=true, lastLamp=-1;
+  let disposed=false, sky='night', probeDirty=true, lastLamp=-1, raining=false;
+  // Quality levers (setFx). None of rain/steam/contacts recompile a shader; env does, so it only changes on a preset switch.
+  const fx={rain:true,steam:true,contacts:true,env:true};
+  const applyEnv=()=>{const t=sky==='night'&&fx.env?(probes.get(model.roomActions.state.lamp>.5?'on':'off')?.texture||null):null;scene.environment=t;};
   const resources=[],targets=[], uniforms={lamp:{value:1},time:{value:0}};
   const textureLoader=new THREE.TextureLoader();
   const loadTexture=async(url,color=false)=>{
@@ -59,7 +62,7 @@ export function createAfterHours({scene,model,renderer,invalidate,tier,onStatus}
   function captureProbe(){
     if(disposed||sky!=='night'||skipNightProbe())return;
     const key=model.roomActions.state.lamp>.5?'on':'off';
-    if(probes.has(key)){scene.environment=probes.get(key).texture;return;}
+    if(probes.has(key)){applyEnv();return;}
     const target=new THREE.WebGLCubeRenderTarget(tier==='high'?128:64,{type:THREE.HalfFloatType});
     const cube=new THREE.CubeCamera(.05,120,target);cube.position.set(0,1.60,.1);
     const visible=[model.hands.root.visible,model.figure.root.visible,snow.visible];
@@ -74,7 +77,7 @@ export function createAfterHours({scene,model,renderer,invalidate,tier,onStatus}
       steam.visible=steamVisible;
     }
     const filtered=pmrem.fromCubemap(target.texture);target.dispose();targets.push(filtered);probes.set(key,filtered);
-    scene.environment=filtered.texture;scene.environmentIntensity=.35;
+    scene.environmentIntensity=.35;applyEnv();
   }
   const status={city:'skipped',materials:'loading',bake:'loading',lamp:'loading',fixture:'loading'};
   const report=()=>onStatus?.({...status});
@@ -109,7 +112,7 @@ export function createAfterHours({scene,model,renderer,invalidate,tier,onStatus}
   // The room's bake comes from scripts/blender/bake_true_scale_room.py.
   const BAKED=`${ROOT}baked-true-scale/`;
   const bakePromise=Promise.all(Object.entries(model.bakedMaterials).map(async([name,m])=>{
-    const [off,on]=await Promise.all(['off','on'].map(mode=>loadTexture(`${BAKED}${name}-${mode}.png`)));
+    const [off,on]=await Promise.all(['off','on'].map(mode=>loadTexture(`${BAKED}${name}-${mode}.webp`)));
     off.channel=on.channel=1;m.lightMap=off;m.lightMapIntensity=sky==='night'?.7:0;
     m.onBeforeCompile=shader=>{
       shader.uniforms.taskLamp=uniforms.lamp;shader.uniforms.lampLightmap={value:on};
@@ -124,7 +127,7 @@ export function createAfterHours({scene,model,renderer,invalidate,tier,onStatus}
       model.taskLamp.update(uniforms.lamp.value);
       model.roomActions.objects.coffee.updateWorldMatrix(true,false);
       steamOrigin.set(0,.079,0).applyMatrix4(model.roomActions.objects.coffee.matrixWorld);
-      steam.visible=model.roomActions.state.coffeeLevel>.01 && time!==0;
+      steam.visible=fx.steam&&model.roomActions.state.coffeeLevel>.01 && time!==0;
       const lamp=uniforms.lamp.value>.5?1:0;
       if(lamp!==lastLamp){probeDirty=true;lastLamp=lamp;}
       if(probeDirty&&status.materials!=='loading'&&status.bake!=='loading'&&status.lamp!=='loading'){
@@ -137,10 +140,12 @@ export function createAfterHours({scene,model,renderer,invalidate,tier,onStatus}
     // Capture the night probe before the warm-up gate compiles, so the env-map program variants link behind the loader.
     warmProbe(){if(probeDirty){probeDirty=false;captureProbe();}},
     setContactsEnabled:value=>contacts.setEnabled(value),
-    setSky(value){sky=value;scene.environment=value==='night'?(probes.get(lastLamp?'on':'off')?.texture||null):null;
+    setSky(value){sky=value;applyEnv();
       for(const m of Object.values(model.bakedMaterials))m.lightMapIntensity=value==='night'?.7:0;probeDirty=true;},
     // Rain shows in any light.
-    setWeather(raining){snow.visible=!!raining;invalidate();},
+    setWeather(value){raining=!!value;snow.visible=raining&&fx.rain;invalidate();},
+    // Runtime quality levers: { rain, steam, contacts, env } booleans.
+    setFx(next){Object.assign(fx,next);snow.visible=raining&&fx.rain;contacts.setEnabled(fx.contacts);applyEnv();invalidate();},
     dispose(){disposed=true;contacts.dispose();scene.environment=null;scene.remove(snow,steam);snowGeometry.dispose();snowMaterial.dispose();steamGeometry.dispose();steamMaterial.dispose();
       resources.forEach(t=>t.dispose());targets.forEach(t=>t.dispose());pmrem.dispose();},
   };

@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { bindHandSurface } from './handSurface.js';
 import { createHandSkin } from './handAppearance.js';
 import { keySurfaceBoxes, skinKeyClearance } from './handContact.js';
 
@@ -221,15 +220,37 @@ export function seatedHands() {
     return { contact, axis };
   }
   reset();
-  for (const h of hands) {
-    // Bind with separated, straight digits; posed geometry would fuse a fist.
-    Object.assign(h.pose, POSES.open, { c0: 0, c1: 0, c2: 0, c3: 0, tCurl: 0 });
-    updateHand(h); root.updateMatrixWorld(true);
-    bindHandSurface(h, root, skin, cloth);
+  // The skinned surface (and its 1.6 MB geometry download) is not part of the
+  // start-up path: ensureSurface() loads handSurface.js on demand. Until it
+  // resolves the rig stays hidden (see surfaceReady), and the render loop
+  // retries keyboard support once the skin exists.
+  let surfaceReady = false, surfacePromise = null;
+  function ensureSurface() {
+    if (surfacePromise) return surfacePromise;
+    surfacePromise = import('./handSurface.js').then(({ bindHandSurface }) => {
+      // Snapshot whatever the hands are doing: binding needs the rest frame.
+      const saved = hands.map(h => ({ p: h.hand.position.clone(), r: h.hand.rotation.clone(), pose: { ...h.pose },
+        fingers: h.fingers.map(f => f.rotation.x), follow: h.elbowFollow, vis: [h.hand.visible, h.arm.visible, h.sleeve.visible, h.elbow.visible] }));
+      const savedLean = lean.clone();
+      reset();
+      for (const h of hands) {
+        // Bind with separated, straight digits; posed geometry would fuse a fist.
+        Object.assign(h.pose, POSES.open, { c0: 0, c1: 0, c2: 0, c3: 0, tCurl: 0 });
+        updateHand(h); root.updateMatrixWorld(true);
+        bindHandSurface(h, root, skin, cloth);
+      }
+      hands.forEach((h, i) => { const v = saved[i];
+        h.hand.position.copy(v.p); h.hand.rotation.copy(v.r); Object.assign(h.pose, v.pose);
+        h.fingers.forEach((f, j) => { f.rotation.x = v.fingers[j]; }); h.elbowFollow = v.follow;
+        [h.hand.visible, h.arm.visible, h.sleeve.visible, h.elbow.visible] = v.vis; });
+      lean.copy(savedLean); update();
+      surfaceReady = true; api.surfaceReady = true;
+      return api;
+    });
+    return surfacePromise;
   }
-  reset();
   function refreshKeyboardSupport(){
-    if(!keyboard||keyboardGeometry===keyboard.geometry)return;
+    if(!keyboard||!surfaceReady||keyboardGeometry===keyboard.geometry)return;
     keyboardGeometry=keyboard.geometry;
     hands.forEach(h=>{h.restLift=0;});reset();
     const boxes=keySurfaceBoxes(keyboard);
@@ -253,6 +274,7 @@ export function seatedHands() {
     for(const h of hands){const {clearance}=skinKeyClearance(h,boxes);h.restLift=Number.isFinite(clearance)?Math.max(0,.002-clearance):0;}
     reset();
   }
-  return { root, left: hands[0], right: hands[1], lean, torsoOffset, update, reset, localTips, pinchFrame,
+  const api = { surfaceReady: false, ensureSurface, root, left: hands[0], right: hands[1], lean, torsoOffset, update, reset, localTips, pinchFrame,
     setKeyboard(keys){keyboard=keys;refreshKeyboardSupport();},refreshKeyboardSupport };
+  return api;
 }

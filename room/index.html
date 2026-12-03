@@ -36,26 +36,12 @@
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:image" content="%VITE_SITE_URL%/og.jpg" />
 
-    <script type="application/ld+json">
-      {"@context":"https://schema.org","@graph":[
-        {"@type":"Person","@id":"%VITE_SITE_URL%/#person","name":"Dhruv Kothari","url":"%VITE_SITE_URL%/","alternateName":"dhruv4740","jobTitle":"Software engineer","address":{"@type":"PostalAddress","addressLocality":"Mumbai","addressCountry":"IN"},"alumniOf":{"@type":"CollegeOrUniversity","name":"KJ Somaiya College of Engineering"},"sameAs":["https://github.com/dhruv4740","https://linkedin.com/in/dhruv4740","https://blink.new/u/dhruv4740"],"knowsAbout":["AI tools","Growth engineering","Web development"]},
-        {"@type":"WebSite","@id":"%VITE_SITE_URL%/#website","name":"Dhruv Kothari","url":"%VITE_SITE_URL%/","publisher":{"@id":"%VITE_SITE_URL%/#person"}},
-        {"@type":"ItemList","name":"Projects","url":"%VITE_SITE_URL%/","itemListElement":[
-          {"@type":"ListItem","position":1,"item":{"@type":"CreativeWork","name":"FocusLock","description":"A screen-time limiter that shares one daily allowance across an Android phone and a Windows PC.","url":"https://github.com/dhruv4740/focuslock","creator":{"@id":"%VITE_SITE_URL%/#person"}}},
-          {"@type":"ListItem","position":2,"item":{"@type":"CreativeWork","name":"BasketProof","description":"Refuses to show you a price it cannot prove.","creator":{"@id":"%VITE_SITE_URL%/#person"}}},
-          {"@type":"ListItem","position":3,"item":{"@type":"CreativeWork","name":"DarkSentinel","description":"Darknet threat monitoring. Top 5 finalist in its problem statement, Secure AI Software & Systems Hackathon 2026 (IIT Madras with BITS Pilani Goa).","creator":{"@id":"%VITE_SITE_URL%/#person"}}},
-          {"@type":"ListItem","position":4,"item":{"@type":"CreativeWork","name":"Blackout","description":"Turns an OLED phone screen fully black while audio keeps playing.","url":"https://github.com/dhruv4740/blackout","creator":{"@id":"%VITE_SITE_URL%/#person"}}},
-          {"@type":"ListItem","position":5,"item":{"@type":"CreativeWork","name":"3D Portfolio","description":"This site: a 3D studio room whose monitor runs live demos of other projects.","url":"%VITE_SITE_URL%/","creator":{"@id":"%VITE_SITE_URL%/#person"}}},
-          {"@type":"ListItem","position":6,"item":{"@type":"CreativeWork","name":"Cellbook","description":"A desktop spreadsheet app modelled on Excel.","creator":{"@id":"%VITE_SITE_URL%/#person"}}},
-          {"@type":"ListItem","position":7,"item":{"@type":"CreativeWork","name":"Expense Tracker","description":"Logs your spending by reading the receipts your phone already gets.","url":"https://github.com/dhruv4740/expense-tracker","creator":{"@id":"%VITE_SITE_URL%/#person"}}},
-          {"@type":"ListItem","position":8,"item":{"@type":"CreativeWork","name":"CrisisWatch","description":"Claim verification for a misinformation-heavy feed.","url":"https://github.com/dhruv4740/crisiswatch","creator":{"@id":"%VITE_SITE_URL%/#person"}}},
-          {"@type":"ListItem","position":9,"item":{"@type":"CreativeWork","name":"F-Shield","description":"Fraud detection for small businesses.","creator":{"@id":"%VITE_SITE_URL%/#person"}}}
-        ]}
-      ]}
-    </script>
+    <!--ROOM_JSONLD-->
 
     <!-- Space Grotesk and JetBrains Mono, latin subset, self-hosted from public/fonts/
          (Google Fonts v22 / v24 variable files): no third-party connection before first paint. -->
+    <!-- Still of the start view (public/media/room-poster.jpg, ~55 KB): the front door paints it at once and the live canvas fades in over it. -->
+    <link rel="preload" href="/media/room-poster.jpg" as="image" fetchpriority="high" />
     <link rel="preload" href="/fonts/space-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin />
     <style>
       @font-face { font-family: 'Space Grotesk'; font-style: normal; font-weight: 300 700; font-display: swap; src: url(/fonts/space-grotesk-latin.woff2) format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
@@ -72,10 +58,15 @@
       #front-door {
         position: fixed; inset: 0; z-index: 2147482000;
         display: flex; align-items: center; justify-content: center;
-        background: #0A0A0B; color: #ececec; padding: 24px;
+        background: #0A0A0B url(/media/room-poster.jpg) center / cover no-repeat; color: #ececec; padding: 24px;
         font-family: "Space Grotesk", system-ui, sans-serif;
         transition: opacity .5s ease;
       }
+      /* Poster stays opaque while the canvas fades in (.7s), then goes; the text and bar leave first. */
+      #front-door[data-leaving] { transition: opacity .4s ease .7s; }
+      #front-door .fd-inner { position: relative; isolation: isolate; transition: opacity .25s ease; }
+      #front-door[data-leaving] .fd-inner { opacity: 0; }
+      #front-door .fd-inner::before { content: ""; position: absolute; inset: -140px -200px; z-index: -1; background: radial-gradient(closest-side, rgba(10,10,11,.82), rgba(10,10,11,0)); }
       .no-door #front-door { display: none; }
       #front-door .fd-inner { width: min(520px, 100%); }
       #front-door .fd-name { font-size: clamp(2.2rem, 7vw, 3.4rem); font-weight: 500; letter-spacing: -0.03em; line-height: 1.05; margin: 0; }
@@ -85,44 +76,29 @@
       #front-door .fd-fill { display: block; height: 100%; background: #FF5F1F; transform-origin: left; transform: scaleX(.03); }
       #front-door #front-door-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       #front-door #front-door-pct { flex: none; min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
-      #front-door .fd-choices { display: grid; gap: 12px; margin-top: 28px; }
+      #front-door .fd-choices { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 28px; }
       .fd-entering #front-door .fd-choices { display: none; }
-      #front-door .fd-choice {
-        display: block; box-sizing: border-box; width: 100%; min-height: 76px; padding: 16px 20px; text-align: left; cursor: pointer;
-        background: #141418; color: #ececec; border: 1px solid #6b6f74; border-radius: 2px; text-decoration: none;
-        font: 600 17px/1.2 "Space Grotesk", system-ui, sans-serif;
-      }
-      #front-door .fd-choice small { display: block; margin-top: 6px; font: 400 14px/1.35 "Space Grotesk", system-ui, sans-serif; color: #bdbdc4; }
-      #front-door .fd-choice--primary { background: #FF5F1F; border-color: #FF5F1F; color: #0A0A0B; }
-      #front-door .fd-choice--primary small { color: #2b1a12; }
-      #front-door .fd-choice:hover, #front-door .fd-choice:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
       #front-door .fd-note { margin: 14px 0 0; font-size: .85rem; color: #8a8a92; }
       #front-door:not([data-leaving]) ~ .escape-link { visibility: hidden; }
-      /* Escape hatch: plain markup, first in tab order, visible before any JS or 3D asset. */
-      .escape-link {
-        position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 2147483000; white-space: nowrap;
-        padding: 10px 14px; background: #0A0A0B; color: #ececec;
-        border: 1px solid #3a3d41; border-radius: 4px;
-        font: 600 14px/1 "Space Grotesk", system-ui, sans-serif; text-decoration: none;
-      }
-      .escape-link:hover, .escape-link:focus-visible { background: #e4572e; color: #0A0A0B; outline: 2px solid #fff; outline-offset: 2px; }
+      /* Escape hatch: plain markup, first in tab order, visible before any JS or 3D asset. Looks like every other room button (.btn in tokens.css). */
+      .escape-link { position: fixed; top: 10px; left: 12px; z-index: 2147483000; }
     </style>
   </head>
   <body>
     <div id="front-door" role="region" aria-label="Welcome">
       <div class="fd-inner">
         <p class="fd-name">Dhruv Kothari</p>
-        <p class="fd-tag">Software engineer building Android apps, Python backends and AI integrations.</p>
+        <p class="fd-tag">Software engineer. Everything on this desk works.</p>
         <div class="fd-choices">
-          <a class="fd-choice fd-choice--primary" href="/">Quick view<small>R&eacute;sum&eacute;, projects and experience on one page</small></a>
-          <button type="button" class="fd-choice" id="fd-room">3D room walkthrough<small id="fd-room-sub">A guided tour, or explore my desk yourself</small></button>
+          <a class="btn btn-primary" href="/">Quick view</a>
+          <button type="button" class="btn btn-secondary" id="fd-room">Enter the 3D room</button>
         </div>
         <div class="fd-load"><span id="front-door-label">Getting the 3D room ready</span><span id="front-door-pct">0%</span></div>
         <div class="fd-track"><i class="fd-fill" id="front-door-bar"></i></div>
       </div>
     </div>
     <noscript><style>#front-door { display: none; } #front-door ~ .escape-link { visibility: visible !important; }</style></noscript>
-    <a class="escape-link" href="/">View work and resume</a>
+    <a class="escape-link btn btn-secondary" href="/">Work and r&eacute;sum&eacute;</a>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
     <script>

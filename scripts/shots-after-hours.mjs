@@ -20,7 +20,7 @@ try {
   await page.getByRole('button',{name:'WINDOW',exact:true}).click();await page.waitForTimeout(2200);
   await page.screenshot({path:`scripts/shots/after-hours-${tier}-window.png`});
   console.log('window',await page.evaluate(()=>window.__v3test.perf()));
-  await page.getByRole('button',{name:'BACK TO SEAT',exact:true}).click();await page.waitForTimeout(1500);
+  await page.getByRole('button',{name:'Back',exact:true}).click();await page.waitForTimeout(1500);
   console.log('returned',await page.locator('.workspace-stage').evaluate(e=>({...e.dataset})));
   await page.getByRole('button',{name:'COFFEE',exact:true}).click();
   console.log('coffee selected',await page.locator('.workspace-stage').evaluate(e=>({...e.dataset})));

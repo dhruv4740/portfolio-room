@@ -17,7 +17,7 @@ const loadPhoneScreen = () => import('./PhoneScreen.jsx');
 const PhoneScreen = lazy(loadPhoneScreen);
 import { KEY_ROWS, AWARD_REST } from './cinematicRoomInteractions.js';
 import { POSES, lerpPose, curlSum, HAND_REST } from './seatedHands.js';
-import { createPerfGovernor } from './perfGovernor.js';
+import { createPerfGovernor, LEVEL_DEFS } from './perfGovernor.js';
 import { createAfterHours } from './afterHours.js';
 import { createRoomAtmosphere } from './roomAtmosphere.js';
 import { createSceneDirector, COLD_OPEN } from './sceneDirector.js';
@@ -200,6 +200,7 @@ export default function WorkspaceStage({
         // phone projects. Measured before any marker write, so no forced layout.
         const overview = document.querySelector('[data-testid="room-overview"]');
         const blockers = overview ? [...overview.querySelectorAll(':scope > :not(.launchpad-actions), .launchpad-actions > *')].map(c => c.getBoundingClientRect()).filter(r => r.width && r.height) : [];
+        const welcome = document.querySelector('.tour-welcome')?.getBoundingClientRect(); if (welcome) blockers.push(welcome);
         const sizes = new Map([...markerRefs.current].map(([id, el]) => [id, el ? [el.offsetWidth, el.offsetHeight] : [0, 0]]));
         const shown = [];
         for (const [id, el] of markerRefs.current) {
@@ -209,25 +210,21 @@ export default function WorkspaceStage({
           projected.set(...point);
           if (id === 'monitor') projected.add(MONITOR_MARKER_OFFSET);
           projected.project(camera);
-          let visible = state.current.phase === 'room' && (!['phone','award','coffee','resume'].includes(state.current.activeAnchorId)) && (state.current.seated ? id !== 'chair' && id !== state.current.activeAnchorId : ['monitor','phone','chair'].includes(id)) && projected.z < 1 && Math.abs(projected.x) < 0.94 && Math.abs(projected.y) < 0.88;
+          const holding = !!state.current.activeAnchorId || (host.dataset.actionState && host.dataset.actionState !== 'idle') || (host.dataset.phoneState && host.dataset.phoneState !== 'desk');
+          let visible = state.current.phase === 'room' && !holding && (state.current.seated ? id !== 'chair' && id !== state.current.activeAnchorId : ['monitor','phone','resume','chair'].includes(id)) && projected.z < 1 && Math.abs(projected.x) < 0.94 && Math.abs(projected.y) < 0.88;
           const x = (projected.x * 0.5 + 0.5) * rect.width;
           const y = (-projected.y * 0.5 + 0.5) * rect.height;
           // A marker under the overview's copy is unreadable and steals its clicks.
           const [w, h] = sizes.get(id), mx = x + rect.left, my = y + rect.top;
           // 8 px grace so a marker merely touching a card's edge stays.
           if (blockers.some(b => mx < b.right - 8 && mx + w > b.left + 8 && my < b.bottom - 8 && my + h > b.top + 8)) visible = false;
+          el.dataset.side = x > rect.width / 2 ? 'right' : 'left';
           el.style.opacity = visible ? '1' : '0';
           el.style.visibility = visible ? 'visible' : 'hidden';
           el.style.pointerEvents = visible ? 'auto' : 'none';
           el.style.transform = `translate3d(${x}px,${y}px,0)`;
           if (visible && id !== 'chair') shown.push(el);
         }
-        // Number only the markers on screen, in list order, so the overview
-        // reads 01, 02 rather than skipping the ones hidden while standing.
-        shown.sort((a, b) => a.dataset.order - b.dataset.order).forEach((el, i) => {
-          const n = el.querySelector('small'), t = String(i + 1).padStart(2, '0');
-          if (n && n.textContent !== t) n.textContent = t;
-        });
       }
       // Project the monitor screen's top-left/top-right/bottom-left corners and
       // derive the 2D affine CSS matrix that maps a full-viewport box onto that
@@ -293,7 +290,8 @@ export default function WorkspaceStage({
         // Recomputed every frame like the body: hiding them once while the
         // camera was still standing (the launchpad's phone option starts the
         // pick-up before the seat is reached) left a body with no arms.
-        model.hands.root.visible = inTheSeat && model.hands.root.userData.wanted !== false;
+        if (inTheSeat) model.hands.ensureSurface().catch(() => {});
+        model.hands.root.visible = inTheSeat && model.hands.surfaceReady && model.hands.root.userData.wanted !== false;
         // The body only renders in first person, where your own head is never
         // in view. A distance gate showed it whenever a reach leaned the
         // camera away from the seat (a close view filled with hair).
@@ -429,7 +427,7 @@ export default function WorkspaceStage({
       })();
       // Pitch the back grip toward the forearm and yaw it a little: the plain basis left the left wrist bent 64 degrees at the held pose.
       PHONE_BACK.r.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(THREE.MathUtils.degToRad(35), THREE.MathUtils.degToRad(-30), 0)));
-      const PHONE_LEAN = { x: -0.14, y: 0, z: -0.21 }, PHONE_HELD = new THREE.Vector3(0.08, 1.04, 0.05);
+      const PHONE_LEAN = { x: -0.14, y: 0, z: -0.21 }, PHONE_HELD = new THREE.Vector3(0.1, 1.1, 0.31); // about 0.3 m from the seat camera: the held screen fills roughly half the view height
       let phoneGrip = 1, phoneVisited = false;
       // The underhand roll pivots on the phone's near long edge: a straight
       // blend between the grips either cuts through the case or leaves the
@@ -573,7 +571,18 @@ export default function WorkspaceStage({
         o.position.copy(p); o.rotation.copy(r); o.updateMatrixWorld(true);
         return awardLook;
       }
-      function resumeCenter() { return model.roomActions.objects.resume.position; }
+      // The résumé sheet is picked up by its side edges and held square to the seat camera at reading distance.
+      const RESUME_HELD = new THREE.Vector3(0.05, 1.1, 0.3);
+      const RESUME_HELD_X = Math.PI / 2 - Math.atan2(SEAT.y - RESUME_HELD.y, SEAT.z - RESUME_HELD.z);
+      const RESUME_LEAN = { x: 0.2, y: -0.08, z: -0.25 };
+      function resumeCenter() { return RESUME_HELD; }
+      const resumeGrip = { left: 0, right: 0 };
+      function poseResume() {
+        const o = model.roomActions.objects.resume, L = model.hands.left, R = model.hands.right, k = resumeGrip;
+        hold(L, restOf(L), { obj: o, p: [-0.125, -0.015, 0.06], r: edgeGrip(-1), pose: 'hold' }, k.left);
+        hold(R, restOf(R), { obj: o, p: [0.125, -0.015, 0.06], r: edgeGrip(1), pose: 'hold' }, k.right);
+        model.hands.update();
+      }
       const awardGrip = { pick: 0, left: 0, right: 0 };
       const upright = q => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2).multiply(q);
       const AWARD_R = upright(edgeGrip(1)), AWARD_L = upright(edgeGrip(-1));
@@ -768,12 +777,24 @@ export default function WorkspaceStage({
           gsap.ticker.wake();return;
         }
         if(id==='resume') {
-          // The sheet stays where it lies; the camera leans in over it, square to the page.
+          // Both hands take the sheet by its side edges, lift it and hold it flat-on to the camera at reading distance.
+          const k=resumeGrip,home=r.homes.resume;Object.assign(k,{left:0,right:0});
           const reading=()=>{host.dataset.actionState='resume-reading';invalidate();};
-          const c=resumeCenter();
-          rig.flyTo({position:[c.x+0.01,WORKSPACE.seat.position[1]-0.05,c.z+0.5],target:[c.x+0.05,c.y,c.z]},{reduced,duration:0.9,onUpdate(){invalidate();},onComplete:reading});
-          if(reduced){camera.fov=30;camera.updateProjectionMatrix();return;}
-          action=gsap.to(camera,{fov:30,duration:0.9,ease:'power3.inOut',onUpdate(){camera.updateProjectionMatrix();invalidate();}});
+          if(reduced){
+            o.position.copy(RESUME_HELD);o.rotation.set(RESUME_HELD_X,0,0);Object.assign(k,{left:1,right:1});update();poseResume();
+            rig.flyTo({position:WORKSPACE.seat.position,target:RESUME_HELD.toArray()},{reduced,duration:0.45,onUpdate(){camera.fov=56;camera.updateProjectionMatrix();invalidate();}});
+            reading();return;
+          }
+          startLean();
+          action=gsap.timeline({onUpdate(){update();poseResume();leanCamera();invalidate();},onComplete:reading});
+          action.to(model.hands.lean,{...RESUME_LEAN,duration:0.6,ease:'power2.inOut'},0)
+            .to(look,{x:home.x,y:home.y,z:home.z,duration:0.6,ease:'power2.inOut'},0)
+            .to(k,{left:1,right:1,duration:0.6,ease:'power2.inOut'},0)
+            .to(o.position,{y:home.y+0.05,duration:0.3,ease:'power2.out'},0.6)
+            .to(model.hands.lean,{...ZERO,duration:0.9,ease:'power2.inOut'},0.9)
+            .to(look,{x:RESUME_HELD.x,y:RESUME_HELD.y,z:RESUME_HELD.z,duration:0.9,ease:'power2.inOut'},0.9)
+            .to(o.position,{x:RESUME_HELD.x,y:RESUME_HELD.y,z:RESUME_HELD.z,duration:0.9,ease:'power2.inOut'},0.9)
+            .to(o.rotation,{x:RESUME_HELD_X,y:0,duration:0.9,ease:'power2.inOut'},0.9);
           gsap.ticker.wake();return;
         }
         if(id==='award') {
@@ -895,6 +916,22 @@ export default function WorkspaceStage({
       }
       function returnExtra(reduced) {
         const id=extraHeld,r=model.roomActions,o=r.objects[id];action?.kill();rig.dispose();
+        if(id==='resume'){
+          const k=resumeGrip,home=r.homes.resume;
+          const finish=()=>{o.position.copy(home);o.rotation.set(0,0.14,0);Object.assign(k,{left:0,right:0});finishExtra(id);};
+          if(reduced){finish();return;}
+          startLean();
+          action=gsap.timeline({onUpdate(){poseResume();leanCamera();invalidate();},onComplete:finish});
+          action.to(model.hands.lean,{...RESUME_LEAN,duration:0.9,ease:'power2.inOut'},0)
+            .to(look,{x:home.x,y:home.y,z:home.z,duration:0.9,ease:'power2.inOut'},0)
+            .to(o.position,{x:home.x,y:home.y+0.05,z:home.z,duration:0.9,ease:'power2.inOut'},0)
+            .to(o.rotation,{x:0,y:0.14,duration:0.9,ease:'power2.inOut'},0)
+            .to(o.position,{y:home.y,duration:0.25,ease:'power2.inOut'},0.9)
+            .to(k,{left:0,right:0,duration:0.5,ease:'power2.inOut'},0.9)
+            .to(model.hands.lean,{...ZERO,duration:0.5,ease:'power2.inOut'},1.15)
+            .to(look,{...SEAT_LOOK,duration:0.5,ease:'power2.inOut'},1.15);
+          gsap.ticker.wake();return;
+        }
         if(id!=='award'){o.position.copy(r.homes[id]);o.rotation.set(0,0,0);r.updateLiquid(0,0);finishExtra(id);return;}
         const k=awardGrip,home=r.homes.award;
         const finish=()=>{o.position.copy(home);o.rotation.set(...AWARD_REST);Object.assign(k,{pick:0,left:0,right:0});finishExtra(id);};
@@ -1077,7 +1114,7 @@ export default function WorkspaceStage({
           const rect = renderer.domElement.getBoundingClientRect(), zoom = (56 - camera.fov) / 38;
           const nx = (event.clientX - rect.left) / rect.width * 2 - 1, ny = (event.clientY - rect.top) / rect.height * 2 - 1;
           const c = extraHeld === 'resume' ? resumeCenter() : awardCenter();
-          if (extraHeld === 'resume') look.set(c.x + nx * 0.07 * zoom, c.y, c.z + ny * 0.1 * zoom); else look.set(c.x + nx * 0.09 * zoom, c.y - ny * 0.13 * zoom, c.z);
+          if (extraHeld === 'resume') look.set(c.x + nx * 0.07 * zoom, c.y - ny * 0.1 * zoom, c.z); else look.set(c.x + nx * 0.09 * zoom, c.y - ny * 0.13 * zoom, c.z);
           camera.lookAt(look); controls.target.copy(look); invalidate(); return;
         }
         if (extraHeld) return;
@@ -1114,6 +1151,8 @@ export default function WorkspaceStage({
         physicalKey(event);
       }
       window.addEventListener('keydown', windowKey);
+      function typingEnd() { clearTimeout(easeBack); if (!extraHeld && !state.current.activeAnchorId) fly(); }
+      window.addEventListener('workspace:typing-end', typingEnd);
       renderer.domElement.addEventListener('pointerdown', pointerDown);
       renderer.domElement.addEventListener('pointermove', pointerMove);
       renderer.domElement.addEventListener('wheel', wheelZoom, { passive: false });
@@ -1127,6 +1166,17 @@ export default function WorkspaceStage({
       afterHours.setSky(initialSky);
       atmosphere=createRoomAtmosphere({scene,model,tier:gov.tier,ready:afterHours.ready,invalidate});
       atmosphere.setSky(initialSky);
+      // Quality levels: the governor owns the level (Auto steps it, the settings panel sets it); this applies the features.
+      gov.setBusyProbe(() => state.current.phase !== 'room' || phoneInHand || !!extraHeld || !!director?.active || gsap.globalTimeline.getChildren(false, true, true).some((t) => t.isActive()));
+      gov.subscribe((st) => {
+        if (disposed) return;
+        const fx = LEVEL_DEFS[st.level].fx;
+        afterHours.setFx({ contacts: fx.contacts, steam: fx.steam, env: fx.env });
+        if (fx.atmos && atmosphere.stub) { atmosphere = createRoomAtmosphere({ scene, model, tier: 'mid', ready: afterHours.ready, invalidate }); atmosphere.setSky(host.dataset.skyState || initialSky); }
+        atmosphere.setEnabled(fx.atmos);
+        host.dataset.quality = st.level; host.dataset.qualityMode = st.quality;
+        invalidate();
+      });
       callbacks.current.onProgress?.({ progress: 1 });
       callbacks.current.onReady?.({ splatCount: null });
       // Humid night haze tinted by sodium streetlights.
@@ -1187,6 +1237,8 @@ export default function WorkspaceStage({
         host.dataset.shadersWarm = 'ready'; host.dataset.roomRevealed = '1';
         window.dispatchEvent(new CustomEvent('workspace:revealed'));
         invalidate();
+        // Hands load after the room is interactive; compile their programs while hidden so the first pick-up does not hitch.
+        model.hands.ensureSurface().then(() => { if (disposed) return; const r = model.hands.root, v = r.visible; r.visible = true; return renderer.compileAsync(scene, camera).finally(() => { r.visible = v; }); }).then(invalidate).catch(() => {});
       });
       let entryPlayed = false;
       function startEntryPower() {
@@ -1293,6 +1345,9 @@ export default function WorkspaceStage({
           setPixelRatio(v) { gov.pinPixelRatio(v); invalidate(); },
           contacts() { return afterHours?.contactStats(); },
           setContactsEnabled(v) { afterHours?.setContactsEnabled(v); },
+          setFx(o) { afterHours?.setFx(o); },
+          setAtmosphere(v) { atmosphere?.setEnabled(v); invalidate(); },
+          setLightmaps(v) { for (const m of Object.values(model.bakedMaterials)) { if (m.userData.lm === undefined) m.userData.lm = m.lightMap; m.lightMap = v ? m.userData.lm : null; m.needsUpdate = true; } invalidate(); },
           gpuSamples(clear=false) {const out=gpuSamples.slice();if(clear)gpuSamples.length=0;return out;},
           // Keycap state for scripts/verify-keyboard.mjs: the authored asset
           // swaps geometry underneath this InstancedMesh, so a harness needs to
@@ -1377,7 +1432,7 @@ export default function WorkspaceStage({
       return () => {
         disposed = true; director?.cancel();afterHours?.dispose();atmosphere?.dispose();entryTimers.forEach(clearTimeout); rig?.dispose(); action?.kill(); cancelAnimationFrame(raf); tween?.kill(); resizeObserver?.disconnect();
         document.removeEventListener('visibilitychange', refresh);
-        renderer.domElement.removeEventListener('keydown', physicalKey); window.removeEventListener('keydown', windowKey); clearInterval(hintTimer); clearTimeout(easeBack);
+        renderer.domElement.removeEventListener('keydown', physicalKey); window.removeEventListener('keydown', windowKey); window.removeEventListener('workspace:typing-end', typingEnd); clearInterval(hintTimer); clearTimeout(easeBack);
         renderer.domElement.removeEventListener('pointerdown', pointerDown);
         renderer.domElement.removeEventListener('pointermove', pointerMove);
         renderer.domElement.removeEventListener('wheel', wheelZoom);
@@ -1408,19 +1463,19 @@ export default function WorkspaceStage({
       <button ref={el => { if (el) markerRefs.current.set('chair', el); else markerRefs.current.delete('chair'); }}
         className="anchor-marker workspace-marker workspace-sit" data-object="chair" aria-label="Sit in the chair"
         onClick={() => callbacks.current.onSit?.()}><span className="workspace-marker-label">SIT DOWN</span></button>
-      {[...anchors, ...[{id:'phone',label:'Phone'},{id:'lamp',label:'Lamp switch'},{id:'coffee',label:'Coffee'},{id:'award',label:'Awards'},{id:'resume',label:'Résumé'},{id:'blinds',label:'Blind cord'},{id:'headphones',label:'Headphones'},{id:'keyboard',label:'Keyboard'}].filter(a => !anchors.some(b => b.id === a.id)).map(a=>({...a,readout:'Interact'}))].filter(anchor => WORKSPACE.anchors[anchor.id]).map((anchor, index) => (
+      {[...anchors, ...[{id:'phone',label:'Phone'},{id:'lamp',label:'Lamp switch'},{id:'coffee',label:'Coffee'},{id:'award',label:'Awards'},{id:'resume',label:'Résumé'},{id:'blinds',label:'Blind cord'},{id:'outside',label:'Step outside'},{id:'headphones',label:'Headphones'},{id:'keyboard',label:'Keyboard'}].filter(a => !anchors.some(b => b.id === a.id)).map(a=>({...a,readout:'Interact'}))].filter(anchor => WORKSPACE.anchors[anchor.id]).map((anchor, index) => (
         <button key={anchor.id} ref={el => { if (el) markerRefs.current.set(anchor.id, el); else markerRefs.current.delete(anchor.id); }}
           className={`anchor-marker workspace-marker${activeAnchorId === anchor.id ? ' is-active' : ''}`}
           data-object={anchor.id} data-order={index} aria-label={anchor.label}
           onClick={() => {
-            if (!seated && !['phone','monitor'].includes(anchor.id)) return;
+            if (!seated && !['phone','monitor','resume'].includes(anchor.id)) return;
             // The monitor goes straight in; the window only opens/closes (contact
             // info lives on the CONTACT button).
             if (anchor.id === 'monitor' && callbacks.current.onEnterScreen) callbacks.current.onEnterScreen();
             else callbacks.current.onAnchorSelect?.(anchor.id);
           }}>
           <span className="workspace-marker-dot" aria-hidden="true" />
-          <span className="workspace-marker-label"><small aria-hidden="true">0{index + 1}</small>{anchor.label}<span aria-hidden="true">↗</span></span>
+          <span className="workspace-marker-label">{anchor.label}<span aria-hidden="true">↗</span></span>
         </button>
       ))}
     </div>
@@ -1432,16 +1487,23 @@ const css = `
 .workspace-stage[data-phone-presentation=stage] ~ .seat-exit {display:none;}
 .workspace-stage canvas { display:block; width:100%; height:100%; touch-action:none; }
 .workspace-marker { position:absolute; top:0; left:0; display:flex; align-items:center; padding:0; gap:12px; opacity:0; visibility:hidden; transition:opacity var(--d-feedback) var(--ease); z-index:2; }
+.workspace-marker:not(.workspace-sit) { padding:12px; margin:-16px 0 0 -16px; }
+/* The dot sits on the object; the label stands off to the side away from the screen centre so it never covers it. */
+.workspace-marker:not(.workspace-sit) .workspace-marker-label { position:absolute; left:30px; bottom:14px; }
+.workspace-marker[data-side=left]:not(.workspace-sit) .workspace-marker-label { left:auto; right:30px; }
 .workspace-marker-dot { width:8px; height:8px; border:1px solid var(--bone); border-radius:50%; box-shadow:0 0 0 5px rgba(20,24,25,.18); background:var(--void); }
-.workspace-marker-label { display:flex; align-items:center; gap:12px; padding:8px 11px; background:rgba(20,24,25,.92); border:1px solid rgba(232,228,220,.18); color:var(--bone); font:12px var(--font-display); white-space:nowrap; }
+.workspace-marker-label { display:flex; align-items:center; gap:12px; padding:8px 11px; background:rgba(20,24,25,.92); border:1px solid rgba(232,228,220,.18); color:var(--bone); font:13px var(--font-display); white-space:nowrap; border-radius:999px; }
 .workspace-marker:not([data-object=monitor]):not([data-object=phone]):not(.workspace-sit) .workspace-marker-label { opacity:0; transition:opacity .15s; }
 .workspace-marker:hover .workspace-marker-label,.workspace-marker:focus-visible .workspace-marker-label { opacity:1 !important; }
-.workspace-marker-label small { color:#a4a79c; font:9px var(--font-mono); }
+.workspace-marker-label small { color:#a4a79c; font:10px var(--font-display); }
+/* Labels show once seated, or on hover. The start view shows only dots and the buttons. */
+.scan-root:not([data-seated="true"]) .workspace-marker .workspace-marker-label { opacity:0; }
+.scan-root:not([data-seated="true"]) .workspace-marker:hover .workspace-marker-label, .scan-root:not([data-seated="true"]) .workspace-marker:focus-visible .workspace-marker-label { opacity:1 !important; }
+body[data-launchpad-open] .workspace-sit { display:none !important; }
 .workspace-marker-label > span { color:var(--signal); }
 .workspace-marker:hover .workspace-marker-label,.workspace-marker:focus-visible .workspace-marker-label,.workspace-marker.is-active .workspace-marker-label { border-color:var(--signal); }
 .workspace-marker:hover .workspace-marker-dot,.workspace-marker.is-active .workspace-marker-dot { background:var(--signal); border-color:var(--signal); }
-.workspace-stage[data-action-state$="-reading"]::after { content:'SCROLL TO ZOOM · MOVE TO READ · ESC TO PUT DOWN'; position:absolute; top:64px; left:50%; translate:-50% 0; padding:8px 14px; background:rgba(20,24,25,.85); color:var(--bone); font:11px var(--font-mono); letter-spacing:.14em; pointer-events:none; z-index:3; }
-.workspace-stage[data-type-hint="1"]::before { content:'TYPE SOMETHING · THE KEYBOARD IS LIVE'; position:absolute; bottom:180px; left:50%; translate:-50% 0; padding:8px 14px; background:rgba(20,24,25,.85); color:var(--bone); font:11px var(--font-mono); letter-spacing:.14em; pointer-events:none; z-index:5; }
+.workspace-stage[data-action-state$="-reading"]::after { content:'Scroll to zoom. Esc to put down.'; position:absolute; top:64px; left:50%; translate:-50% 0; padding:8px 16px; border-radius:999px; background:rgba(13,16,17,.6); color:var(--bone); font:14px var(--font-display); pointer-events:none; z-index:3; }
 .workspace-sit { animation:sit-pulse .9s var(--ease) 1.2s 2; }
 @keyframes sit-pulse { 50% { scale:1.06; } }
 @media (prefers-reduced-motion:reduce) { .workspace-sit { animation:none; } }

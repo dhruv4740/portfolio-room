@@ -103,12 +103,7 @@ function Home() {
   // so there is no need to react to live media-query changes here.
   const surface = useMemo(() => {
     const s = resolveSurface();
-    // Overlap the hand bake with the scan bundle download. This runs during
-    // render because <Scan> suspends, so Home's effects would not run until
-    // the bundle had already arrived. ?hands=authored loads its own later.
-    if (s === 'scan' && !new URLSearchParams(window.location.search).get('hands')) {
-      import('./desktop/handAssets.js').then(m => m.prefetchHandAssets('hands-v1')).catch(() => {});
-    }
+    // Hands (geometry + skinning code) load after the room is revealed, not here.
     return s;
   }, []);
 

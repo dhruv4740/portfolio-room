@@ -15,7 +15,7 @@ try {
   await page.locator('.workspace-stage[data-room-materials="ready"][data-room-bake="ready"]').waitFor({ timeout: 30000 });
   await page.waitForTimeout(2000);
   console.log(JSON.stringify(await page.evaluate(() => {
-    const el = document.querySelector('[data-launchpad-action="desktop-projects"]');
+    const el = document.querySelector('[data-launchpad-action="explore-room"]');
     if (!el) return { found: false };
     const r = el.getBoundingClientRect();
     const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
@@ -33,7 +33,7 @@ try {
     };
   }), null, 2));
   const t0 = Date.now();
-  await page.locator('[data-launchpad-action="desktop-projects"]').click({ timeout: 20000 })
+  await page.locator('[data-launchpad-action="explore-room"]').click({ timeout: 20000 })
     .then(() => console.log('CLICK OK in', Date.now() - t0, 'ms'))
     .catch(e => console.log('CLICK FAILED after', Date.now() - t0, 'ms:', e.message.slice(0, 80)));
   const inside = await page.waitForFunction(

@@ -144,7 +144,7 @@ bind pose, run `node scripts/build-hand-assets.mjs` and commit both local
 not the procedural fallback.
 
 **Keep the work page (`/`) lightweight.** No three.js or 3D scene in its initial load; the
-deliberate idle prefetch is in `src/v3/work/prefetchRoom.js`.
+hover/focus intent prefetch of the room link is in `src/v3/work/prefetchRoom.js`; there is no timed idle prefetch.
 `verify-v3.mjs` asserts this.
 
 ## Traps

@@ -66,7 +66,7 @@ if (scenario === 'window') {
   const after = await p.evaluate(() => window.__v3test.programs()); if (process.env.FULL) console.log(JSON.stringify(await p.evaluate(b => window.__v3test.programs(true).filter(x => !b.some(y => x.startsWith(y + ' '))), before)));
   console.log(JSON.stringify({ newPrograms: after.filter(x => !before.includes(x)), total: after.length }));
 } else if (scenario === 'enter' || scenario === 'leave') {
-  const enter = () => measure('enter', () => p.locator('[data-launchpad-action="desktop-projects"]').click(), () => until('.scan-root', 'entranceState', 'inside'), 2500);
+  const enter = () => measure('enter', async () => { await p.locator('[data-launchpad-action="explore-room"]').click(); await until('.scan-root', 'seated', 'true'); await p.waitForTimeout(1500); await p.locator('.workspace-marker[data-object="monitor"]').click(); }, () => until('.scan-root', 'entranceState', 'inside'), 2500);
   const leave = () => measure('leave', async () => { await p.evaluate(() => document.activeElement?.blur()); await p.keyboard.press('Escape'); }, () => p.waitForFunction(() => { const s = document.querySelector('.scan-root')?.dataset.entranceState; return s && s !== 'inside' && s !== 'leaving'; }, null, { polling: 50, timeout: 30000 }), 2500);
   // New shader programs each step compiled (three.js compiles on first use).
   await until('.workspace-stage', 'shadersWarm', 'ready', 30000).catch(() => console.log('shaders not warm after 30 s'));

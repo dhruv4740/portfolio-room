@@ -3,7 +3,7 @@ import { iframeApp } from '../shell/iframeApp.js';
 
 export default iframeApp({
   id: 'crisiswatch',
-  title: 'CrisisWatch · demo data',
+  title: 'Fact or Cap · demo data',
   icon: '🛰️',
   src: '/apps/crisiswatch/',
   zoom: 1.25,
