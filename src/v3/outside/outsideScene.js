@@ -428,11 +428,16 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
         const g = [[st.x - b.minX, -1, 0], [b.maxX - st.x, 1, 0], [st.z - b.minZ, 0, -1], [b.maxZ - st.z, 0, 1]].sort((p, q) => p[0] - q[0])[0];
         n = [g[1], g[2]]; st.x += n[0] * (g[0] + R); st.z += n[1] * (g[0] + R);
       }
+      if (car) { st.wx = n[0]; st.wz = n[1]; st.wallT = 0.15; }
       const vn = st.vx * n[0] + st.vz * n[1];
       if (vn < 0) {
         if (car) {
           const sp = Math.hypot(st.vx, st.vz) || 1, e = Math.min(0.15 * -vn, 0.6), keep = 1 - 0.35 * (-vn / sp);
           st.vx = (st.vx - vn * n[0]) * keep + e * n[0]; st.vz = (st.vz - vn * n[1]) * keep + e * n[1]; hit = Math.max(hit, -vn);
+          if (b.maxX - b.minX < 2 && b.maxZ - b.minZ < 2) { // a pole or post: a glancing or head-on hit rolls off to the nearer side instead of sticking
+            const tx = -n[1], tz = n[0], sd = Math.sign((st.x - (b.minX + b.maxX) / 2) * tx + (st.z - (b.minZ + b.maxZ) / 2) * tz) || 1, vt = (st.vx * tx + st.vz * tz) * sd, want = Math.min(2.4, 1.6 + 0.1 * -vn);
+            if (vt < want) { st.vx += (want - vt) * tx * sd; st.vz += (want - vt) * tz * sd; }
+          }
           if (st.h !== undefined && Math.hypot(st.vx, st.vz) > 1.5) st.h += wrap(Math.atan2(st.vx, st.vz) - st.h) * 0.3; // a glancing hit swings the nose along the wall
         } else { st.vx -= kb * vn * n[0]; st.vz -= kb * vn * n[1]; st.vx *= damp; st.vz *= damp; }
       }
@@ -456,7 +461,13 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     const wx = vf * fx + vl * rx, wz = vf * fz + vl * rz;
     const tgt = input.left - input.right; S.steer += (tgt - S.steer) * Math.min(1, dt * (tgt ? 7 : 10));
     const av = Math.abs(vf), wmax = Math.min(av / 4, 18 / Math.max(av, 0.1)); // radius >= 4 m, lateral acceleration <= 18 m/s^2
-    S.h += S.steer * wmax * (hb ? 1.45 : 1) * (vf < 0 ? -1 : 1) * dt;
+    let dh = S.steer * wmax * (hb ? 1.45 : 1) * (vf < 0 ? -1 : 1) * dt;
+    // Steering into a wall must not turn the nose square onto it (that kills all sliding speed): past ~30 degrees the turn stops.
+    if (S.wallT > 0) {
+      S.wallT -= dt; const sg = vf < 0 ? -1 : 1, into = sg * (Math.sin(S.h) * S.wx + Math.cos(S.h) * S.wz), into2 = sg * (Math.sin(S.h + dh) * S.wx + Math.cos(S.h + dh) * S.wz);
+      if (into2 < into && into2 < -0.5) dh = 0;
+    }
+    S.h += dh;
     const f2x = Math.sin(S.h), f2z = Math.cos(S.h), r2x = -Math.cos(S.h), r2z = Math.sin(S.h);
     const vf2 = wx * f2x + wz * f2z, vl2 = (wx * r2x + wz * r2z) * Math.exp(-(hb ? 1.7 : 9) * dt);
     S.vx = vf2 * f2x + vl2 * r2x; S.vz = vf2 * f2z + vl2 * r2z;

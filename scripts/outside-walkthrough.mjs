@@ -123,6 +123,26 @@ async function features(p, tag, shot) {
   await p.evaluate(() => window.__outside.clearWaypoint()); await p.waitForTimeout(300);
   const nd2 = await p.evaluate(() => window.__outside.navDebug()); must(nd2.chevrons === 0 && !nd2.pin && !(await p.locator('[data-testid="outside-turn"]').count()), `${tag} chevrons, pin and turn prompt gone after clear`);
 }
+// Walls: steering and throttle held into a building side must slide along it, a lamp pole must not hold the car, and reverse must free it within 1 s.
+async function wallChecks(p, tag) {
+  const r = await p.evaluate(async () => {
+    const o = window.__outside, s = o.state, sl = (m) => new Promise((q) => setTimeout(q, m)), out = {}, i = o.input;
+    if (o.ride().onFoot) o.ownCar(); o.hideTraffic(true); await sl(300);
+    // 1. The block north of the z=29.5 road, between two lamps: shallow angle, throttle and steer both held into the wall.
+    Object.assign(s, { x: -86, z: 27, h: Math.PI / 2 + 0.2, vx: 8, vz: 0 }); i.go = 1; i.left = 1; await sl(1000);
+    out.slide = { vx: s.vx, dx: s.x + 86, z: s.z }; i.go = 0; i.left = 0; await sl(300);
+    // 2. Hugging the same wall into a lamp pole with the throttle held.
+    Object.assign(s, { x: -84, z: 24.75, h: Math.PI / 2, vx: 6, vz: 0 }); i.go = 1; await sl(3000); out.pole = { x: s.x, z: s.z }; i.go = 0; await sl(300);
+    // 3. Head on into the wall, throttle and steer held until it stops, then S (steer still held).
+    Object.assign(s, { x: -96.3, z: 28, h: Math.PI, vx: 0, vz: -10 }); i.go = 1; await sl(1500);
+    out.pin = { z: s.z, v: Math.hypot(s.vx, s.vz) }; i.go = 0; i.left = 1; i.brake = 1; const z0 = s.z; await sl(1000);
+    out.rev = { away: s.z - z0, vz: s.vz }; i.brake = 0; i.left = 0; o.hideTraffic(false);
+    return out;
+  });
+  must(r.slide.vx > 2 && r.slide.dx > 4, `${tag} steering and throttle held into a wall at a shallow angle keep sliding along it (${r.slide.vx.toFixed(1)} m/s, ${r.slide.dx.toFixed(1)} m along)`);
+  must(r.pole.x > -72, `${tag} a lamp pole on the wall line does not hold the car (x=${r.pole.x.toFixed(1)}, pole at -72.8)`);
+  must(r.pin.v < 1 && r.rev.away > 1.5 && r.rev.vz > 1, `${tag} reverse frees a car pinned head-on within 1 s (stopped at ${r.pin.v.toFixed(2)} m/s, ${r.rev.away.toFixed(1)} m away, ${r.rev.vz.toFixed(1)} m/s)`);
+}
 async function phoneMap(p, shot) {
   await p.locator('[data-testid="outside-minimap"]').tap(); await p.locator('[data-testid="outside-map"]').waitFor({ timeout: 3000 });
   must(true, '390 tapping the minimap opens the map');
@@ -587,6 +607,7 @@ async function run(tag, { w, h, touch, quality }) {
   if (!touch && quality) lampsBy[quality] = st1.lamps;
   must(st1.calls > 0 && st1.calls <= BASE_CALLS[tag] + CAP_ADD, `${tag} draw calls per frame ${st1.calls} (limit ${BASE_CALLS[tag] + CAP_ADD})`);
   if (!touch) await features(p, tag, shot);
+  if (!touch) await wallChecks(p, tag);
   if (touch) await phoneMap(p, shot);
   if (quality === 'low') must(st1.lights === 0 && st1.beams === 0, `${tag} Low has no dynamic lights or beams`);
   if (!touch) {
