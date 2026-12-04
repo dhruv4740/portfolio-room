@@ -1109,7 +1109,7 @@ body[data-tour-open] .workspace-marker { visibility:hidden !important; pointer-e
 body[data-tour-open] .seat-exit { display:none; }
 .launchpad h1 { margin:0; font-size:clamp(34px,3.6vw,52px); font-weight:500; line-height:1; letter-spacing:-.04em; text-shadow:0 2px 18px #000; }
 .launchpad h1, .launchpad-choices { display:flex; gap:12px; pointer-events:auto; }
-.launchpad-card { flex:1 1 0; height:auto; min-height:0; flex-direction:column; align-items:flex-start; justify-content:flex-start; gap:6px; padding:16px 18px; border-radius:22px; text-align:left; white-space:normal; }
+.launchpad .btn.launchpad-card { flex:1 1 0; height:auto; min-height:0; flex-direction:column; align-items:flex-start; justify-content:flex-start; gap:6px; padding:16px 18px; border-radius:22px; text-align:left; white-space:normal; }
 .launchpad-card-title { font-size:17px; font-weight:600; line-height:1.2; }
 .launchpad-card-line { font-size:13px; font-weight:400; line-height:1.4; opacity:.85; }
 .launchpad-tag { font-size:11px; font-weight:600; padding:3px 8px; border-radius:999px; background:rgba(16,18,19,.12); }
@@ -1297,6 +1297,7 @@ body[data-launchpad-open] .escape-link { display:none; }
   .scan-hint { display: none; }
   .launchpad::before { background:linear-gradient(0deg, rgba(8,9,11,.92) 0%, rgba(8,9,11,.6) 40%, rgba(8,9,11,0) 65%); }
   .launchpad-choices { flex-direction:column; }
+  .launchpad .btn.launchpad-card { flex:0 0 auto; }
   .seat-corner { top:60px; right:12px; left:12px; }
   .launchpad-block { left:20px; right:20px; bottom:24px; width:auto; }
   .launchpad h1 { font-size:38px; }
