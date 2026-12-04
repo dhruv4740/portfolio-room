@@ -258,6 +258,55 @@ async function playChecks(p, tag, touch, shot) {
   const ls = await p.evaluate(() => { const s = window.__outside.state; return { x: s.x, z: s.z, v: Math.hypot(s.vx, s.vz) }; });
   must(Math.hypot(ls.x - lx, ls.z - lz) > 0.5, `${tag} street lamp stops the car (${Math.hypot(ls.x - lx, ls.z - lz).toFixed(1)} m from it)`);
 }
+// Car feel: top speed, 0-50 km/h, wall scrape without bounce-back, shoving parked and traffic cars, handbrake slide, pedestrians.
+async function carChecks(p, tag, shot) {
+  const run = (fn, arg) => p.evaluate(fn, arg);
+  await p.evaluate(() => window.__outside.hideTraffic(true));
+  const acc = await run(async () => { const o = window.__outside, s = o.state, sl = (m) => new Promise((r) => setTimeout(r, m)); Object.assign(s, { x: -118, z: 29.5, h: Math.PI / 2, vx: 0, vz: 0, steer: 0, y: 0, vy: 0, air: false }); o.input.go = 1; const t0 = performance.now(); let top = 0, t50 = null;
+    while (performance.now() - t0 < 9000) { await sl(25); const v = Math.hypot(s.vx, s.vz), t = (performance.now() - t0) / 1000; top = Math.max(top, v); if (t50 == null && v >= 13.9) t50 = t; } o.input.go = 0; return { top, t50 }; });
+  must(acc.top >= 15 && acc.top <= 19, `${tag} car top speed ${acc.top.toFixed(1)} m/s (${(acc.top * 3.6).toFixed(0)} km/h), want 15-19`);
+  must(acc.t50 != null && acc.t50 > 2.2 && acc.t50 < 4, `${tag} 0-50 km/h in ${acc.t50 && acc.t50.toFixed(2)} s, want about 3`);
+  // Turning circle grows with speed.
+  const turn = (v0) => run(async (v0) => { const o = window.__outside, s = o.state, sl = (m) => new Promise((r) => setTimeout(r, m)); Object.assign(s, { x: -100, z: 29.5, h: Math.PI / 2, vx: v0, vz: 0, steer: 0 }); o.input.left = 1; o.input.go = v0 > 8 ? 1 : 0; await sl(300); const a = Math.atan2(s.vx, s.vz), t0 = performance.now(), v = Math.hypot(s.vx, s.vz); await sl(300); const b = Math.atan2(s.vx, s.vz), dt = (performance.now() - t0) / 1000; o.input.left = 0; o.input.go = 0; return { v, r: v / Math.abs((b - a) / dt) }; }, v0);
+  const tl = await turn(4), th = await turn(16);
+  must(tl.r < 6 && th.r > tl.r * 2.5, `${tag} turning radius ${tl.r.toFixed(1)} m at ${tl.v.toFixed(1)} m/s, ${th.r.toFixed(1)} m at ${th.v.toFixed(1)} m/s`);
+  // Handbrake: the car slides (velocity direction leaves the heading), without it the car grips.
+  const slide = (hb) => run(async (hb) => { const o = window.__outside, s = o.state, sl = (m) => new Promise((r) => setTimeout(r, m)); Object.assign(s, { x: -110, z: 29.5, h: Math.PI / 2, vx: 14, vz: 0, steer: 0 }); o.input.left = 1; o.input.hb = hb; await sl(700); const a = Math.abs(Math.atan2(Math.sin(Math.atan2(s.vx, s.vz) - s.h), Math.cos(Math.atan2(s.vx, s.vz) - s.h))); o.input.left = 0; o.input.hb = 0; return a; }, hb);
+  const g0 = await slide(0), g1 = await slide(1);
+  must(g1 > 0.3 && g1 > g0 * 2, `${tag} handbrake slides the car (slip angle ${g1.toFixed(2)} rad vs ${g0.toFixed(2)} gripping)`);
+  // Walls: no pinball. Head-on and at an angle into the west face of the block at x=-53 (from the road x=-59), driving east at 16 m/s.
+  const wall = (ang) => run(async (ang) => { const o = window.__outside, s = o.state, sl = (m) => new Promise((r) => setTimeout(r, m)); const h = Math.PI / 2 - ang;
+    Object.assign(s, { x: -62, z: 8, h, vx: Math.sin(h) * 16, vz: Math.cos(h) * 16, steer: 0 }); let hitX = -1e9, away = 0, shake = 0, imp = 0; const t0 = performance.now();
+    while (performance.now() - t0 < 2200) { await sl(16); if (s.x > -55.6) hitX = Math.max(hitX, s.x); if (hitX > -55.6) { away = Math.max(away, -s.vx); shake = Math.max(shake, o.shakeNow()); imp = Math.max(imp, s.impact); } }
+    return { hitX, away, shake, imp, sp: Math.hypot(s.vx, s.vz), x: s.x }; }, ang);
+  const w0 = await wall(0);
+  must(w0.hitX > -55.6 && w0.imp > 8 && w0.away <= 1, `${tag} head-on wall hit at 16 m/s: impact ${w0.imp.toFixed(1)} m/s, rebound ${w0.away.toFixed(2)} m/s (limit 1)`);
+  must(w0.shake > 0.1, `${tag} a hard hit shakes the camera (${w0.shake.toFixed(2)})`);
+  await shot('car-wall');
+  const w1 = await run(async () => { const o = window.__outside, s = o.state, sl = (m) => new Promise((r) => setTimeout(r, m)); const h = Math.PI / 2 - 0.5; Object.assign(s, { x: -62, z: 1.5, h, vx: Math.sin(h) * 16, vz: Math.cos(h) * 16, steer: 0 }); let away = 0, vz = 0, seen = false; const t0 = performance.now();
+    while (performance.now() - t0 < 1500) { await sl(16); if (s.x > -55.6) seen = true; if (seen) { away = Math.max(away, -s.vx); const dt = performance.now() - t0; if (dt > 500 && dt < 1000) vz = Math.max(vz, Math.abs(s.vz)); } } return { away, vz, seen }; });
+  must(w1.seen && w1.away <= 1 && w1.vz > 2.5, `${tag} angled wall hit scrapes along it (rebound ${w1.away.toFixed(2)} m/s, still sliding ${w1.vz.toFixed(1)} m/s of 7.7)`);
+  // A parked car is shoved, not a wall; the player's car keeps some speed.
+  const pk = await p.evaluate(() => window.__outside.vehicleInfo().findIndex((v) => v.role === 'parked' && Math.abs(v.x) < 80 && Math.abs(v.z) < 60));
+  const pr = await run(async (i) => { const o = window.__outside, s = o.state, sl = (m) => new Promise((r) => setTimeout(r, m)); const v0 = o.vehicleInfo()[i], h = v0.h; Object.assign(s, { x: v0.x - Math.sin(h) * 12, z: v0.z - Math.cos(h) * 12, h, vx: Math.sin(h) * 14, vz: Math.cos(h) * 14, steer: 0 }); o.input.go = 1; await sl(1500); o.input.go = 0; const v1 = o.vehicleInfo()[i]; return { moved: Math.hypot(v1.x - v0.x, v1.z - v0.z), v: Math.hypot(s.vx, s.vz) }; }, pk);
+  must(pr.moved > 0.5 && pr.v > 2, `${tag} hitting a parked car shoves it ${pr.moved.toFixed(1)} m and the car keeps ${pr.v.toFixed(1)} m/s`);
+  await shot('car-parked');
+  // A traffic car that is hit stops for a moment and is pushed.
+  await p.evaluate(() => window.__outside.hideTraffic(false));
+  const tr = await run(async () => { const o = window.__outside, s = o.state, sl = (m) => new Promise((r) => setTimeout(r, m)); const list = o.vehicleInfo(), i = list.findIndex((q) => q.role === 'traffic' && Math.abs(q.x) < 100 && Math.abs(q.z) < 80), v0 = list[i], h = v0.h;
+    Object.assign(s, { x: v0.x - Math.sin(h) * 7, z: v0.z - Math.cos(h) * 7, h, vx: Math.sin(h) * 14, vz: Math.cos(h) * 14, steer: 0 }); o.input.go = 1; let minV = 99, hit = false; const t0 = performance.now();
+    while (performance.now() - t0 < 1400) { await sl(30); const q = o.vehicleInfo()[i]; if (Math.hypot(q.x - s.x, q.z - s.z) < 4.5) hit = true; if (hit) minV = Math.min(minV, q.v); } o.input.go = 0; return { hit, minV }; });
+  must(tr.hit && tr.minV < 0.5, `${tag} a traffic car that is hit stops for a moment (${tr.hit ? 'hit' : 'no contact'}, speed ${tr.minV.toFixed(1)} m/s)`);
+  await p.evaluate(() => window.__outside.hideTraffic(true));
+  // Pedestrians: a slow bump is a stumble, a fast hit rolls them several metres, and the car never passes through.
+  for (const [v0, want] of [[3, /HitRecieve/], [13, /Roll/]]) {
+    const pd = await run(async (v0) => { const o = window.__outside, s = o.state, sl = (m) => new Promise((r) => setTimeout(r, m)); const i = o.rigPedHit(); const h = Math.PI / 2; Object.assign(s, { x: -30 - (v0 > 8 ? 5 : 2.2), z: 29.5, h, vx: v0, vz: 0, steer: 0 }); o.input.go = v0 > 8 ? 1 : 0; const clips = new Set(); let minD = 99, x0 = null, far = 0; const t0 = performance.now();
+      while (performance.now() - t0 < 1600) { await sl(20); const q = o.charInfo().peds[i]; if (q.state === 'hit') clips.add(q.clip); if (x0 == null && q.state === 'hit') x0 = [q.x, q.z]; if (x0) far = Math.max(far, Math.hypot(q.x - x0[0], q.z - x0[1])); minD = Math.min(minD, Math.hypot(q.x - s.x, q.z - s.z)); } o.input.go = 0; return { clips: [...clips].join(), far, minD }; }, v0);
+    must(want.test(pd.clips) && pd.minD > 1.0 && (v0 < 8 || pd.far > 2.5), `${tag} car at ${v0} m/s: ped plays ${pd.clips}, flies ${pd.far.toFixed(1)} m, never closer than ${pd.minD.toFixed(1)} m to the car`);
+  }
+  await p.waitForTimeout(3000);
+  await p.evaluate(() => { const s = window.__outside.state; s.vx = s.vz = 0; });
+}
 // The character round. These run in the real page with the real keys or buttons.
 const ride = (p) => p.evaluate(() => window.__outside.ride());
 const cinfo = (p) => p.evaluate(() => window.__outside.charInfo());
@@ -271,23 +320,45 @@ async function footChecks(p, tag, touch, quality, shot, charReq) {
   const ci = await cinfo(p), names = Object.values(ci.clips).flat();
   must(names.length > 0 && !names.some((n) => /gun|sword|punch|kick|death|shoot|stab/i.test(n)) && ['Idle', 'Walk', 'Run', 'Interact', 'Wave', 'HitRecieve'].every((n) => names.includes(n)), `${tag} clip set is Idle, Walk, Run, Interact, Wave, hit only (${[...new Set(names)].join(' ')})`);
   must(ci.player.visible && ci.player.id === 'm-hoodie', `${tag} the Hoodie character is the player`);
-  const key = (on) => touch ? p.locator('[aria-label="Go"]').dispatchEvent(on ? 'pointerdown' : 'pointerup', { pointerId: 9, pointerType: 'touch' }) : p.keyboard[on ? 'down' : 'up']('ArrowUp');
-  const pos = () => p.evaluate(() => { const w = window.__outside.walker; return { x: w.x, z: w.z, sp: w.sp }; });
-  const put = (x, z, h) => p.evaluate(([x, z, h]) => Object.assign(window.__outside.walker, { x, z, h, vx: 0, vz: 0, sp: 0 }), [x, z, h]);
+  // Keyboard on desktop; on touch the joystick gets a pointer pushed up (fy = 1 is full forward, 0.4 a gentle push).
+  const stick = async (on, fy = 1) => { const bb = await p.locator('[data-testid="outside-stick"]').boundingBox(), cx = bb.x + bb.width / 2, cy = bb.y + bb.height / 2, R = bb.width / 2 - 14;
+    await p.locator('[data-testid="outside-stick"]').dispatchEvent(on ? 'pointerdown' : 'pointerup', { pointerId: 9, pointerType: 'touch', clientX: cx, clientY: cy - R * fy * 1.3 }); };
+  const key = (on, fy = 1) => touch ? stick(on, fy) : p.keyboard[on ? 'down' : 'up']('ArrowUp');
+  const pos = () => p.evaluate(() => { const w = window.__outside.walker; return { x: w.x, z: w.z, sp: w.sp, h: w.h }; });
+  // Teleport the character and point the camera the same way (movement is camera-relative).
+  const put = (x, z, h) => p.evaluate(([x, z, h]) => { const o = window.__outside; Object.assign(o.walker, { x, z, h, vx: 0, vz: 0, sp: 0 }); o.cam.yaw = h; o.cam.idle = 9; }, [x, z, h]);
   await p.evaluate(() => window.__outside.hideTraffic(true));
   await put(-100, 29.5, Math.PI / 2); await p.waitForTimeout(200);
   const f0 = await p.locator('[data-testid="outside-found"]').textContent(); console.log('INFO found at start', f0);
-  const a = await pos(); await key(true); await p.waitForTimeout(1500); const walk = await cinfo(p), b = await pos();
-  must(Math.hypot(b.x - a.x, b.z - a.z) > 2 && (touch ? /^(Walk|Run)$/ : /^Walk$/).test(walk.player.clip), `${tag} walking moves the character (${Math.hypot(b.x - a.x, b.z - a.z).toFixed(1)} m, clip ${walk.player.clip})`);
-  if (!touch) await p.keyboard.down('Shift'); await p.waitForTimeout(touch ? 1800 : 1300); const run = await pos(), rc = await cinfo(p); if (!touch) await p.keyboard.up('Shift'); await key(false);
-  must(run.sp > 4 && rc.player.clip === 'Run', `${tag} ${touch ? 'holding Go' : 'Shift'} runs (${run.sp.toFixed(1)} m/s, clip ${rc.player.clip})`);
+  // Walk speed 1.6 m/s and run 4.5 m/s, each within 10 %, measured over 1.5 s after a 0.6 s ramp.
+  const speedOf = async (fy, shiftKey) => { if (shiftKey) await p.keyboard.down('Shift'); await key(true, fy); await p.waitForTimeout(600); const a = await pos(), t0 = Date.now(); await p.waitForTimeout(1500); const b = await pos(), clip = (await cinfo(p)).player.clip; const v = Math.hypot(b.x - a.x, b.z - a.z) / ((Date.now() - t0) / 1000); await key(false); if (shiftKey) await p.keyboard.up('Shift'); return { v, clip }; };
+  const wk = await speedOf(0.45, false);
+  must(Math.abs(wk.v - 1.6) < 0.16 && wk.clip === 'Walk', `${tag} walk speed ${wk.v.toFixed(2)} m/s, target 1.6 +-10 % (clip ${wk.clip})`);
+  await put(-100, 29.5, Math.PI / 2);
+  const rn = await speedOf(1, true);
+  must(Math.abs(rn.v - 4.5) < 0.45 && rn.clip === 'Run', `${tag} ${touch ? 'pushing the stick fully' : 'Shift'} runs at ${rn.v.toFixed(2)} m/s, target 4.5 +-10 % (clip ${rn.clip})`);
   await p.waitForTimeout(700); must((await cinfo(p)).player.clip === 'Idle', `${tag} stopping blends back to Idle`);
+  // Feet do not slide: the clip rate times the clip's own foot speed (1.25 and 3.06 m/s) matches the ground speed.
+  const ts = await p.evaluate(async () => { const o = window.__outside, a = o.actorRef(), sl = (m) => new Promise((r) => setTimeout(r, m)); const w = o.walker; Object.assign(w, { x: -100, z: 29.5, h: Math.PI / 2, vx: 0, vz: 0, sp: 0 }); o.cam.yaw = Math.PI / 2; o.input.go = 1; await sl(900); const r = { walk: a.act.Walk.timeScale * 1.25, sp: w.sp }; o.input.go = 0; return r; });
+  must(Math.abs(ts.walk - ts.sp) / ts.sp < 0.1, `${tag} walk clip foot speed ${ts.walk.toFixed(2)} m/s matches ground speed ${ts.sp.toFixed(2)} m/s (<10 % slide)`);
+  // Camera-relative: with the camera looking north (-z), W walks north and the character turns to face it.
+  await put(-100, 29.5, Math.PI / 2); await p.evaluate(() => { window.__outside.cam.yaw = Math.PI; });
+  const c0 = await pos(); await key(true, 0.45); await p.waitForTimeout(1200); const c1 = await pos(); await key(false);
+  must(c1.z < c0.z - 1 && Math.abs(c1.x - c0.x) < 0.5 && Math.abs(Math.cos(c1.h) + 1) < 0.15, `${tag} W moves toward where the camera looks and the character turns to face it (dz ${(c1.z - c0.z).toFixed(1)}, heading ${c1.h.toFixed(2)})`);
+  // Orbit: a drag turns the camera, pitch is clamped, and the camera returns behind a walking player after 2 s.
+  await put(-100, 29.5, Math.PI / 2); const y0 = await p.evaluate(() => { const o = window.__outside; o.look(200, 0); o.look(0, 9999); return { yaw: o.cam.yaw, pitch: o.cam.pitch }; });
+  must(Math.abs(y0.yaw - Math.PI / 2) > 0.8 && y0.pitch <= 1.11 && y0.pitch >= -0.11, `${tag} dragging orbits the camera (yaw ${y0.yaw.toFixed(2)}) and clamps pitch (${y0.pitch.toFixed(2)})`);
+  if (!touch) { const bb = await p.locator('.outside-canvas').boundingBox(); await p.mouse.move(bb.x + 400, bb.y + 300); const ya = await p.evaluate(() => window.__outside.cam.yaw); await p.mouse.down(); await p.mouse.move(bb.x + 500, bb.y + 300, { steps: 5 }); await p.mouse.up(); must(Math.abs((await p.evaluate(() => window.__outside.cam.yaw)) - ya) > 0.3, `${tag} a mouse drag on the canvas turns the camera`); }
+  // Strafing with A carries the walker round; once the camera has been left alone for ~2 s it follows them (it does not while a drag is recent).
+  await put(-100, 29.5, Math.PI / 2); await p.evaluate(() => { const o = window.__outside; o.cam.idle = 0; o.input.left = 1; });
+  await p.waitForTimeout(1500); const ya = await p.evaluate(() => window.__outside.cam.yaw); await p.waitForTimeout(2500); const yb = await p.evaluate(() => { const o = window.__outside, y = o.cam.yaw; o.input.left = 0; return y; });
+  must(Math.abs(ya - Math.PI / 2) < 0.05 && Math.abs(yb - Math.PI / 2) > 0.3, `${tag} the camera holds for ~2 s after input, then eases round behind the player (yaw ${ya.toFixed(2)} at 1.5 s, ${yb.toFixed(2)} at 4 s)`);
   await shot('foot');
   // Collision with a lamp pole, the same collider the car hits.
   const hit = await p.evaluate(async () => { const o = window.__outside, sl = (m) => new Promise((r) => setTimeout(r, m)); let L = null; for (let n = 0; n < 300 && !L; n++) { const q = o.lampAt(n); if (!q) break; const zr = [-88.5, -29.5, 29.5, 88.5].find((z) => Math.abs(q.z - z) < 8), xs = [-118, -59, 0, 59, 118]; if (zr != null && q.x > -80 && q.x < 80 && xs.every((x) => Math.abs(q.x - x) > 18)) L = q; } if (!L) return null;
-    const w = o.walker; Object.assign(w, { x: L.x - 5, z: L.z, h: Math.PI / 2, vx: 0, vz: 0, sp: 0 }); o.input.go = 1; await sl(3500); o.input.go = 0; return { dx: w.x - L.x, dz: w.z - L.z }; });
+    const w = o.walker; Object.assign(w, { x: L.x - 5, z: L.z, h: Math.PI / 2, vx: 0, vz: 0, sp: 0 }); o.cam.yaw = Math.PI / 2; o.input.go = 1; await sl(4500); o.input.go = 0; return { dx: w.x - L.x, dz: w.z - L.z }; });
   must(hit && hit.dx < 0 && Math.hypot(hit.dx, hit.dz) > 0.38 && Math.hypot(hit.dx, hit.dz) < 1.6, `${tag} a lamp pole stops the character (${hit && hit.dx.toFixed(2)}, ${hit && hit.dz.toFixed(2)})`);
-  const bld = await p.evaluate(async () => { const o = window.__outside, sl = (m) => new Promise((r) => setTimeout(r, m)), w = o.walker; Object.assign(w, { x: -40, z: 88, h: 0, vx: 0, vz: 0, sp: 0 }); o.input.go = 1; await sl(5000); o.input.go = 0; return w.z; });
+  const bld = await p.evaluate(async () => { const o = window.__outside, sl = (m) => new Promise((r) => setTimeout(r, m)), w = o.walker; Object.assign(w, { x: -40, z: 88, h: 0, vx: 0, vz: 0, sp: 0 }); o.cam.yaw = 0; o.input.go = 1; await sl(6000); o.input.go = 0; return w.z; });
   must(bld > 90 && bld < 95.2, `${tag} the city edge wall stops the character (z ${bld.toFixed(1)})`);
   // Navigation on foot: route, turn pill, a place prompt, E or tap opens it.
   await p.evaluate(() => { const o = window.__outside; Object.assign(o.walker, { x: -100, z: 29.5, h: Math.PI / 2, sp: 0 }); o.setWaypoint(0, 0, 1); });
@@ -306,20 +377,33 @@ async function footChecks(p, tag, touch, quality, shot, charReq) {
   // Pedestrians.
   const cap = PED_MIN[quality] ?? 3, np = (await cinfo(p)).peds.length;
   must(np >= cap, `${tag} pedestrians exist (${np}, at least ${cap})`);
-  // Enter a parked car with F, then get out.
+  // Enter a parked car with F, then get out. F reaches a car within 3 m: 2.6 m works, 3.5 m and 5 m do not, and the prompt only shows when it would work.
   const pk = await p.evaluate(() => window.__outside.vehicleInfo().find((v) => v.role === 'parked'));
-  await put(pk.x - 2.6 * Math.cos(pk.h), pk.z + 2.6 * Math.sin(pk.h), pk.h); await p.waitForTimeout(400);
+  const beside = (d, side = 1) => put(pk.x + side * d * Math.cos(pk.h), pk.z - side * d * Math.sin(pk.h), pk.h); // side 1 = driver side (the left)
+  for (const d of [5, 3.5]) { await beside(d); await p.waitForTimeout(350); const shown = await p.locator('[data-testid="outside-car"]').count(); const did = await p.evaluate(() => window.__outside.carAction());
+    must(!shown && !did && (await ride(p)).onFoot, `${tag} F does nothing and no prompt shows ${d} m from a car`); }
+  await beside(2.6); await p.waitForTimeout(400);
   console.log('INFO found after route', await p.locator('[data-testid="outside-found"]').textContent());
-  must(await p.locator('[data-testid="outside-car"]').isVisible() && /get in/i.test(await p.locator('[data-testid="outside-car"]').textContent()), `${tag} a car prompt shows near a car: ${await p.locator('[data-testid="outside-car"]').textContent()}`);
-  await carKey(p, touch); await p.waitForTimeout(300);
-  must((await cinfo(p)).player.clip === 'Interact', `${tag} getting in plays Interact`);
-  await p.waitForTimeout(1200); r = await ride(p);
-  must(!r.onFoot && r.driven === 'parked' && !(await cinfo(p)).player.visible, `${tag} F takes the parked car and hides the character`);
+  must(await p.locator('[data-testid="outside-car"]').isVisible() && /get in/i.test(await p.locator('[data-testid="outside-car"]').textContent()), `${tag} a car prompt shows within 3 m: ${await p.locator('[data-testid="outside-car"]').textContent()}`);
+  const t0e = Date.now(); await carKey(p, touch);
+  let sawInteract = false; for (let n = 0; n < 40 && (await ride(p)).onFoot; n++) { if ((await cinfo(p)).player.clip === 'Interact') sawInteract = true; await p.waitForTimeout(50); }
+  r = await ride(p); const enterMs = Date.now() - t0e;
+  must(sawInteract && !r.onFoot && r.driven === 'parked' && !(await cinfo(p)).player.visible && enterMs < 2500, `${tag} F walks to the door, plays Interact, takes the parked car (${enterMs} ms) and hides the character`);
   await shot('incar');
   const cs = await p.evaluate(() => { const s = window.__outside.state; return { x: s.x, z: s.z }; });
   await carKey(p, touch); await p.waitForTimeout(500); r = await ride(p);
   const w2 = await pos(), dd = Math.hypot(w2.x - cs.x, w2.z - cs.z);
-  must(r.onFoot && dd > 1.3 && dd < 5 && (await cinfo(p)).player.visible, `${tag} F again gets out beside the car (${dd.toFixed(1)} m)`);
+  must(r.onFoot && dd > 1.3 && dd < 5 && (await cinfo(p)).player.visible && !(await p.evaluate(([x, z]) => window.__outside.blocked(x, z), [w2.x, w2.z])), `${tag} F again gets out beside the car, clear of colliders (${dd.toFixed(1)} m)`);
+  // Right side of the car: the character walks round to the driver door.
+  await beside(2.6, -1); await p.waitForTimeout(300); await carKey(p, touch);
+  for (let n = 0; n < 80 && (await ride(p)).onFoot; n++) await p.waitForTimeout(50);
+  must(!(await ride(p)).onFoot, `${tag} F from the passenger side walks round and gets in`);
+  await p.evaluate(() => { window.__outside.state.vx = window.__outside.state.vz = 0; window.__outside.carAction(); }); await p.waitForTimeout(400);
+  // Exit with the driver side against a wall: the character still lands outside every collider.
+  const ex = await p.evaluate(async () => { const o = window.__outside, s = o.state; o.ownCar(); await new Promise((r) => setTimeout(r, 200)); Object.assign(s, { x: -55, z: 8, h: 0, vx: 0, vz: 0 });
+    const left = [s.x + Math.cos(s.h) * 2.1, s.z - Math.sin(s.h) * 2.1], was = o.blocked(left[0], left[1]); o.carAction(); await new Promise((r) => setTimeout(r, 300)); const w = o.walker; return { was, onFoot: o.ride().onFoot, blocked: o.blocked(w.x, w.z), d: Math.hypot(w.x - s.x, w.z - s.z) }; });
+  must(ex.was && ex.onFoot && !ex.blocked && ex.d < 7, `${tag} exiting beside a wall puts the character on a free spot (driver side blocked ${ex.was}, ${ex.d.toFixed(1)} m from the car)`);
+  await p.evaluate(() => { const o = window.__outside; o.ownCar(); Object.assign(o.state, { x: -100, z: 29.5, h: Math.PI / 2, vx: 0, vz: 0 }); });
   // Back into the player's own car for the driving checks that follow.
   const own = await p.evaluate(() => window.__outside.ownCar()); await p.waitForTimeout(300); r = await ride(p);
   must(own && !r.onFoot && r.driven === 'own', `${tag} the player's own car is driven again`);
@@ -334,11 +418,11 @@ async function carjackChecks(p, tag, touch, shot) {
   const cap = { high: 9, medium: 6, low: 3 };
   must(tr.length >= 3 && tr.length <= 9, `${tag} traffic cars exist (${tr.length})`);
   // Stand beside a traffic car in its lane and press F.
-  const jk = await p.evaluate(async () => { const o = window.__outside, sl = (m) => new Promise((r) => setTimeout(r, m)); await sl(1500);
+  const jk = await p.evaluate(async (touch) => { const o = window.__outside, sl = (m) => new Promise((r) => setTimeout(r, m)); await sl(1500);
     const v = o.vehicleInfo().filter((q) => q.role === 'traffic' && Math.abs(q.x) < 100 && Math.abs(q.z) < 80)[0] || o.vehicleInfo().find((q) => q.role === 'traffic');
-    Object.assign(o.walker, { x: v.x + Math.cos(v.h) * 2.6, z: v.z - Math.sin(v.h) * 2.6, h: v.h, sp: 0, vx: 0, vz: 0 }); return { x: v.x, z: v.z }; });
+    const sd = touch ? 1.7 : 2.6, ah = touch ? 1.2 : 0; Object.assign(o.walker, { x: v.x + Math.cos(v.h) * sd + Math.sin(v.h) * ah, z: v.z - Math.sin(v.h) * sd + Math.cos(v.h) * ah, h: v.h, sp: 0, vx: 0, vz: 0 }); return { x: v.x, z: v.z }; }, touch);
   await p.waitForTimeout(100);
-  { const ct = await p.locator('[data-testid="outside-car"]').textContent().catch(() => ''); must(/take the car/i.test(ct), `${tag} a traffic car offers "Take the car" ("${ct}")`); }
+  { const ct = await p.locator('[data-testid="outside-car"]').textContent().catch(() => ''); must(/take this car/i.test(ct), `${tag} a traffic car offers "Take this car" ("${ct}")`); }
   await carKey(p, touch);
   const seen = new Set(); let driver = null, d0 = 0;
   for (let n = 0; n < 30; n++) { await p.waitForTimeout(100); const pd = (await cinfo(p)).peds.find((q) => q.jack); if (pd) { driver = pd; seen.add(pd.clip); if (n === 8) await shot('carjack'); } }
@@ -369,6 +453,53 @@ async function carjackChecks(p, tag, touch, shot) {
   must(await p.evaluate(() => window.__outside.ownCar()), `${tag} own car restored`);
   await p.evaluate(() => window.__outside.hideTraffic(true)); await p.waitForTimeout(300);
   perTier[perTier.length - 1].crowd = cc;
+}
+// Landscape phones: no rotate prompt, and the HUD (minimap, route and turn pills, speed, joystick, action buttons) has no overlaps and 44 px touch targets.
+async function landscape(tag, w, h) {
+  const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+  const p = await ctx.newPage(), errors = []; p.on('pageerror', (e) => errors.push(e.message));
+  await p.addInitScript(() => { try { localStorage.setItem('v3:surface-override', 'scan'); localStorage.setItem('v3:seen-intro', '1'); sessionStorage.setItem('v3:arrival-seen', '1'); } catch {} });
+  await p.goto(`${BASE}/room/?room=phone#/`);
+  await p.locator('[data-testid="room-overview"]').waitFor({ timeout: 90000 });
+  await p.waitForFunction(() => document.querySelector('.workspace-stage')?.dataset.roomRevealed === '1', null, { timeout: 90000 });
+  await p.waitForTimeout(2500);
+  await p.locator('[data-launchpad-action="explore-room"]').click();
+  await p.waitForFunction(() => document.querySelector('.scan-root')?.dataset.seated === 'true', null, { timeout: 15000 });
+  await p.waitForTimeout(2500);
+  await p.locator('.workspace-marker[data-object="outside"]').evaluate((el) => el.click());
+  await p.locator('[data-testid="outside"]').waitFor({ timeout: 20000 });
+  await p.waitForTimeout(3200);
+  must(!(await p.locator('[data-testid="outside-rotate"]').count()), `${tag} landscape shows no rotate prompt`);
+  await p.locator('[data-testid="outside-intro-start"]').tap(); await p.waitForTimeout(300);
+  await p.waitForFunction(() => { const r = window.__outside.ride(); return r.ready || r.error; }, null, { timeout: 30000 });
+  await p.evaluate(() => window.__outside.hideTraffic(true));
+  const SEL = { back: '[data-testid="outside-back"]', gear: '.gfx-gear', minimap: '[data-testid="outside-minimap"]', route: '[data-testid="outside-route"]', turn: '[data-testid="outside-turn"]', found: '[data-testid="outside-found"]', speed: '[data-testid="outside-speed"]', toast: '[data-testid="outside-toast"]', open: '[data-testid="outside-open"]', carbtn: '.outside-carbtn', stick: '[data-testid="outside-stick"]', padL: '.outside-pad-l', padR: '.outside-pad-r', hb: '[data-testid="outside-hb"]', ask: '#ask-pill-root, #ask-wrap' };
+  const BTN = ['back', 'gear', 'minimap', 'open', 'carbtn', 'stick', 'hb'];
+  const audit = async (what) => {
+    const bx = {}; for (const [k, q] of Object.entries(SEL)) { const l = p.locator(q).first(); if (await l.count() && await l.isVisible()) bx[k] = await l.boundingBox(); }
+    const names = Object.keys(bx), bad = [], hit = (a, c) => a.x < c.x + c.width && a.x + a.width > c.x && a.y < c.y + c.height && a.y + a.height > c.y;
+    for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) if (hit(bx[names[i]], bx[names[j]])) bad.push(names[i] + '/' + names[j]);
+    const small = [...names.filter((k) => BTN.includes(k) && (bx[k].width < 43.5 || bx[k].height < 43.5)), ...(await p.locator('.outside-pad .btn, .outside-carbtn, .outside-prompt .btn').evaluateAll((els) => els.filter((e) => e.offsetParent && (e.getBoundingClientRect().height < 43.5 || e.getBoundingClientRect().width < 43.5)).map((e) => e.className.split(' ').pop())))];
+    const off = names.filter((k) => bx[k].x < -0.5 || bx[k].y < -0.5 || bx[k].x + bx[k].width > w + 0.5 || bx[k].y + bx[k].height > h + 0.5);
+    must(!bad.length && !small.length && !off.length && !bx.ask, `${tag} ${what}: no overlaps, targets >= 44 px, all on screen (${names.join(',')}) ${bad.join(' ')} ${small.join(' ')} ${off.join(' ')}`);
+    return bx;
+  };
+  // On foot, route set, beside a parked car: stick left, Get in right.
+  const pk = await p.evaluate(() => window.__outside.vehicleInfo().find((v) => v.role === 'parked'));
+  await p.evaluate(([x, z, h]) => { const o = window.__outside; Object.assign(o.walker, { x, z, h, vx: 0, vz: 0, sp: 0 }); o.cam.yaw = h; o.setWaypoint(0, 0, 1); }, [pk.x + 2.6 * Math.cos(pk.h), pk.z - 2.6 * Math.sin(pk.h), pk.h]);
+  await p.waitForTimeout(900);
+  let bx = await audit('on foot with a route near a car'); must(bx.stick && bx.carbtn && bx.minimap && bx.route && bx.turn, `${tag} joystick, Get in, minimap, route and turn pill are all shown on foot`);
+  await p.screenshot({ path: `${OUT}/${tag}-land-foot.png` });
+  // In the car: steering pad left, Go and Brake, handbrake and speed.
+  await p.evaluate(() => { window.__outside.ownCar(); const s = window.__outside.state; Object.assign(s, { x: -88.5, z: 29.5, h: Math.PI / 2, vx: 0, vz: 0 }); }); await p.waitForTimeout(700);
+  bx = await audit('driving with a route'); must(bx.speed && bx.hb && bx.padL && bx.padR && bx.minimap, `${tag} speed, handbrake, steering and pedals shown while driving`);
+  await p.screenshot({ path: `${OUT}/${tag}-land-car.png` });
+  // At a place: the Open button and the stunt toast appear too.
+  await p.evaluate(() => { const o = window.__outside; o.clearWaypoint(); Object.assign(o.state, { x: -88.5, z: 29.5, h: Math.PI / 2, vx: 0, vz: 0 }); }); await p.waitForTimeout(500);
+  await p.locator('[data-testid="outside-open"]').waitFor({ timeout: 3000 }); await audit('at a place with the Open button');
+  await p.screenshot({ path: `${OUT}/${tag}-land-open.png` });
+  must(!errors.length, `${tag} no page errors ${errors.slice(0, 2)}`);
+  await ctx.close();
 }
 async function run(tag, { w, h, touch, quality }) {
   const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: touch ? 2 : 1, hasTouch: touch, isMobile: touch });
@@ -402,7 +533,12 @@ async function run(tag, { w, h, touch, quality }) {
   must(/Find my 5 projects/.test(await p.locator('[data-testid="outside-intro"]').textContent()), `${tag} intro states the goal`);
   await shot('2-intro');
   must(!(await p.locator('[data-testid="outside-prompt"], [data-testid="outside-panel"], [data-testid="outside-open"]').count()), `${tag} no card or prompt after spawn without input`);
-  if (touch) await p.locator('[data-testid="outside-intro-start"]').tap(); else await p.keyboard.press('Enter');
+  if (touch) { // portrait phones are asked to turn sideways; "Play anyway" continues in portrait
+    must(await p.locator('[data-testid="outside-rotate"]').isVisible() && /Turn your phone sideways/.test(await p.locator('[data-testid="outside-rotate"]').textContent()), `${tag} portrait touch shows the "Turn your phone sideways" prompt`);
+    await shot('2-rotate'); await p.locator('[data-testid="outside-rotate-anyway"]').tap(); await p.waitForTimeout(300);
+    must(!(await p.locator('[data-testid="outside-rotate"]').count()), `${tag} Play anyway dismisses the prompt`);
+    await p.locator('[data-testid="outside-intro-start"]').tap();
+  } else await p.keyboard.press('Enter');
   await p.waitForTimeout(300);
   must(!(await p.locator('[data-testid="outside-intro"]').count()), `${tag} intro dismisses`);
   must(await p.evaluate(() => sessionStorage.getItem('v3:outside-intro') === '1'), `${tag} intro is remembered for the visit`);
@@ -458,6 +594,7 @@ async function run(tag, { w, h, touch, quality }) {
     must(await p.evaluate(() => !!document.querySelector('#ask-wrap') || !!document.querySelector('#ask-pill-root')), `${tag} ask pill present`);
   }
   if (!quality) await playChecks(p, tag, touch, shot);
+  if (!quality && !touch) await carChecks(p, tag, shot);
   await carjackChecks(p, tag, touch, shot);
   const homed = await placeChecks(p, tag, touch, !quality);
   if (homed) { /* Home already went back inside */ } else if (!touch && !quality) await p.keyboard.press('Escape'); else await p.locator('[data-testid="outside-back"]').click();
@@ -468,11 +605,13 @@ async function run(tag, { w, h, touch, quality }) {
   must(!errors.length, `${tag} no page errors ${errors.slice(0, 2)}`);
   await ctx.close();
 }
-await run('1440', { w: 1440, h: 900 });
-await run('390', { w: 390, h: 844, touch: true });
-await run('high', { w: 1440, h: 900, quality: 'high' });
-await run('medium', { w: 1440, h: 900, quality: 'medium' });
-await run('low', { w: 1440, h: 900, quality: 'low' });
+if (!process.env.ONLY || process.env.ONLY.split(',').includes('1440')) await run('1440', { w: 1440, h: 900 });
+if (!process.env.ONLY || process.env.ONLY.split(',').includes('390')) await run('390', { w: 390, h: 844, touch: true });
+if (!process.env.ONLY || process.env.ONLY.split(',').includes('high')) await run('high', { w: 1440, h: 900, quality: 'high' });
+if (!process.env.ONLY || process.env.ONLY.split(',').includes('medium')) await run('medium', { w: 1440, h: 900, quality: 'medium' });
+if (!process.env.ONLY || process.env.ONLY.split(',').includes('low')) await run('low', { w: 1440, h: 900, quality: 'low' });
+if (!process.env.ONLY || process.env.ONLY.split(',').includes('915x412')) await landscape('915x412', 915, 412);
+if (!process.env.ONLY || process.env.ONLY.split(',').includes('844x390')) await landscape('844x390', 844, 390);
 await b.close();
 console.log('PER-TIER', JSON.stringify(perTier));
 if (lampsBy.low != null && lampsBy.medium != null) must(lampsBy.low < lampsBy.medium, `Low has fewer lamps than Medium (${lampsBy.low} vs ${lampsBy.medium})`);
