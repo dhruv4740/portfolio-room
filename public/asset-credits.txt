@@ -54,4 +54,8 @@ Changes: rig retargeting, hidden arm clipping, texture downsampling, binary
 packaging. Previously used by the opt-in comparison prototype; now superseded.
 This asset depicts fingerless gloves, not bare hands.
 
+Outside city characters: Quaternius, Ultimate Modular Men and Women packs.
+CC0 1.0 Universal (public domain). https://quaternius.com
+Changes: merged meshes, vertex colours, trimmed animation set, meshopt packaging.
+
 Additional room materials are credited in the repository's docs/ASSET-REGISTER.md.

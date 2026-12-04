@@ -224,6 +224,12 @@ not feel: camera, timing and interaction changes need frames reviewed by eye. CS
 do not reach Playwright console events or the Chrome extension console: check them with a
 `securitypolicyviolation` listener added via `addInitScript`.
 
+## Outside characters
+
+On foot, enter and exit cars (F), carjack, traffic and pedestrians live in `src/v3/outside/` (`characters.js`, `people.js`, `traffic.js`).
+Assets in `public/outside/chars/` come from `node scripts/build-chars.mjs <packs dir>` (CC0 allowlist inside). Lazy-loaded when outside starts.
+`scripts/outside-walkthrough.mjs` covers it, with per-tier draw-call limits (base + 25).
+
 ## Reference docs
 
 [DESIGN.md](DESIGN.md), [ASSET-REGISTER.md](ASSET-REGISTER.md),
