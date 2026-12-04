@@ -917,7 +917,7 @@ export default function Scan() {
               </button>
               <button type="button" className="btn btn-secondary launchpad-card" data-launchpad-action="explore-room" onClick={gate(handleExploreRoom)}>
                 <span className="launchpad-card-title">Explore on your own</span>
-                <span className="launchpad-card-line">You sit at my desk. Click the monitor, the phone or the window.</span>
+                <span className="launchpad-card-line">You sit at my desk. Pick the monitor, the phone or the window.</span>
               </button>
             </div>
             <Link className="launchpad-resume" to="/work" onClick={cancelArrival}>Résumé</Link>
