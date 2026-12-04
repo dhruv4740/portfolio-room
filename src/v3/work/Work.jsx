@@ -398,6 +398,14 @@ const css = `
   .h-btn--s:hover { background: var(--paper); }
   /* Third level: the 3D room offer. Lighter than Email so it never outshines Résumé. */
   .w-root .h-btn--t { background: var(--paper); border-color: var(--line); color: var(--ink); margin-top: 24px; }
+  .h-room { display: inline-flex; align-items: center; gap: 14px; max-width: 460px; margin-top: 16px; padding: 10px 16px 10px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); color: var(--ink); text-decoration: none; }
+  .h-room:hover { border-color: var(--ink); }
+  .h-room:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .h-room img { width: 96px; height: 64px; object-fit: cover; border-radius: 8px; flex: none; }
+  .h-room-text { display: flex; flex-direction: column; gap: 2px; }
+  .h-room-text b { font-weight: 600; font-size: 15px; }
+  .h-room-text small { color: var(--mute); font-size: 13px; line-height: 1.35; }
+  .h-room-go { margin-left: auto; color: var(--mute); }
   .h-btn--t:hover { border-color: var(--ink); }
   .w-tourcta { display: flex; align-items: center; gap: 16px; margin-top: 16px; }
   .w-root .h-link { min-height: 44px; color: var(--mute); }
@@ -951,8 +959,12 @@ export default function Work() {
                     )}
                     <a className="h-btn h-btn--s" href={`mailto:${contact.email}`}>Email</a>
                   </div>
-                  <a className="h-btn h-btn--t w-roomlink" href={roomHref(true)}>Walk through my 3D room</a>
                 </div>
+                <a className="h-room w-roomlink" href={roomHref(true)}>
+                  <img src="/media/room-tour.jpg" alt="" width="96" height="64" loading="lazy" />
+                  <span className="h-room-text"><b>Walk into my 3D room</b><small>Built with Three.js. Sit at my desk or drive the city.</small></span>
+                  <span className="h-room-go" aria-hidden="true">&rarr;</span>
+                </a>
                 <div className="h-links">
                   <a className="h-link" href={contact.github} target="_blank" rel="noopener noreferrer">GitHub</a>
                   <a className="h-link" href={contact.linkedin} target="_blank" rel="noopener noreferrer">LinkedIn</a>
