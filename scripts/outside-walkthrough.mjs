@@ -216,6 +216,45 @@ async function placeChecks(p, tag, touch, withHome) {
 }
 const shotRef = { fn: null };
 
+async function playChecks(p, tag, touch, shot) {
+  const hold = (on) => touch ? p.locator('[aria-label="Go"]').dispatchEvent(on ? 'pointerdown' : 'pointerup', { pointerId: 7, pointerType: 'touch' }) : p.keyboard[on ? 'down' : 'up']('ArrowUp');
+  const put = (x, z, h, v) => p.evaluate(([x, z, h, v]) => { const s = window.__outside.state; s.x = x; s.z = z; s.h = h; s.vx = Math.sin(h) * v; s.vz = Math.cos(h) * v; s.y = 0; s.vy = 0; s.air = false; }, [x, z, h, v]);
+  const ps = () => p.evaluate(() => window.__outside.playStats());
+  // Ramp: drive east at the first ramp. It should launch the car and show the toast.
+  await p.evaluate(() => { window.__outside.setWaypoint?.(null); });
+  await put(-100, -29.5, Math.PI / 2, 21); await hold(true);
+  let peak = 0, shotDone = false; for (let i = 0; i < 40; i++) { await p.waitForTimeout(100); peak = Math.max(peak, await p.evaluate(() => window.__outside.state.y)); if (peak > 1.2 && !shotDone) { shotDone = true; await shot('p1-midjump'); } }
+  must(peak > 0.8, `${tag} ramp lifts the car (peak ${peak.toFixed(2)} m)`);
+  const a = await ps(); must(a.lastAir >= 0.5 && a.bestAir >= 0.5, `${tag} ramp gives airtime ${a.lastAir.toFixed(2)} s, best ${a.bestAir.toFixed(2)} s`);
+  await p.locator('[data-testid="outside-toast"]').waitFor({ timeout: 2500 }).catch(() => {});
+  const tt = await p.locator('[data-testid="outside-toast"]').textContent().catch(() => '');
+  must(/^Stunt \d\.\d s/.test(tt), `${tag} stunt toast shows "${tt}"`);
+  must(await p.evaluate(() => !!document.querySelector('[data-testid="outside"]').dataset.best && +document.querySelector('[data-testid="outside"]').dataset.best > 0), `${tag} best airtime kept`);
+  if (touch) { const bxs = {}; for (const [k, q] of Object.entries({ toast: '[data-testid="outside-toast"]', speed: '[data-testid="outside-speed"]', found: '[data-testid="outside-found"]', minimap: '[data-testid="outside-minimap"]', back: '[data-testid="outside-back"]', route: '[data-testid="outside-route"]', gear: '.gfx-gear' })) { const l = p.locator(q).first(); if (await l.count() && await l.isVisible()) bxs[k] = await l.boundingBox(); }
+    const n = Object.keys(bxs), bad = []; for (let i = 0; i < n.length; i++) for (let j = i + 1; j < n.length; j++) { const u = bxs[n[i]], v = bxs[n[j]]; if (u.x < v.x + v.width && u.x + u.width > v.x && u.y < v.y + v.height && u.y + u.height > v.y) bad.push(n[i] + '/' + n[j]); }
+    must(bxs.toast && !bad.length, `${tag} no HUD overlaps with the stunt toast (${n.join(',')}) ${bad.join(' ')}`); await shot('p2-toast'); }
+  await hold(false);
+  // Props: drive into a cone. It should move and the car should keep going.
+  const info0 = await p.evaluate(() => window.__outside.propInfo());
+  must(info0.length >= 40, `${tag} props exist (${info0.length})`);
+  const lamps = await p.evaluate(() => { const o = []; for (let i = 0; i < 400; i++) { const l = window.__outside.lampAt(i); if (!l) break; o.push(l); } return o; });
+  const clear = (q) => !lamps.some((l) => Math.abs(l.z - q.z) < 4 && l.x > q.x - 9 && l.x < q.x + 14);
+  const target = info0.find((q) => q.type === 'cone' && Math.abs(q.x) < 100 && Math.abs(q.z) < 85 && [-88.5, -29.5, 29.5, 88.5].some((r) => Math.abs(q.z - r) < 5.2) && Math.abs(q.x + 59) > 8 && Math.abs(q.x - 59) > 8 && Math.abs(q.x) > 8 && clear(q));
+  const tx = target.x, tz = target.z, hh = Math.PI / 2;
+  await put(tx - 7, tz, hh, 14); await hold(true); await p.waitForTimeout(900);
+  const after = await p.evaluate((i) => ({ q: window.__outside.propInfo()[i], v: Math.hypot(window.__outside.state.vx, window.__outside.state.vz) }), info0.indexOf(target));
+  must(after.q.knocked && Math.hypot(after.q.x - tx, after.q.z - tz) > 0.5, `${tag} hit prop moves (${Math.hypot(after.q.x - tx, after.q.z - tz).toFixed(1)} m)`);
+  must(after.v > 3, `${tag} car keeps moving after a hit (${after.v.toFixed(1)} m/s)`);
+  await hold(false); await shot('p3-props');
+  await p.evaluate(() => window.__outside.agePropsForTest(60)); await put(tx, tz + 40, 0, 0); await p.waitForTimeout(400);
+  const back = await p.evaluate((i) => ({ q: window.__outside.propInfo()[i], n: window.__outside.playStats().knocked }), info0.indexOf(target));
+  must(!back.q.knocked && Math.hypot(back.q.x - tx, back.q.z - tz) < 0.3, `${tag} props reset after 30 s`);
+  // Lamp: still solid.
+  const lp = await p.evaluate(() => window.__outside.lampAt(5)); const lx = lp.x, lz = lp.z;
+  await put(lx - 8, lz, Math.PI / 2, 12); await hold(true); await p.waitForTimeout(1600); await hold(false);
+  const ls = await p.evaluate(() => { const s = window.__outside.state; return { x: s.x, z: s.z, v: Math.hypot(s.vx, s.vz) }; });
+  must(Math.hypot(ls.x - lx, ls.z - lz) > 0.5, `${tag} street lamp stops the car (${Math.hypot(ls.x - lx, ls.z - lz).toFixed(1)} m from it)`);
+}
 async function run(tag, { w, h, touch, quality }) {
   const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: touch ? 2 : 1, hasTouch: touch, isMobile: touch });
   const p = await ctx.newPage(); const errors = []; p.on('pageerror', (e) => errors.push(e.message));
@@ -301,6 +340,7 @@ async function run(tag, { w, h, touch, quality }) {
     must(await p.locator('.gfx-gear').isVisible(), `${tag} graphics gear visible outside`);
     must(await p.evaluate(() => !!document.querySelector('#ask-wrap') || !!document.querySelector('#ask-pill-root')), `${tag} ask pill present`);
   }
+  if (!quality) await playChecks(p, tag, touch, shot);
   const homed = await placeChecks(p, tag, touch, !quality);
   if (homed) { /* Home already went back inside */ } else if (!touch && !quality) await p.keyboard.press('Escape'); else await p.locator('[data-testid="outside-back"]').click();
   await p.waitForFunction(() => !document.querySelector('[data-testid="outside"]'), null, { timeout: 5000 });
