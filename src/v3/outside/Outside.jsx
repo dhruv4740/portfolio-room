@@ -51,6 +51,8 @@ export default function Outside({ onExit }) {
   const [intro, setIntro] = useState(() => !introSeen());
   const [panel, setPanel] = useState(null);
   const [found, setFound] = useState(0);
+  const best = useRef(parseFloat((() => { try { return sessionStorage.getItem('v3:outside-best'); } catch { return '0'; } })() || '0') || 0);
+  const [bestShown, setBestShown] = useState(best.current);
   const [askOpen, setAskOpen] = useState(false);
   const colorIdx = useRef(carIdx()), askRef = useRef(false);
   const foundSet = useRef(new Set()), nearRef = useRef(null), introRef = useRef(false), panelRef = useRef(null);
@@ -77,12 +79,19 @@ export default function Outside({ onExit }) {
     showToast(foundSet.current.size >= DISTRICTS.length ? 'All found. Open the map to see them again.' : `Found ${s.title}`);
   }, [showToast]);
 
+  // A jump with decent airtime shows a short toast. The best airtime is kept for the visit.
+  const onStunt = useCallback((sec) => {
+    const fresh = sec > best.current + 0.04 && best.current > 0;
+    if (sec > best.current) { best.current = sec; setBestShown(sec); try { sessionStorage.setItem('v3:outside-best', String(sec)); } catch { /* storage blocked */ } }
+    showToast(`Stunt ${sec.toFixed(1)} s${fresh ? ', new best' : ''}`);
+  }, [showToast]);
+
   // One scene per quality level, so Low really has fewer lamps and lights.
   useEffect(() => {
-    const scene = createOutside({ canvas: canvas.current, level, signs, carColor: CAR_COLORS[colorIdx.current][1], onNear: onNear, onMode: setMode, onSpeed: setSpeed, onRoute: setRoute });
+    const scene = createOutside({ canvas: canvas.current, level, signs, carColor: CAR_COLORS[colorIdx.current][1], onStunt, onNear: onNear, onMode: setMode, onSpeed: setSpeed, onRoute: setRoute });
     api.current = scene; window.__outside = scene;
     return () => { scene.dispose(); if (window.__outside === scene) window.__outside = null; api.current = null; };
-  }, [level, signs, showToast, onNear]);
+  }, [level, signs, showToast, onNear, onStunt]);
 
   useEffect(() => { api.current?.setPaused(mapOpen || !!panel || intro || askOpen); }, [mapOpen, panel, intro, askOpen, level]);
   // The Ask panel is the site's own. While it is open the car waits and the keys belong to it.
@@ -182,7 +191,7 @@ export default function Outside({ onExit }) {
   });
 
   return (
-    <div className="outside-root" data-testid="outside" data-mode={mode} data-level={level}>
+    <div className="outside-root" data-testid="outside" data-mode={mode} data-level={level} data-best={bestShown.toFixed(2)}>
       <canvas key={level} ref={canvas} className="outside-canvas" aria-label="A night city with a car to drive" />
       <button type="button" className="btn btn-secondary outside-back" data-testid="outside-back" onClick={onExit}>Back inside</button>
       {intro && (

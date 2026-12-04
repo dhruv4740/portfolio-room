@@ -3,11 +3,13 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { buildLandmarks } from './landmarks.js';
-import { B, XE, ZE, BLOCKS, DISTRICTS, PLACES, DESTS, NODES, EDGES, snap, findRoute, pathLen, nearestOnPath, pointAt, nextTurn } from './city.js';
+import { buildPlay } from './play.js';
+import { B, XE, ZE, BLOCKS, DISTRICTS, PLACES, DESTS, rampHeight, NODES, EDGES, snap, findRoute, pathLen, nearestOnPath, pointAt, nextTurn } from './city.js';
 
 const PAL = { sky: '#0a1224', fog: '#0d1830', ground: '#10192b', road: '#1a2233', kerb: '#8f8a7a', cream: '#e8dcc0', lamp: '#ffb067', win: '#ffc27a', navy: '#16233f' };
 const ACCENT = '#FF5F1F';
 const ND = DISTRICTS.length;
+const RAMP_TOP = 1.85, RAMP_SLOPE = 1.8 / 7;
 const CAR_R = 1.25;
 const PR_CEIL = { high: 1.25, medium: 1.1, low: 0.85 };
 const rand = (seed) => () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
@@ -144,7 +146,7 @@ function buildCar() {
   return { car, rig, spin, steer, tail, body };
 }
 
-export function createOutside({ canvas, level, signs, carColor, onNear, onMode, onSpeed, onRoute }) {
+export function createOutside({ canvas, level, signs, carColor, onStunt, onNear, onMode, onSpeed, onRoute }) {
   let lv = level;
   const high = lv === 'high', low = lv === 'low';
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !low, powerPreference: 'high-performance' });
@@ -309,6 +311,8 @@ export function createOutside({ canvas, level, signs, carColor, onNear, onMode, 
     signPos.push({ sign: s, k: n, x: D.sx + Math.sin(D.rot) * 2, z: D.sz + Math.cos(D.rot) * 2 });
   });
   const lm = buildLandmarks({ bake, scene, colliders, signs, low });
+  const avoid = [[-10, ZE - 2.2, 8], ...lm.info.landmarks.map((l) => [l.x, l.z, 12]), ...DISTRICTS.map((D) => [D.sx, D.sz, 8]), ...DISTRICTS.flatMap((D) => [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => [D.cx + a * (B / 2 - 3), D.cz + b * (B / 2 - 3), 3]))];
+  const play = buildPlay({ scene, low, lampPos, avoid });
   for (const [mat, geos] of buckets) { const mg = mergeGeometries(geos, false); if (mg) scene.add(new THREE.Mesh(mg, mat)); geos.forEach((q) => q.dispose()); }
   if (!low) {
     const bc = document.createElement('canvas'); bc.width = 8; bc.height = 128; const bctx = bc.getContext('2d'), bg = bctx.createLinearGradient(0, 0, 0, 128);
@@ -382,7 +386,8 @@ export function createOutside({ canvas, level, signs, carColor, onNear, onMode, 
   const rear = new THREE.Mesh(new THREE.PlaneGeometry(5, 5), new THREE.MeshBasicMaterial({ map: radialTex('255,60,30'), transparent: true, opacity: 0.18, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
   rear.rotation.x = Math.PI / 2; rear.position.set(0, 0.07, -3); car.add(rear);
   if (high) { const sl = new THREE.SpotLight('#fff1c9', 160, 34, 0.55, 0.7, 1.5); sl.position.set(0, 0.8, 1.9); sl.target.position.set(0, 0, 14); car.add(sl, sl.target); }
-  const S = { x: -10, z: ZE - 2.2, h: Math.PI / 2, vx: 0, vz: 0, steer: 0 };
+  const S = { x: -10, z: ZE - 2.2, h: Math.PI / 2, vx: 0, vz: 0, steer: 0, y: 0, vy: 0, air: false };
+  let airT = 0, riseV = 0, bestAir = 0, lastAir = 0, pitch = 0; car.rotation.order = 'YXZ';
   const input = { left: 0, right: 0, go: 0, brake: 0 };
   let mode = 'walk', t0 = performance.now(), near = null, disposed = false, raf = 0, last = t0, speedShown = -1, frames = 0, ms = 0, spin = 0, rms = 0, roll = 0, fov = 60;
   let paused = false, wp = null, route = null, rt = 0, remShown = -1, pinned = -1, tick = 0;
@@ -423,6 +428,13 @@ export function createOutside({ canvas, level, signs, carColor, onNear, onMode, 
     S.h += S.steer * 2.1 * Math.min(1, Math.abs(vf) / 7) * Math.sign(vf || 1) * dt;
     S.vx = Math.sin(S.h) * vf - Math.cos(S.h) * vl; S.vz = Math.cos(S.h) * vf + Math.sin(S.h) * vl;
     S.x += S.vx * dt; S.z += S.vz * dt; collide();
+    // Height: the car follows a ramp up, leaves the top edge with the speed it was climbing at, and lands under gravity.
+    const g = rampHeight(S.x, S.z);
+    if (S.air) {
+      S.vy -= 12 * dt; S.y += S.vy * dt; airT += dt;
+      if (S.y <= g) { S.y = g; S.air = false; S.vy = 0; lastAir = airT; if (airT >= 0.5) { bestAir = Math.max(bestAir, airT); onStunt?.(airT, bestAir); } }
+    } else if (S.y - g > 0.35) { S.air = true; S.vy = Math.min(9, Math.max(0, riseV)); airT = 0; }
+    else { const y0 = S.y; S.y = g > S.y ? Math.min(g, S.y + 12 * dt) : g; riseV = S.y > y0 ? (S.y - y0) / dt : 0; }
   }
 
   // Waypoint and route. The route is the shortest road path from the car; it is rebuilt when the car leaves it.
@@ -456,8 +468,9 @@ export function createOutside({ canvas, level, signs, carColor, onNear, onMode, 
     if (disposed) return;
     raf = requestAnimationFrame(frame);
     const dt = Math.min(0.05, (now - last) / 1000); last = now; tick++;
-    if (mode === 'drive' && !paused) { frames++; ms += dt * 1000; sim(dt); }
-    car.position.set(S.x, 0, S.z); car.rotation.y = S.h;
+    if (mode === 'drive' && !paused) { frames++; ms += dt * 1000; sim(dt); play.update(dt, S); }
+    car.position.set(S.x, S.y, S.z); car.rotation.y = S.h;
+    { const sp0 = Math.hypot(S.vx, S.vz), want0 = S.air ? -Math.atan2(S.vy, Math.max(sp0, 6)) * 0.7 : (S.y > 0.05 && S.y < RAMP_TOP && !S.air ? -Math.atan(RAMP_SLOPE) : 0); pitch += (want0 - pitch) * Math.min(1, dt * 10); car.rotation.x = pitch; }
     const spd = Math.hypot(S.vx, S.vz), vf = S.vx * Math.sin(S.h) + S.vz * Math.cos(S.h), braking = mode === 'drive' && input.brake && vf > 0.5;
     spin += vf * dt / 0.36; C.spin.forEach((w) => { w.rotation.x = spin; });
     C.steer.forEach((p) => { p.rotation.y = S.steer * 0.45; });
@@ -469,7 +482,7 @@ export function createOutside({ canvas, level, signs, carColor, onNear, onMode, 
     if (mode === 'drive') {
       const k = 1 - Math.exp(-dt * 3.4), fx = Math.sin(S.h), fz = Math.cos(S.h);
       const tall = Math.min(1, Math.max(0, (1.1 - camera.aspect) / 0.6)); // portrait phones: pull the camera back and up
-      want.set(S.x - fx * (7.2 + 4.8 * tall), 3.1 + 2.2 * tall + spd * 0.03, S.z - fz * (7.2 + 4.8 * tall)); wantLook.set(S.x + fx * (5 + 3 * tall), 1.0, S.z + fz * (5 + 3 * tall));
+      want.set(S.x - fx * (7.2 + 4.8 * tall), 3.1 + 2.2 * tall + spd * 0.03 + S.y * 0.8, S.z - fz * (7.2 + 4.8 * tall)); wantLook.set(S.x + fx * (5 + 3 * tall), 1.0, S.z + fz * (5 + 3 * tall));
       camPos.lerp(want, k); camLook.lerp(wantLook, Math.min(1, k * 1.4));
       const tf = 60 + 9 * Math.min(1, spd / 26); fov += (tf - fov) * Math.min(1, dt * 3);
       if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
@@ -529,6 +542,9 @@ export function createOutside({ canvas, level, signs, carColor, onNear, onMode, 
     },
     navDebug(hide) { if (hide) { chev.visible = false; pin.visible = false; } return { chevrons: chev.visible ? chev.count : 0, pin: pin.visible, pts: chevVis.map((q) => ({ ...q })), cam: { x: camPos.x, z: camPos.z } }; },
     landmarkInfo() { return lm.info; },
+    propInfo() { return play.info(); },
+    playStats() { return { bestAir, lastAir, props: play.count, knocked: play.knockedCount() }; },
+    agePropsForTest(sec) { play.ageAll(sec); },
     setCarColor: paintCar,
     carColor() { return '#' + C.body.color.getHexString(); },
     lampAt(n) { const q = lampPos[n]; return q ? { x: q[0], z: q[1] } : null; },

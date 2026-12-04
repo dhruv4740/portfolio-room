@@ -124,3 +124,15 @@ export function nextTurn(pts, along) {
   }
   return { type: 'arrive', dist: Math.max(0, Math.round((cum[cum.length - 1] - along) / 10) * 10) };
 }
+
+// Stunt ramps on straight road stretches, in the middle of the road so the lamps at the kerbs stay clear. h is the travel direction up the ramp.
+export const RAMP = { L: 7, W: 5, H: 1.8 };
+export const RAMPS = [[-71.5, -29.5, Math.PI / 2], [46.5, 29.5, -Math.PI / 2], [0, -42, 0], [59, 42, Math.PI], [60, 88.5, Math.PI / 2], [-59, 17, 0]].map(([x, z, h]) => ({ x, z, h }));
+// Height of the ramp surface under (x, z), or 0 off the ramps.
+export function rampHeight(x, z) {
+  for (const r of RAMPS) {
+    const dx = x - r.x, dz = z - r.z, u = dx * Math.sin(r.h) + dz * Math.cos(r.h) + RAMP.L / 2, lat = dx * Math.cos(r.h) - dz * Math.sin(r.h);
+    if (u >= 0 && u <= RAMP.L && Math.abs(lat) <= RAMP.W / 2) return RAMP.H * u / RAMP.L;
+  }
+  return 0;
+}
