@@ -21,8 +21,27 @@ export const DISTRICTS = [
   const cx = BX[d.bi], cz = BZ[d.bj], [fx, fz] = FRONT[d.front];
   return { ...d, k, cx, cz, rot: ROT[d.front], sx: cx + fx * (B / 2 - 1.2), sz: cz + fz * (B / 2 - 1.2), tx: cx + fx * (B / 2 + R / 2), tz: cz + fz * (B / 2 + R / 2) };
 });
+
+// Places that are not projects. Each has a building at the road edge of a free block and a stop point on the road in front of it.
+// `home` is the room's own building on the south ring. The pin sits on the building, the stop point is where the car parks.
+const PLACE_DEFS = [
+  { id: 'resume', name: 'Résumé office', bi: 0, bj: 1, front: 'S' },
+  { id: 'post', name: 'Post office', bi: 1, bj: 0, front: 'S' },
+  { id: 'ask', name: 'Ask kiosk', bi: 1, bj: 2, front: 'N' },
+  { id: 'garage', name: 'Garage', bi: 2, bj: 1, front: 'N' },
+];
+export const PLACES = [
+  ...PLACE_DEFS.map((d) => {
+    const cx = BX[d.bi], cz = BZ[d.bj], [fx, fz] = FRONT[d.front];
+    return { ...d, cx, cz, rot: ROT[d.front], px: cx, pz: cz + fz * (B / 2 - 6), tx: cx, tz: cz + fz * (B / 2 + R / 2) };
+  }),
+  { id: 'home', name: 'Home', home: true, cx: 4, cz: ZE + 9, rot: Math.PI, px: 4, pz: ZE - 4, tx: 4, tz: ZE - 2.2 },
+];
+// Every place the map can route to: the 5 project districts first, then the places.
+export const DESTS = [...DISTRICTS.map((d) => ({ ...d, name: null, px: d.cx, pz: d.cz })), ...PLACES.map((p, i) => ({ ...p, k: DISTRICTS.length + i }))];
+export const isPlaceBlock = (bi, bj) => PLACES.some((p) => p.bi === bi && p.bj === bj);
 export const isPlaza = (bi, bj) => DISTRICTS.some((d) => d.bi === bi && d.bj === bj);
-export const BLOCKS = BX.flatMap((cx, bi) => BZ.map((cz, bj) => ({ bi, bj, cx, cz, plaza: isPlaza(bi, bj) })));
+export const BLOCKS = BX.flatMap((cx, bi) => BZ.map((cz, bj) => ({ bi, bj, cx, cz, plaza: isPlaza(bi, bj), place: PLACES.find((p) => p.bi === bi && p.bj === bj) || null })));
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const nid = (i, j) => i + 5 * j;

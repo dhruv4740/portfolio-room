@@ -1,5 +1,5 @@
 // 2D canvas drawing for the circular minimap and the full city map. No three.js; reads the car state and the current route.
-import { B, XS, ZS, XE, ZE, BLOCKS, DISTRICTS } from './city.js';
+import { B, XS, ZS, XE, ZE, BLOCKS, DISTRICTS, PLACES } from './city.js';
 
 const ACCENT = '#FF5F1F';
 const COL = { road: '#3a4560', block: '#171e31', plaza: '#4a2a1c', bg: '#0b1222', rim: '#e8dcc0' };
@@ -25,6 +25,19 @@ function pin(ctx, x, y, r, label) {
   ctx.fillStyle = ACCENT; ctx.strokeStyle = '#0b1222'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.stroke();
   if (label) { ctx.fillStyle = '#0b1222'; ctx.font = `700 ${Math.round(r * 1.25)}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(label, x, y + 0.5); }
 }
+
+// Place icon: a teal disc with a small white glyph, so it never reads as one of the numbered orange project pins.
+function placeIcon(ctx, id, x, y, r) {
+  ctx.save(); ctx.translate(x, y); ctx.fillStyle = '#2aa9a0'; ctx.strokeStyle = '#0b1222'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fill(); ctx.stroke();
+  const u = r / 10; ctx.scale(u, u); ctx.fillStyle = '#fff'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.6; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  if (id === 'resume') { ctx.beginPath(); ctx.rect(-4, -5.5, 8, 11); ctx.stroke(); ctx.beginPath(); ctx.moveTo(-2, -2); ctx.lineTo(2, -2); ctx.moveTo(-2, 0.5); ctx.lineTo(2, 0.5); ctx.moveTo(-2, 3); ctx.lineTo(1, 3); ctx.stroke(); }
+  else if (id === 'post') { ctx.beginPath(); ctx.rect(-5.5, -4, 11, 8); ctx.stroke(); ctx.beginPath(); ctx.moveTo(-5.5, -4); ctx.lineTo(0, 1); ctx.lineTo(5.5, -4); ctx.stroke(); }
+  else if (id === 'ask') { ctx.beginPath(); ctx.moveTo(-5.5, -4.5); ctx.lineTo(5.5, -4.5); ctx.lineTo(5.5, 2.5); ctx.lineTo(0, 2.5); ctx.lineTo(-3, 6); ctx.lineTo(-3, 2.5); ctx.lineTo(-5.5, 2.5); ctx.closePath(); ctx.stroke(); ctx.beginPath(); ctx.arc(0, -1, 0.9, 0, 7); ctx.fill(); }
+  else if (id === 'garage') { ctx.beginPath(); ctx.moveTo(-6, 3); ctx.lineTo(-5, -1); ctx.lineTo(-2.5, -3.5); ctx.lineTo(2.5, -3.5); ctx.lineTo(5, -1); ctx.lineTo(6, 3); ctx.closePath(); ctx.stroke(); ctx.beginPath(); ctx.arc(-3, 3.5, 1.6, 0, 7); ctx.arc(3, 3.5, 1.6, 0, 7); ctx.fill(); }
+  else { ctx.beginPath(); ctx.moveTo(-6, 0); ctx.lineTo(0, -6); ctx.lineTo(6, 0); ctx.lineTo(4.5, 0); ctx.lineTo(4.5, 5); ctx.lineTo(-4.5, 5); ctx.lineTo(-4.5, 0); ctx.closePath(); ctx.stroke(); }
+  ctx.restore();
+}
+export { placeIcon };
 function waypointMark(ctx, x, y, r) {
   ctx.fillStyle = '#fff3d6'; ctx.strokeStyle = ACCENT; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath(); ctx.fill(); ctx.stroke();
 }
@@ -57,6 +70,8 @@ export function drawMini(canvas, S, info) {
     });
     if (e) edge.push({ k: D.k, x: e[0] / px, y: e[1] / px });
   }
+  let shown = 0;
+  for (const P of PLACES) { const e = mark(P.px, P.pz, 6, (x, y, r, out) => { if (!out) { placeIcon(ctx, P.id, x, y, r); shown++; } }); void e; }
   if (info?.wp) mark(info.wp.x, info.wp.z, 6, (x, y, r) => waypointMark(ctx, x, y, r));
   ctx.translate(c, c); arrow(ctx, 8); ctx.restore();
   ctx.strokeStyle = COL.rim; ctx.globalAlpha = 0.7; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(c, c, rad, 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
@@ -64,7 +79,7 @@ export function drawMini(canvas, S, info) {
   const nx = c + Math.sin(th) * rad, ny = c - Math.cos(th) * rad;
   ctx.fillStyle = COL.rim; ctx.font = `700 ${Math.round(px * 0.075)}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText('N', c + (nx - c) * 0.86, c + (ny - c) * 0.86);
-  canvas.dataset.view = view.toFixed(1); canvas.dataset.edge = JSON.stringify(edge);
+  canvas.dataset.view = view.toFixed(1); canvas.dataset.edge = JSON.stringify(edge); canvas.dataset.places = String(shown);
 }
 
 // Whole city. Returns the transform so clicks can be mapped back to world metres.
@@ -79,6 +94,7 @@ export function drawFull(canvas, S, info) {
   ctx.setLineDash([]); ctx.globalAlpha = 1; routeLine(ctx, info?.pts, 4, s); ctx.restore();
   const dpr = canvas.width / (canvas.clientWidth || canvas.width), pr = 11 * dpr;
   for (const D of DISTRICTS) pin(ctx, ox + D.cx * s, oz + D.cz * s, pr, String(D.k + 1));
+  for (const P of PLACES) placeIcon(ctx, P.id, ox + P.px * s, oz + P.pz * s, pr);
   if (info?.wp) waypointMark(ctx, ox + info.wp.x * s, oz + info.wp.z * s, pr * 0.8);
   ctx.save(); ctx.translate(ox + S.x * s, oz + S.z * s); ctx.rotate(Math.PI - S.h); arrow(ctx, 9 * dpr); ctx.restore();
 }

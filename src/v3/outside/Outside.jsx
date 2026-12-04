@@ -3,12 +3,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createOutside } from './outsideScene.js';
 import { drawMini, drawFull, mapToWorld, mapTransform } from './minimap.js';
-import { DISTRICTS, XE, ZE } from './city.js';
-import { experience, projects, projectSlugs } from '../content/index.js';
+import { DISTRICTS, PLACES, DESTS, XE, ZE } from './city.js';
+import { experience, projects, projectSlugs, contact } from '../content/index.js';
 
 const TOUCH = () => typeof window !== 'undefined' && window.matchMedia?.('(pointer:coarse)').matches;
 const PREVIEWS = ['focuslock', 'expense', 'darksentinel'];
 const introSeen = () => { try { return sessionStorage.getItem('v3:outside-intro') === '1'; } catch { return false; } };
+const CAR_COLORS = [['Cream', '#f6e3b0'], ['Teal', '#2fb5a8'], ['Red', '#d6453a'], ['Blue', '#3f6fd8'], ['Violet', '#8a63d2']];
+const carIdx = () => { try { const n = parseInt(sessionStorage.getItem('v3:outside-car') || '0', 10); return n >= 0 && n < CAR_COLORS.length ? n : 0; } catch { return 0; } };
+// What each place says and does. Résumé and post office open a small card; the others act straight away.
+const PLACE_UI = {
+  resume: { key: 'see my résumé', btn: 'See my résumé', line: 'My résumé is one page.', links: () => [[contact.resume, 'Open résumé']] },
+  post: { key: 'visit the post office', btn: 'Visit the post office', line: 'Write to me here.', links: () => [[`mailto:${contact.email}`, contact.email]] },
+  ask: { key: 'ask about Dhruv', btn: 'Ask about Dhruv' },
+  garage: { key: 'change your car colour', btn: 'Change car colour' },
+  home: { key: 'go back inside', btn: 'Go back inside' },
+};
 const levelNow = () => window.__perfGovernor?.getState?.().level || 'medium';
 
 function useSigns() {
@@ -41,10 +51,12 @@ export default function Outside({ onExit }) {
   const [intro, setIntro] = useState(() => !introSeen());
   const [panel, setPanel] = useState(null);
   const [found, setFound] = useState(0);
+  const [askOpen, setAskOpen] = useState(false);
+  const colorIdx = useRef(carIdx()), askRef = useRef(false);
   const foundSet = useRef(new Set()), nearRef = useRef(null), introRef = useRef(false), panelRef = useRef(null);
   const mini = useRef(null), full = useRef(null), firstDest = useRef(null);
   const modeRef = useRef(mode), mapRef = useRef(false), toastT = useRef(0);
-  modeRef.current = mode; mapRef.current = mapOpen; introRef.current = intro; panelRef.current = panel; nearRef.current = near;
+  modeRef.current = mode; mapRef.current = mapOpen; introRef.current = intro; askRef.current = askOpen; panelRef.current = panel; nearRef.current = near;
 
   const showToast = useCallback((text) => {
     clearTimeout(toastT.current); setToast({ text, id: Date.now() });
@@ -60,19 +72,30 @@ export default function Outside({ onExit }) {
   // The first time a district is reached it counts as found.
   const onNear = useCallback((s) => {
     setNear(s);
-    if (!s || foundSet.current.has(s.slug)) return;
+    if (!s || s.place || foundSet.current.has(s.slug)) return;
     foundSet.current.add(s.slug); setFound(foundSet.current.size);
     showToast(foundSet.current.size >= DISTRICTS.length ? 'All found. Open the map to see them again.' : `Found ${s.title}`);
   }, [showToast]);
 
   // One scene per quality level, so Low really has fewer lamps and lights.
   useEffect(() => {
-    const scene = createOutside({ canvas: canvas.current, level, signs, onNear: onNear, onMode: setMode, onSpeed: setSpeed, onRoute: setRoute });
+    const scene = createOutside({ canvas: canvas.current, level, signs, carColor: CAR_COLORS[colorIdx.current][1], onNear: onNear, onMode: setMode, onSpeed: setSpeed, onRoute: setRoute });
     api.current = scene; window.__outside = scene;
     return () => { scene.dispose(); if (window.__outside === scene) window.__outside = null; api.current = null; };
   }, [level, signs, showToast, onNear]);
 
-  useEffect(() => { api.current?.setPaused(mapOpen || !!panel || intro); }, [mapOpen, panel, intro, level]);
+  useEffect(() => { api.current?.setPaused(mapOpen || !!panel || intro || askOpen); }, [mapOpen, panel, intro, askOpen, level]);
+  // The Ask panel is the site's own. While it is open the car waits and the keys belong to it.
+  useEffect(() => {
+    let wasOpen = 0;
+    const id = setInterval(() => {
+      const open = !!document.getElementById('ask-card')?.classList.contains('open'); setAskOpen(open);
+      if (open) wasOpen = Date.now();
+      // Closing Ask hands focus back to its pill. For a moment after that, give the keys back to the car.
+      else if (wasOpen && Date.now() - wasOpen < 2000) { const a = document.activeElement; if (a instanceof HTMLInputElement && a.closest('#ask-pill')) a.blur(); }
+    }, 150);
+    return () => clearInterval(id);
+  }, []);
   useEffect(() => { if (mapOpen) firstDest.current?.focus(); }, [mapOpen]);
   useEffect(() => () => clearTimeout(toastT.current), []);
 
@@ -93,21 +116,38 @@ export default function Outside({ onExit }) {
   const mapClick = (e) => {
     const c = full.current, a = api.current; if (!c || !a) return;
     const rc = c.getBoundingClientRect(), k = c.width / rc.width, px = (e.clientX - rc.left) * k, py = (e.clientY - rc.top) * k, { s, ox, oz } = mapTransform(c);
-    for (const D of DISTRICTS) if (Math.hypot(ox + D.cx * s - px, oz + D.cz * s - py) < 18 * k) { goTo(D.k); return; }
+    for (const D of DESTS) if (Math.hypot(ox + D.px * s - px, oz + D.pz * s - py) < 18 * k) { goTo(D.k); return; }
     const w = mapToWorld(c, px, py);
     if (Math.abs(w.x) <= XE + 10 && Math.abs(w.z) <= ZE + 10) a.setWaypoint(w.x, w.z);
   };
 
   const drive = useCallback(() => { api.current?.drive(); }, []);
   const startDriving = useCallback(() => { try { sessionStorage.setItem('v3:outside-intro', '1'); } catch { /* storage blocked */ } setIntro(false); drive(); }, [drive]);
-  const openProject = useCallback(() => { const s = nearRef.current; if (s && modeRef.current === 'drive') { if (api.current) Object.keys(api.current.input).forEach((k) => { api.current.input[k] = 0; }); setPanel(s); } }, []);
+  const openProject = useCallback(() => {
+    const s = nearRef.current; if (!s || modeRef.current !== 'drive') return;
+    if (api.current) Object.keys(api.current.input).forEach((k) => { api.current.input[k] = 0; });
+    if (!s.place) { setPanel(s); return; }
+    const ui = PLACE_UI[s.id];
+    if (s.id === 'home') { onExit(); return; }
+    if (s.id === 'garage') {
+      colorIdx.current = (colorIdx.current + 1) % CAR_COLORS.length; const [name, hex] = CAR_COLORS[colorIdx.current];
+      try { sessionStorage.setItem('v3:outside-car', String(colorIdx.current)); } catch { /* storage blocked */ }
+      api.current?.setCarColor(hex); showToast(`Car colour ${name}`); return;
+    }
+    if (s.id === 'ask') {
+      const f = document.getElementById('ask-pill');
+      if (f) f.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); else showToast('Ask is not ready yet');
+      return;
+    }
+    setPanel({ place: true, id: s.id, title: s.title, level: 'PLACE', line: ui.line, facts: [], image: '', links: ui.links() });
+  }, [onExit, showToast]);
 
   useEffect(() => {
     document.body.dataset.outside = '1';
     const KEYS = { ArrowUp: 'go', w: 'go', W: 'go', ArrowDown: 'brake', s: 'brake', S: 'brake', ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right' };
     const typing = (t) => t instanceof Element && t.closest('input,textarea,select,[contenteditable]');
     const down = (e) => {
-      if (typing(e.target)) return;
+      if (typing(e.target) || askRef.current || document.getElementById('ask-card')?.classList.contains('open')) return;
       if (introRef.current && (e.key === 'Enter' || e.key === ' ' || e.key === 'e' || e.key === 'E')) { e.preventDefault(); e.stopImmediatePropagation(); startDriving(); return; }
       if (e.key === 'Escape') {
         if (document.querySelector('.gfx-panel')) return; // the graphics panel closes itself first
@@ -150,6 +190,7 @@ export default function Outside({ onExit }) {
           <div className="outside-panel-card outside-intro-card">
             <h2>Welcome to my city</h2>
             <p className="outside-intro-goal">Find my {DISTRICTS.length} projects. They are marked on your map.</p>
+            <p className="outside-intro-goal">Teal icons are places to stop at.</p>
             <dl className="outside-keys">
               {touch ? (<>
                 <dt>On-screen pads</dt><dd>Drive</dd>
@@ -196,7 +237,13 @@ export default function Outside({ onExit }) {
                   <li key={s.slug}><button type="button" ref={k === 0 ? firstDest : null} className="btn btn-secondary" data-testid={`map-dest-${k}`} onClick={() => goTo(k)}><span className="outside-num">{k + 1}</span>{s.title}</button></li>
                 ))}
               </ul>
-              <p className="outside-map-note" data-testid="outside-map-note">{route ? `Route set, ${route.remaining} m` : `Pick a district, or ${touch ? 'tap' : 'click'} a road to set a waypoint`}</p>
+              <h2>Places</h2>
+              <ul className="outside-places">
+                {PLACES.map((p) => (
+                  <li key={p.id}><button type="button" className="btn btn-secondary" data-testid={`map-place-${p.id}`} onClick={() => goTo(DESTS.findIndex((d) => d.id === p.id))}><span className="outside-num outside-num-place" aria-hidden="true" />{p.name}</button></li>
+                ))}
+              </ul>
+              <p className="outside-map-note" data-testid="outside-map-note">{route ? `Route set, ${route.remaining} m` : `Pick a place, or ${touch ? 'tap' : 'click'} a road to set a waypoint`}</p>
               <div className="outside-map-actions">
                 <button type="button" className="btn btn-secondary" disabled={!route} onClick={() => api.current?.clearWaypoint()}>Clear route</button>
                 <button type="button" className="btn btn-primary" data-testid="outside-map-close" onClick={() => setMapOpen(false)}>Close</button>
@@ -214,8 +261,8 @@ export default function Outside({ onExit }) {
       {near && !panel && mode === 'drive' && !mapOpen && !intro && (
         <div className="outside-prompt" data-testid="outside-prompt" aria-live="polite">
           {touch
-            ? <button type="button" className="btn btn-primary" data-testid="outside-open" onClick={openProject}>Open {near.title}</button>
-            : <p>Press <kbd>E</kbd> to open {near.title}</p>}
+            ? <button type="button" className="btn btn-primary" data-testid="outside-open" onClick={openProject}>{near.place ? PLACE_UI[near.id].btn : `Open ${near.title}`}</button>
+            : <p>Press <kbd>E</kbd> to {near.place ? PLACE_UI[near.id].key : `open ${near.title}`}</p>}
         </div>
       )}
       {panel && (
@@ -227,10 +274,10 @@ export default function Outside({ onExit }) {
             {panel.image && <img className="outside-panel-img" src={panel.image} alt={`${panel.title} screenshots`} onError={(e) => { e.currentTarget.style.display = 'none'; }} />}
             {panel.facts.length > 0 && <ul className="outside-facts">{panel.facts.map((f) => <li key={f}>{f}</li>)}</ul>}
             <div className="outside-panel-links">
-              {panel.links.map(([href, label]) => <a key={label} className="btn btn-secondary" href={href} target="_blank" rel="noreferrer">{label}</a>)}
+              {panel.links.map(([href, label]) => <a key={label} className="btn btn-secondary" data-testid={panel.place ? `place-link-${panel.id}` : undefined} href={href} {...(href.startsWith('mailto:') ? {} : { target: '_blank', rel: 'noreferrer' })}>{label}</a>)}
               <button type="button" className="btn btn-primary" data-testid="outside-panel-close" autoFocus onClick={() => setPanel(null)}>Close</button>
             </div>
-            <a className="outside-fullpage" data-testid="outside-fullpage" href={`/projects/${panel.slug}/`} target="_blank" rel="noreferrer">Full page</a>
+            {!panel.place && <a className="outside-fullpage" data-testid="outside-fullpage" href={`/projects/${panel.slug}/`} target="_blank" rel="noreferrer">Full page</a>}
           </div>
         </div>
       )}
@@ -241,7 +288,7 @@ export default function Outside({ onExit }) {
 
 const CSS = `
 body[data-outside] .escape-link { display:none !important; }
-@media (pointer:coarse) { body[data-outside] #ask-pill-root, body[data-outside] #ask-wrap { display:none !important; } }
+@media (pointer:coarse) { body[data-outside] #ask-wrap:not(.morph) { visibility:hidden; pointer-events:none; } }
 .outside-root { position:fixed; inset:0; z-index:calc(var(--z-panel) + 3); background:#000; color:var(--bone,#e8dcc0); font-family:var(--font-display, system-ui, sans-serif); touch-action:none; user-select:none; -webkit-user-select:none; }
 .outside-canvas { position:absolute; inset:0; width:100%; height:100%; display:block; }
 .outside-back { position:absolute; top:12px; left:12px; }
@@ -286,6 +333,8 @@ kbd { display:inline-block; min-width:22px; padding:1px 6px; margin-right:3px; b
 .outside-map-side ul { list-style:none; margin:0; padding:0; display:grid; gap:8px; }
 .outside-map-side .btn { width:100%; justify-content:flex-start; gap:10px; text-align:left; }
 .outside-num { flex:none; width:22px; height:22px; border-radius:50%; background:#FF5F1F; color:#0b1222; font:700 13px/22px system-ui, sans-serif; text-align:center; }
+.outside-num-place { background:#2aa9a0; }
+.outside-places { grid-template-columns:1fr 1fr; }
 .outside-map-note { margin:0; font:400 13px/1.4 system-ui, sans-serif; }
 .outside-map-actions { display:flex; gap:10px; }
 @media (max-width:640px) {
@@ -304,6 +353,7 @@ kbd { display:inline-block; min-width:22px; padding:1px 6px; margin-right:3px; b
   .outside-map-body { flex-direction:column; align-items:center; }
   .outside-map-canvas { width:100%; }
   .outside-map-side { width:100%; }
+  .outside-places { grid-template-columns:1fr; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .outside-root { animation:outside-in .28s ease-out both; }

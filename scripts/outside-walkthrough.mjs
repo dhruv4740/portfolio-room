@@ -61,6 +61,8 @@ async function features(p, tag, shot) {
     }
     return { ok, n, total: first.total };
   }, frac);
+  let badMax = 0, seenN = 0; for (let n = 0; n < 6; n++) { const c = await chevBad(p); badMax = Math.max(badMax, c.bad); seenN = Math.max(seenN, c.n); await p.keyboard.down('ArrowUp'); await p.waitForTimeout(250); await p.keyboard.up('ArrowUp'); }
+  must(seenN > 0 && badMax === 0, `${tag} no chevron behind the car or within 7 m of the camera while driving (${seenN} drawn, ${badMax} bad)`);
   const half = await follow(0.45); await p.waitForTimeout(300); await shot('7-route');
   const t1 = await turnEl.textContent().catch(() => ''); must(t1 !== t0 && t1.length > 0, `${tag} turn instruction changes along the route: "${t0}" -> "${t1}"`);
   must(half.ok && (await info()).remaining < half.total * 0.7, `${tag} remaining distance falls along the route`);
@@ -105,7 +107,7 @@ async function features(p, tag, shot) {
   await p.locator('[data-testid="outside-toast"]').waitFor({ timeout: 3000 });
   must(/Found/.test(await p.locator('[data-testid="outside-toast"]').textContent()), `${tag} found toast: ${await p.locator('[data-testid="outside-toast"]').textContent()}`);
   must(/found 3\/5/i.test(await p.locator('[data-testid="outside-found"]').textContent()), `${tag} counter ticks to 3/5 (2 earlier plus this one)`);
-  await p.evaluate(() => { const s = window.__outside.state; s.x = -88.5; s.z = 20; s.vx = s.vz = 0; }); await p.waitForTimeout(300);
+  await p.evaluate(() => { const s = window.__outside.state; s.x = -59; s.z = 10; s.vx = s.vz = 0; }); await p.waitForTimeout(300);
   must(!(await p.locator('[data-testid="outside-prompt"]').count()), `${tag} prompt clears when leaving the plaza`);
   await p.evaluate(() => { const s = window.__outside.state; s.x = -88.5; s.z = 59; s.vx = s.vz = 0; }); await p.waitForTimeout(300);
   must(/found 3\/5/i.test(await p.locator('[data-testid="outside-found"]').textContent()), `${tag} re-entering does not count twice`);
@@ -129,7 +131,8 @@ async function phoneMap(p, shot) {
     const q2 = { route: '[data-testid="outside-route"]', turn: '[data-testid="outside-turn"]', speed: '[data-testid="outside-speed"]', mini: '[data-testid="outside-minimap"]', back: '[data-testid="outside-back"]', found: '[data-testid="outside-found"]', gear: '.gfx-gear', padL: '.outside-pad-l', padR: '.outside-pad-r' }, bb = {};
     for (const [k, q] of Object.entries(q2)) { const l = p.locator(q).first(); if (await l.count() && await l.isVisible()) bb[k] = await l.boundingBox(); }
     const nm = Object.keys(bb), bad2 = []; for (let i = 0; i < nm.length; i++) for (let j = i + 1; j < nm.length; j++) { const a = bb[nm[i]], c = bb[nm[j]]; if (a.x < c.x + c.width && a.x + a.width > c.x && a.y < c.y + c.height && a.y + a.height > c.y) bad2.push(nm[i] + '/' + nm[j]); }
-    must(bb.route && bb.turn && bb.speed && !bad2.length, '390 no HUD overlaps while routed (' + nm.join(',') + ') ' + bad2.join(' ')); }
+    must(bb.route && bb.turn && bb.speed && !bad2.length, '390 no HUD overlaps while routed (' + nm.join(',') + ') ' + bad2.join(' '));
+    const cb = await chevBad(p); must(cb.bad === 0, `390 no chevron behind the car or under the camera on the phone route (${cb.n} drawn)`); }
   await p.evaluate(() => { const o = window.__outside, s = o.state; o.setWaypoint(0, 0, 1); s.x = -80; s.z = -29.5; s.h = -Math.PI / 2; s.vx = s.vz = 0; });
   await p.locator('[data-testid="outside-open"]').waitFor({ timeout: 4000 }); await p.waitForTimeout(800); await shot('10-phone-route');
   const sel = { back: '[data-testid="outside-back"]', gear: '.gfx-gear', minimap: '[data-testid="outside-minimap"]', route: '[data-testid="outside-route"]', speed: '[data-testid="outside-speed"]', found: '[data-testid="outside-found"]', card: '[data-testid="outside-open"]', padL: '.outside-pad-l', padR: '.outside-pad-r', ask: '#ask-pill-root, #ask-wrap' };
@@ -146,6 +149,73 @@ async function phoneMap(p, shot) {
   await p.evaluate(() => window.__outside.clearWaypoint());
 }
 
+
+// Chevrons that are behind the car or right next to the camera must not be drawn (slack of 1 m on both limits, since the car moves between frames).
+const chevBad = (p) => p.evaluate(() => { const o = window.__outside, nd = o.navDebug(), s = o.state, fx = Math.sin(s.h), fz = Math.cos(s.h); return { n: nd.pts.length, bad: nd.pts.filter((q) => (q.x - s.x) * fx + (q.z - s.z) * fz < 4 || Math.hypot(q.x - nd.cam.x, q.z - nd.cam.z) < 7).length }; });
+const STOP = { resume: [-88.5, 29.5], post: [-29.5, -29.5], ask: [-29.5, 29.5], garage: [29.5, -29.5], home: [4, 92.3] };
+const VERB = { resume: /résumé/i, post: /post office/i, ask: /ask about dhruv/i, garage: /car colour/i, home: /back inside/i };
+// Landmarks and places: they exist, are on the map list, show a prompt when stopped there, and each action works.
+async function placeChecks(p, tag, touch, withHome) {
+  const li = await p.evaluate(() => window.__outside.landmarkInfo());
+  must(li.landmarks.length === 5 && li.landmarks.every((l) => l.name && Number.isFinite(l.x)), `${tag} 5 project landmarks exist: ${li.landmarks.map((l) => l.name).join(', ')}`);
+  must(li.places.length === 5 && ['resume', 'post', 'ask', 'garage', 'home'].every((id) => li.places.some((q) => q.id === id)), `${tag} 5 place buildings exist: ${li.places.map((q) => q.id).join(', ')}`);
+  must(!li.landmarks.some((l) => /crisiswatch/i.test(l.name)), `${tag} no landmark shows the old CrisisWatch name`);
+  if (touch) await p.locator('[data-testid="outside-minimap"]').tap(); else await p.keyboard.press('m');
+  await p.locator('[data-testid="outside-map"]').waitFor({ timeout: 3000 });
+  for (const id of Object.keys(STOP)) must((await p.locator(`[data-testid="map-place-${id}"]`).count()) === 1, `${tag} map list has ${id}`);
+  must((await p.locator('.outside-map-side').first().textContent()).includes('Places'), `${tag} map list has a Places heading`);
+  const px = await p.evaluate(() => { const c = document.querySelector('[data-testid="outside-map-canvas"]'); return c.width; });
+  must(px > 0, `${tag} full map drawn with place icons (${px} px)`);
+  await p.locator('[data-testid="map-place-garage"]').scrollIntoViewIfNeeded(); await (touch ? p.locator('[data-testid="map-place-garage"]').tap() : p.locator('[data-testid="map-place-garage"]').click());
+  const ri = await p.evaluate(() => window.__outside.routeInfo()); must(ri.wp && ri.wp.d === 8 && ri.total > 20, `${tag} Garage button routes to the garage (${Math.round(ri.total)} m)`);
+  if (touch) await p.locator('[data-testid="outside-map-close"]').tap(); else await p.keyboard.press('m');
+  await p.evaluate(() => window.__outside.clearWaypoint()); await p.waitForTimeout(300);
+  const foundBefore = await p.locator('[data-testid="outside-found"]').textContent();
+  const stop = (id) => p.evaluate(([x, z]) => { const s = window.__outside.state; Object.assign(s, { x, z, h: Math.PI / 2, vx: 0, vz: 0 }); }, STOP[id]);
+  const prompt = touch ? p.locator('[data-testid="outside-open"]') : p.locator('[data-testid="outside-prompt"]');
+  const act = async () => { if (touch) await p.locator('[data-testid="outside-open"]').tap(); else await p.keyboard.press('e'); };
+  const away = async () => { await p.evaluate(() => { const s = window.__outside.state; Object.assign(s, { x: -10, z: 29.5, vx: 0, vz: 0 }); }); await p.waitForTimeout(250); };
+  for (const id of ['resume', 'post', 'ask', 'garage']) {
+    await away(); await stop(id); await prompt.waitFor({ timeout: 3000 });
+    const tx = await prompt.textContent(); must(VERB[id].test(tx) && !/[—:]/.test(tx), `${tag} ${id} prompt appears when stopped there: "${tx}"`);
+    must((await p.locator('[data-testid="outside-found"]').textContent()) === foundBefore, `${tag} ${id} does not change the projects counter`);
+    if (id === 'resume') await shotRef.fn?.('place-prompt');
+    if (id === 'resume' || id === 'post') {
+      await act(); await p.locator('[data-testid="outside-panel"]').waitFor({ timeout: 3000 });
+      const a = p.locator(`[data-testid="place-link-${id}"]`), href = await a.getAttribute('href'), txt = await p.locator('[data-testid="outside-panel"]').textContent();
+      if (id === 'resume') must(/\/resume\.pdf$/.test(href) && (await a.getAttribute('target')) === '_blank', `${tag} résumé office links the site résumé (${href})`);
+      else must(href === 'mailto:hello@dhruvkothari.com' && /hello@dhruvkothari\.com/.test(txt) && !/gmail/i.test(txt + href), `${tag} post office shows hello@dhruvkothari.com with a mailto link (${href})`);
+      must(!/[—]/.test(txt) && !(await p.locator('[data-testid="outside-fullpage"]').count()), `${tag} ${id} card has no project page link and no em dash`);
+      if (touch) await p.locator('[data-testid="outside-panel-close"]').tap(); else await p.keyboard.press('Escape'); await p.waitForTimeout(250);
+    }
+    if (id === 'ask') {
+      await act(); await p.waitForFunction(() => document.getElementById('ask-card')?.classList.contains('open'), null, { timeout: 4000 });
+      must(true, `${tag} Ask kiosk opens the Ask about Dhruv chat`);
+      await p.waitForTimeout(700); const xa = await p.evaluate(() => window.__outside.state.x); await p.waitForTimeout(500);
+      must(Math.abs((await p.evaluate(() => window.__outside.state.x)) - xa) < 0.2 && (await p.locator('[data-testid="outside"]').count()) === 1, `${tag} the car waits while Ask is open and the scene stays`);
+      if (touch) await p.locator('#ask-card .x').tap(); else await p.keyboard.press('Escape');
+      await p.waitForFunction(() => !document.getElementById('ask-card')?.classList.contains('open'), null, { timeout: 4000 }); await p.waitForTimeout(500);
+      must((await p.locator('[data-testid="outside"]').count()) === 1, `${tag} closing Ask stays outside`);
+      await p.waitForTimeout(1200);
+    }
+    if (id === 'garage') {
+      const c0 = await p.evaluate(() => window.__outside.carColor()), seen = [c0];
+      for (let n = 0; n < 5; n++) { await act(); await p.waitForTimeout(150); seen.push(await p.evaluate(() => window.__outside.carColor())); }
+      must(seen[1] !== c0 && new Set(seen.slice(0, 5)).size === 5 && seen[5] === c0, `${tag} garage cycles 5 car colours and wraps (${seen.join(' ')})`);
+      must((await p.evaluate(() => sessionStorage.getItem('v3:outside-car'))) === '0', `${tag} car colour is remembered for the visit`);
+      await act(); await p.waitForTimeout(150); if (shotRef.fn) await shotRef.fn('place-garage-colour');
+    }
+  }
+  if (withHome) {
+    await away(); await stop('home'); await prompt.waitFor({ timeout: 3000 });
+    must(VERB.home.test(await prompt.textContent()), `${tag} home prompt appears when stopped there`);
+    await act(); await p.waitForFunction(() => !document.querySelector('[data-testid="outside"]'), null, { timeout: 5000 });
+    must(true, `${tag} Home goes back inside`);
+  }
+  return withHome;
+}
+const shotRef = { fn: null };
+
 async function run(tag, { w, h, touch, quality }) {
   const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: touch ? 2 : 1, hasTouch: touch, isMobile: touch });
   const p = await ctx.newPage(); const errors = []; p.on('pageerror', (e) => errors.push(e.message));
@@ -161,7 +231,7 @@ async function run(tag, { w, h, touch, quality }) {
   await p.locator('[data-testid="room-overview"]').waitFor({ timeout: 90000 });
   await p.waitForFunction(() => document.querySelector('.workspace-stage')?.dataset.roomRevealed === '1', null, { timeout: 90000 });
   await p.waitForTimeout(2500);
-  const shot = (n) => p.screenshot({ path: `${OUT}/${tag}-${n}.png` });
+  const shot = (n) => p.screenshot({ path: `${OUT}/${tag}-${n}.png` }); shotRef.fn = shot;
   const seated = () => p.evaluate(() => { const r = document.querySelector('.scan-root')?.dataset; return r?.seated === 'true' && r?.overview === 'false'; });
   await p.locator('[data-launchpad-action="explore-room"]').click();
   await p.waitForFunction(() => document.querySelector('.scan-root')?.dataset.seated === 'true', null, { timeout: 15000 });
@@ -231,7 +301,8 @@ async function run(tag, { w, h, touch, quality }) {
     must(await p.locator('.gfx-gear').isVisible(), `${tag} graphics gear visible outside`);
     must(await p.evaluate(() => !!document.querySelector('#ask-wrap') || !!document.querySelector('#ask-pill-root')), `${tag} ask pill present`);
   }
-  if (!touch && !quality) await p.keyboard.press('Escape'); else await p.locator('[data-testid="outside-back"]').click();
+  const homed = await placeChecks(p, tag, touch, !quality);
+  if (homed) { /* Home already went back inside */ } else if (!touch && !quality) await p.keyboard.press('Escape'); else await p.locator('[data-testid="outside-back"]').click();
   await p.waitForFunction(() => !document.querySelector('[data-testid="outside"]'), null, { timeout: 5000 });
   await p.waitForTimeout(1500);
   must(await seated(), `${tag} back in the room, seated`);

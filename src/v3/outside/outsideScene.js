@@ -2,10 +2,12 @@
 // Loaded lazily from Outside.jsx, so none of this is in the room's startup bytes.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { B, XE, ZE, BLOCKS, DISTRICTS, NODES, EDGES, snap, findRoute, pathLen, nearestOnPath, pointAt, nextTurn } from './city.js';
+import { buildLandmarks } from './landmarks.js';
+import { B, XE, ZE, BLOCKS, DISTRICTS, PLACES, DESTS, NODES, EDGES, snap, findRoute, pathLen, nearestOnPath, pointAt, nextTurn } from './city.js';
 
 const PAL = { sky: '#0a1224', fog: '#0d1830', ground: '#10192b', road: '#1a2233', kerb: '#8f8a7a', cream: '#e8dcc0', lamp: '#ffb067', win: '#ffc27a', navy: '#16233f' };
 const ACCENT = '#FF5F1F';
+const ND = DISTRICTS.length;
 const CAR_R = 1.25;
 const PR_CEIL = { high: 1.25, medium: 1.1, low: 0.85 };
 const rand = (seed) => () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
@@ -139,10 +141,10 @@ function buildCar() {
   const head = new THREE.MeshBasicMaterial({ color: '#fff1c9' }), tail = new THREE.MeshBasicMaterial({ color: '#c4261a' });
   for (const x of [-0.55, 0.55]) { const h = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.15, 0.1), head); h.position.set(x, 0.64, 2.0); rig.add(h); }
   const bar = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.12, 0.1), tail); bar.position.set(0, 0.74, -2.0); rig.add(bar);
-  return { car, rig, spin, steer, tail };
+  return { car, rig, spin, steer, tail, body };
 }
 
-export function createOutside({ canvas, level, signs, onNear, onMode, onSpeed, onRoute }) {
+export function createOutside({ canvas, level, signs, carColor, onNear, onMode, onSpeed, onRoute }) {
   let lv = level;
   const high = lv === 'high', low = lv === 'low';
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !low, powerPreference: 'high-performance' });
@@ -255,8 +257,10 @@ export function createOutside({ canvas, level, signs, onNear, onMode, onSpeed, o
   for (const b of BLOCKS) {
     if (b.plaza) continue;
     const x0 = b.cx - B / 2, z0 = b.cz - B / 2;
-    for (const [zc, rot] of [[z0 + 6, Math.PI], [z0 + B - 6, 0]]) {
-      let x = x0; while (x < x0 + B - 8) { let w = 12 + 3 * flo(0, 3); if (x0 + B - x - w < 8) w = x0 + B - x; place(x + w / 2, zc, rot, w, flo(4, 9), 12, i++); x += w; }
+    const row = (zc, rot, xa, xb) => { let x = xa; while (x < xb - 8) { let w = 12 + 3 * flo(0, 3); if (xb - x - w < 8) w = xb - x; place(x + w / 2, zc, rot, w, flo(4, 9), 12, i++); x += w; } };
+    for (const [zc, rot, side] of [[z0 + 6, Math.PI, 'N'], [z0 + B - 6, 0, 'S']]) {
+      if (b.place && b.place.front === side) { row(zc, rot, x0, b.cx - 7); row(zc, rot, b.cx + 7, x0 + B); } // the place's own building fills the 14 m gap
+      else row(zc, rot, x0, x0 + B);
     }
     place(x0 + 6, b.cz, -Math.PI / 2, B - 24, flo(5, 9), 12, i++); place(x0 + B - 6, b.cz, Math.PI / 2, B - 24, flo(5, 9), 12, i++);
     place(b.cx, b.cz, 0, B - 24, flo(6, 11), B - 24, i++);
@@ -304,6 +308,7 @@ export function createOutside({ canvas, level, signs, onNear, onMode, onSpeed, o
     bake(g);
     signPos.push({ sign: s, k: n, x: D.sx + Math.sin(D.rot) * 2, z: D.sz + Math.cos(D.rot) * 2 });
   });
+  const lm = buildLandmarks({ bake, scene, colliders, signs, low });
   for (const [mat, geos] of buckets) { const mg = mergeGeometries(geos, false); if (mg) scene.add(new THREE.Mesh(mg, mat)); geos.forEach((q) => q.dispose()); }
   if (!low) {
     const bc = document.createElement('canvas'); bc.width = 8; bc.height = 128; const bctx = bc.getContext('2d'), bg = bctx.createLinearGradient(0, 0, 0, 128);
@@ -320,12 +325,21 @@ export function createOutside({ canvas, level, signs, onNear, onMode, onSpeed, o
   chevGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.7, -0.6, 0, -0.5, 0, 0, -0.1, 0, 0, 0.7, 0, 0, -0.1, 0.6, 0, -0.5], 3));
   const chev = new THREE.InstancedMesh(chevGeo, new THREE.MeshBasicMaterial({ color: '#fff1de', transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide }), CHEV_MAX);
   chev.frustumCulled = false; chev.renderOrder = 2; chev.visible = false; chev.count = 0; scene.add(chev);
+  // Chevrons are laid out once per route. Each frame only the ones ahead of the car and a few metres from the camera are drawn.
+  let chevAll = [], chevVis = [];
+  function layoutChevrons() {
+    chevAll = []; if (!route) return;
+    for (let k = 1; k * CHEV_GAP < route.total - 4 && chevAll.length < CHEV_MAX; k++) { const q = pointAt(route.pts, k * CHEV_GAP); if (!q) break; chevAll.push({ x: q.x, z: q.z, h: q.h, s: k * CHEV_GAP }); }
+  }
   function updateChevrons(along) {
+    chevVis = [];
     if (!route) { chev.visible = false; chev.count = 0; return; }
-    let n = 0; const first = Math.max(1, Math.ceil((along + 6) / CHEV_GAP));
-    for (let k = first; k * CHEV_GAP < route.total - 4 && n < CHEV_MAX; k++) {
-      const q = pointAt(route.pts, k * CHEV_GAP); if (!q) break;
-      dummy.position.set(q.x, 0.09, q.z); dummy.rotation.set(0, q.h, 0); dummy.scale.set(1.5, 1, 1.5); dummy.updateMatrix(); chev.setMatrixAt(n++, dummy.matrix);
+    const fx = Math.sin(S.h), fz = Math.cos(S.h); let n = 0;
+    for (const q of chevAll) {
+      if (q.s < along + 6 || n >= CHEV_MAX) continue;
+      if ((q.x - S.x) * fx + (q.z - S.z) * fz < 3) continue; // beside or behind the car
+      if (Math.hypot(q.x - camPos.x, q.z - camPos.z) < 8) continue; // close to the camera
+      dummy.position.set(q.x, 0.09, q.z); dummy.rotation.set(0, q.h, 0); dummy.scale.set(1.5, 1, 1.5); dummy.updateMatrix(); chev.setMatrixAt(n++, dummy.matrix); chevVis.push({ x: q.x, z: q.z });
     }
     chev.count = n; chev.visible = n > 0; chev.instanceMatrix.needsUpdate = true;
   }
@@ -361,6 +375,8 @@ export function createOutside({ canvas, level, signs, onNear, onMode, onSpeed, o
   }
 
   const C = buildCar(), car = C.car; scene.add(car);
+  const paintCar = (hex) => { C.body.color.set(hex); C.body.emissive.set(hex).multiplyScalar(0.45); lm.setCarColor(hex); };
+  if (carColor) paintCar(carColor);
   const cone = new THREE.Mesh(new THREE.PlaneGeometry(8, 16), new THREE.MeshBasicMaterial({ map: coneTex(), transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
   cone.geometry.rotateX(Math.PI / 2); cone.position.set(0, 0.07, 10); car.add(cone);
   const rear = new THREE.Mesh(new THREE.PlaneGeometry(5, 5), new THREE.MeshBasicMaterial({ map: radialTex('255,60,30'), transparent: true, opacity: 0.18, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
@@ -411,8 +427,8 @@ export function createOutside({ canvas, level, signs, onNear, onMode, onSpeed, o
 
   // Waypoint and route. The route is the shortest road path from the car; it is rebuilt when the car leaves it.
   function buildRoute() {
-    if (!wp) { route = null; ribbons.forEach((q) => { q.visible = false; }); marker.visible = false; pin.visible = false; updateChevrons(0); return; }
-    const pts = findRoute({ x: S.x, z: S.z }, wp); route = { pts, total: pathLen(pts) };
+    if (!wp) { route = null; chevAll = []; ribbons.forEach((q) => { q.visible = false; }); marker.visible = false; pin.visible = false; updateChevrons(0); return; }
+    const pts = findRoute({ x: S.x, z: S.z }, wp); route = { pts, total: pathLen(pts) }; layoutChevrons();
     ribbons.forEach((q) => { q.geometry.dispose(); q.geometry = ribbonGeo(pts, q.userData.hw, 0.07); q.visible = pts.length > 1; });
     marker.position.set(wp.x, 4, wp.z); marker.visible = true; pin.position.x = wp.x; pin.position.z = wp.z; pin.visible = true; updateChevrons(0);
   }
@@ -420,16 +436,19 @@ export function createOutside({ canvas, level, signs, onNear, onMode, onSpeed, o
     if (!wp || !route) { if (remShown !== -1) { remShown = -1; onRoute?.(null); } return; }
     const pr = nearestOnPath(route.pts, S.x, S.z), rem = Math.round(Math.max(0, route.total - pr.along) / 5) * 5, turn = nextTurn(route.pts, pr.along), key = rem + (turn ? turn.type + turn.dist : '');
     updateChevrons(pr.along);
-    if (force || key !== remShown) { remShown = key; onRoute?.({ remaining: rem, turn, idx: wp.d, name: wp.d != null ? signs[wp.d]?.title : null }); }
+    if (force || key !== remShown) { remShown = key; onRoute?.({ remaining: rem, turn, idx: wp.d, name: wp.d != null ? destName(wp.d) : null }); }
   }
+  const placeObjs = PLACES.map((p) => ({ place: true, id: p.id, title: p.name }));
+  const nearObj = (k) => (k < ND ? signs[k] : placeObjs[k - ND]);
+  const destName = (k) => (k < ND ? signs[k]?.title : PLACES[k - ND].name);
   function setWaypoint(x, z, d = null) {
-    const q = d != null && DISTRICTS[d] ? { x: DISTRICTS[d].tx, z: DISTRICTS[d].tz } : snap(x, z);
-    wp = { x: q.x, z: q.z, d: d != null && DISTRICTS[d] ? d : null }; buildRoute(); report(true); return { ...wp };
+    const q = d != null && DESTS[d] ? { x: DESTS[d].tx, z: DESTS[d].tz } : snap(x, z);
+    wp = { x: q.x, z: q.z, d: d != null && DESTS[d] ? d : null }; buildRoute(); report(true); return { ...wp };
   }
   function clearWaypoint() { wp = null; buildRoute(); report(true); }
   function arrive() {
     const d = wp.d; clearWaypoint();
-    if (d != null && signs[d]) { pinned = d; near = signs[d]; onNear(near); }
+    if (d != null && nearObj(d)) { pinned = d; near = nearObj(d); onNear(near); }
   }
 
   const tailOff = new THREE.Color('#c4261a'), tailOn = new THREE.Color('#ff5a30');
@@ -457,8 +476,12 @@ export function createOutside({ canvas, level, signs, onNear, onMode, onSpeed, o
       // The prompt is for the district the car is in, or the one it was sent to. Nothing is shown for signs seen on the way.
       let inD = -1; for (const p of signPos) { const D = DISTRICTS[p.k]; if (Math.abs(S.x - D.cx) < B / 2 + 3 && Math.abs(S.z - D.cz) < B / 2 + 3) inD = p.k; }
       let best = null;
-      if (pinned >= 0 && Math.hypot(S.x - DISTRICTS[pinned].cx, S.z - DISTRICTS[pinned].cz) < 45) best = signs[pinned];
-      else { pinned = -1; if (inD >= 0) best = signs[inD]; }
+      const ref = (k) => (k < ND ? [DISTRICTS[k].cx, DISTRICTS[k].cz, 45] : [DESTS[k].tx, DESTS[k].tz, 22]);
+      if (pinned >= 0 && Math.hypot(S.x - ref(pinned)[0], S.z - ref(pinned)[1]) < ref(pinned)[2]) best = nearObj(pinned);
+      else {
+        pinned = -1; if (inD >= 0) best = signs[inD];
+        else if (spd < 5) PLACES.forEach((q, j) => { if (!best && Math.hypot(S.x - q.tx, S.z - q.tz) < 9) best = placeObjs[j]; });
+      }
       if (best !== near) { near = best; onNear(near); }
       const sp = Math.round(spd * 3.6); if (sp !== speedShown) { speedShown = sp; onSpeed?.(sp); }
       if (wp && route) {
@@ -472,6 +495,7 @@ export function createOutside({ canvas, level, signs, onNear, onMode, onSpeed, o
       camLook.set(S.x + 2, THREE.MathUtils.lerp(6, 0.9, k), THREE.MathUtils.lerp(S.z - 1, S.z, k));
     }
     camera.position.copy(camPos); camera.lookAt(camLook); sky.position.copy(camPos);
+    lm.update(now); if (wp && route) updateChevrons(nearestOnPath(route.pts, S.x, S.z).along);
     if (beamMatRef) { // up close the additive beam would blow out the view, so it thins out near the camera
       let dn = 1e9; for (const D of DISTRICTS) dn = Math.min(dn, Math.hypot(camPos.x - D.cx, camPos.z - D.cz));
       beamMatRef.opacity = 0.12 + 0.88 * Math.min(1, Math.max(0, (dn - 6) / 30));
@@ -503,7 +527,10 @@ export function createOutside({ canvas, level, signs, onNear, onMode, onSpeed, o
       const pr = nearestOnPath(route.pts, S.x, S.z);
       return { turn: nextTurn(route.pts, pr.along), wp: { ...wp }, pts: route.pts, total: route.total, along: pr.along, remaining: Math.max(0, route.total - pr.along), off: pr.d };
     },
-    navDebug(hide) { if (hide) { chev.visible = false; pin.visible = false; } return { chevrons: chev.visible ? chev.count : 0, pin: pin.visible }; },
+    navDebug(hide) { if (hide) { chev.visible = false; pin.visible = false; } return { chevrons: chev.visible ? chev.count : 0, pin: pin.visible, pts: chevVis.map((q) => ({ ...q })), cam: { x: camPos.x, z: camPos.z } }; },
+    landmarkInfo() { return lm.info; },
+    setCarColor: paintCar,
+    carColor() { return '#' + C.body.color.getHexString(); },
     lampAt(n) { const q = lampPos[n]; return q ? { x: q[0], z: q[1] } : null; },
     pathAt(s) { return route ? pointAt(route.pts, s) : null },
     // Average frame time while driving, for the walkthrough script.
