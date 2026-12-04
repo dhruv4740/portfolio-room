@@ -25,7 +25,7 @@ export function buildSections() {
   add('strongest-by-area', 'Strongest project by area',
     `Backend: BasketProof (Python, FastAPI, PostgreSQL), FocusLock (one shared Firestore database with access rules, enforcing limits across Android and Windows) and the DarkSentinel server (Python FastAPI serving dashboards, with a cost-bounded AI model call). Best single backend story: FocusLock, with over 250 automated tests and every change builds a signed Android install file and a Windows installer automatically. Mobile and Android: FocusLock, Expense Tracker (a phone app that reads payment texts, with a queue that marks each message done only after it is handled so none are lost) and Blackout. AI and ML: DarkSentinel (Random Forest plus RoBERTa plus Claude) and F-Shield (XGBoost). AI in real work: the Blink outreach tool (AI-drafted messages with human approval). Front end and 3D: this portfolio (Three.js, React 19, 30 to 60 frames per second on integrated graphics) and CrisisWatch (Next.js). Most hackathon-proven: DarkSentinel (top 5) and F-Shield (winner).`,
     'project projects backend frontend mobile android ml ai which proudest favourite impressive area server api');
-  add('hackathons', 'Hackathons', `Innovathon 2025, Data Science track: winner, with F-Shield (fraud detection, XGBoost and Flask). REALMS 2025, AR Tourism track: winner. Secure AI Software & Systems Hackathon 2026 (IIT Madras with BITS Pilani Goa): top 5 finalist in its problem statement with DarkSentinel. He also built CrisisWatch at MumbaiHacks.`,
+  add('hackathons', 'Hackathons', `Innovathon 2025, Data Science track: winner, with F-Shield (fraud detection, XGBoost and Flask). REALMS 2025, AR Tourism track: winner. Secure AI Software & Systems Hackathon 2026 (IIT Madras with BITS Pilani Goa): top 5 finalist in its problem statement with DarkSentinel. He also built Fact or Cap at MumbaiHacks.`,
     'hackathon hackathons competition won winner award innovathon realms mumbaihacks saiss');
   add('proof', 'Highlights', proofPoints.map((p) => `${p.value} ${p.text}.`).join(' '), 'highlights numbers proof reply rate emails impact');
   add('contact', 'Contact', `Email ${contact.email}. GitHub ${contact.github}. LinkedIn ${contact.linkedin}.`, 'contact email reach github linkedin message touch');
@@ -60,81 +60,81 @@ const bare = (u) => String(u).replace(/^https?:\/\//, '');
 const CANNED = {
   about: [`${identity.name} is a software engineer based in ${identity.location}.`, [
     'He ships real products, from Android apps to growth tools.',
-    'He is a growth intern at Blink.new (YC) until October 2026.',
+    'He is a growth intern at Blink.new, a YC-backed startup, until October 2026.',
     'He is open to remote software and growth engineering internships from December 2026.',
     'He likes building things end to end.']],
   summary: [`${identity.name} is a third-year IT student at KJ Somaiya who builds software end to end.`, [
-    'At Blink.new he was the sole developer of four internal growth tools.',
+    'At Blink.new, a YC-backed startup, he was the sole developer of four internal growth tools.',
     'Those tools sourced 650 leads and got an 18% reply rate from contacted creators.',
     'He also shipped Android apps like FocusLock, Expense Tracker and Blackout.',
-    'He won Innovathon 2025 and REALMS 2025, plus a top 5 finish in 2026.'], demo('FocusLock')],
+    'He won Innovathon 2025 and REALMS 2025. DarkSentinel was a Top 5 finalist at the Secure AI Software & Systems Hackathon 2026.'], demo('FocusLock')],
   experience: ['He has done two internships, at Blink.new and ARH Tubes.', [
-    'At Blink.new he was the Growth Intern from Jan to Oct 2026.',
+    'At Blink.new, a YC-backed startup, he was the Growth Intern from Jan to Oct 2026.',
     'He built four growth tools there as the sole developer.',
     'At ARH Tubes he was a Web Developer Intern, Dec 2025 to Jan 2026.',
     'He built the tanttu.in storefront there on Shopify.'],
     'The At Blink.new section has the full case study.'],
   'looking-for': ['He is open to remote software and growth engineering internships from December 2026.', [
-    'He is a growth intern at Blink.new until October 2026.',
+    'He is a growth intern at Blink.new, a YC-backed startup, until October 2026.',
     'His interests are AI and growth engineering, and backend and automation work.',
     'He also likes Android and cross-platform apps.',
     `You can email him at ${contact.email}.`]],
   'why-hire': ['He ships working software and measures what it did.', [
-    'At Blink he built four tools alone, and 18% of contacted creators replied.',
-    'In FocusLock he removed a server he ran himself and used Google\'s Firestore database instead.',
-    'He fixes real bugs and writes down what went wrong, like a Windows bug where a closed browser tab stayed open.',
-    'He has 2 hackathon wins and a top 5 finalist placement.'],
+    'At Blink.new, a YC-backed startup where he was a growth intern until October 2026, he built four growth tools alone. 41 of 228 creators he emailed replied (18%).',
+    'FocusLock first had a self-hosted TypeScript backend plus a browser extension. He replaced it with Firestore as the shared store and a small native Windows program. That removed a server, its deployment and its firewall problem.',
+    'He finds and fixes bugs in his own work. In FocusLock he fixed a bug where a closed browser tab stayed open, and wrote down what went wrong.',
+    'He has 2 hackathon wins, at Innovathon 2025 and REALMS 2025. DarkSentinel was a Top 5 finalist in its problem statement at the Secure AI Software & Systems Hackathon 2026 (IIT Madras with BITS Pilani Goa).'],
     'The project cards on this page have the case studies.'],
   'strongest-by-area': ['His best project for server-side work is FocusLock, which has over 250 automated tests.', [
     'For server-side work, see FocusLock, BasketProof and DarkSentinel.',
     'For mobile, see FocusLock, Expense Tracker and Blackout.',
     'For AI and machine learning, see DarkSentinel and F-Shield. Both train models to spot threats or fraud.',
-    'For web pages and 3D, see this portfolio and CrisisWatch.'],
-    'DarkSentinel (top 5 finalist) and F-Shield (winner) did best at hackathons.'],
-  hackathons: ['He has won two hackathons and was a top 5 finalist in a third.', [
+    'For web pages and 3D, see this portfolio and Fact or Cap.'],
+    'DarkSentinel (Top 5 finalist at the Secure AI Software & Systems Hackathon 2026) and F-Shield (Innovathon 2025 winner) did best at hackathons.'],
+  hackathons: ['He has won two hackathons and was a Top 5 finalist in a third.', [
     'He won Innovathon 2025 (Data Science track) with F-Shield.',
     'He won REALMS 2025 in the AR (augmented reality) Tourism track.',
-    'DarkSentinel was a top 5 finalist in its challenge at the Secure AI Software & Systems Hackathon (IIT Madras with BITS Pilani Goa).',
-    'He also built CrisisWatch at MumbaiHacks.']],
+    'DarkSentinel was a Top 5 finalist in its problem statement at the Secure AI Software & Systems Hackathon 2026 (IIT Madras with BITS Pilani Goa).',
+    'He also built Fact or Cap at MumbaiHacks.']],
   proof: ['These are the numbers that show his impact.', [
-    '18% of contacted creators replied, across 489 outreach emails drafted with AI.',
-    'He shipped four internal growth tools at Blink.',
-    'He was a top 5 finalist at the Secure AI Software & Systems Hackathon (IIT Madras with BITS Pilani Goa).',
-    'He won Innovathon 2025 and REALMS 2025.']],
+    'At Blink.new, a YC-backed startup, 41 of 228 creators he emailed replied (18%).',
+    'He shipped four internal growth tools there as the sole developer.',
+    'DarkSentinel was a Top 5 finalist in its problem statement at the Secure AI Software & Systems Hackathon 2026 (IIT Madras with BITS Pilani Goa).',
+    'He won Innovathon 2025 with F-Shield and REALMS 2025.']],
   contact: ['You can reach him by email, GitHub or LinkedIn.', [
     `Email him at ${contact.email}.`,
     `His GitHub is ${bare(contact.github)}.`,
     `His LinkedIn is ${bare(contact.linkedin)}.`]],
   education: ['He is a third-year B.Tech student in Information Technology.', [
     `He studies at ${education.school}.`,
-    'He interned at ARH Tubes and Blink.new while studying.']],
-  'exp-blink': ['At Blink.new (YC), he built four internal growth tools as the sole developer.', [
+    'He interned at ARH Tubes and at Blink.new, a YC-backed startup, while studying.']],
+  'exp-blink': ['At Blink.new, a YC-backed startup, he built four internal growth tools as the sole developer.', [
     'The outreach tool found 650 leads and sent 489 emails.',
     '41 of 228 contacted creators replied (18%) and 14 were positive.',
     'The link-building tool rated 676 websites, and AI-search tracking checked 18 questions.',
-    'Reddit brought 29.85% of Blink\'s social media visitors in Jun 2026.'],
+    'Reddit brought 29.85% of Blink.new\'s social media visitors in Jun 2026.'],
     'The At Blink.new section has the full case study.'],
   'exp-arh': ['He was a Web Developer Intern at ARH Tubes Pvt. Ltd.', [
     'He worked there from Dec 2025 to Jan 2026.',
     'He built and launched the company storefront, tanttu.in, on Shopify.']],
-  achievements: ['He has two hackathon wins and one top 5 finalist placement.', [
+  achievements: ['He has two hackathon wins and one Top 5 finalist placement.', [
     'Innovathon 2025, Data Science track, winner.',
     'REALMS 2025, AR Tourism track, winner.',
-    'Secure AI Software & Systems Hackathon 2026 (IIT Madras with BITS Pilani Goa), top 5 finalist in his challenge.']],
+    'Secure AI Software & Systems Hackathon 2026 (IIT Madras with BITS Pilani Goa), Top 5 finalist in its problem statement, for DarkSentinel.']],
   skills: ['He builds across Python, Kotlin, TypeScript and Firebase.', [
     'Python with FastAPI, Flask and pandas, in DarkSentinel, F-Shield and BasketProof.',
     'Kotlin for Android apps, in FocusLock and Expense Tracker.',
-    'React, Next.js, TypeScript and Node.js, in CrisisWatch.',
+    'React, Next.js, TypeScript and Node.js, in Fact or Cap.',
     'Firebase to sync data across devices in FocusLock, and machine learning in DarkSentinel.']],
-  'blink-tools': ['He built four internal growth tools at Blink.new.', [
+  'blink-tools': ['He built four internal growth tools at Blink.new, a YC-backed startup.', [
     'A creator outreach tool, with AI drafts that a person approves before every send.',
     'A link-building tool that found and rated 676 websites.',
     'Tracking of how Blink shows up in search and in AI answers, across 18 questions.',
-    'A Reddit tool for growth. Reddit brought 29.85% of Blink\'s social media visitors in Jun 2026.']],
+    'A Reddit tool for growth. Reddit brought 29.85% of Blink.new\'s social media visitors in Jun 2026.']],
   'proj-focuslock': ['FocusLock is a screen-time limiter that works across Android and Windows.', [
     'One daily allowance is shared across an Android phone and a Windows PC.',
     'Switching browsers does not reset the limit.',
-    'He replaced a server he ran himself with Google\'s Firestore database and a small Windows program.',
+    'Its first design was a self-hosted server plus a browser extension. He replaced it with Firestore as the shared store and a small Windows program, so there is no server to run.',
     'It has over 250 automated tests. Each update is built automatically into an Android app and a Windows installer.'], demo('FocusLock')],
   'proj-expense': ['Expense Tracker logs spending by reading the receipts your phone already gets.', [
     'It is a phone app that reads text messages and notifications.',
@@ -145,7 +145,7 @@ const CANNED = {
     "If it can't fetch a price, it says so. It never shows a guess.",
     'It is in progress. He is rebuilding the interface.'], demo('BasketProof')],
   'proj-darksentinel': ['DarkSentinel is a team build that watches network traffic for signs of an attack.', [
-    'It was a top 5 finalist in its challenge at the Secure AI Software & Systems Hackathon (IIT Madras with BITS Pilani Goa).',
+    'It was a Top 5 finalist in its problem statement at the Secure AI Software & Systems Hackathon 2026 (IIT Madras with BITS Pilani Goa).',
     'He built the dashboards, parts of the server code and the AI review step.',
     'The AI model (Claude) is asked only when the first check is unsure, and at most once a minute.',
     'A teammate owned the model training and the live dark-web traffic capture.'], demo('DarkSentinel')],
@@ -155,11 +155,11 @@ const CANNED = {
     'It warns you on your own device before you sign.',
     'A protected account refuses to pay a lookalike of an approved supplier.',
     'It was a team project built at ETHGlobal Mumbai 2026.']],
-  'proj-crisiswatch': ['CrisisWatch is a claim-verification tool for a misinformation-heavy feed.', [
+  'proj-crisiswatch': ['Fact or Cap is a claim-verification tool for a misinformation-heavy feed.', [
     'He built it at MumbaiHacks.',
     'It checks claims with AI help and gives a clear verdict for each.',
     'Every verdict follows steps you can trace.',
-    'The website is on Vercel and the server is on Render.'], demo('CrisisWatch')],
+    'The website is on Vercel and the server is on Render.'], demo('Fact or Cap')],
   'proj-fraud': ['F-Shield is a fraud detection tool for small businesses.', [
     'It won Innovathon 2025 and was built with a team.',
     'You upload a spreadsheet file of transactions and it analyses them.',
