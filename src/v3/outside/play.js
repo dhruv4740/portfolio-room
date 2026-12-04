@@ -13,9 +13,18 @@ const G = 20, RESET_S = 30, FAR = 110;
 
 export function buildPlay({ scene, low, lampPos, avoid }) {
   // Ramps: a wedge extruded across the ramp width, instanced at each ramp.
-  const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(RAMP.L, 0); sh.lineTo(RAMP.L, RAMP.H); sh.closePath();
-  const wedge = new THREE.ExtrudeGeometry(sh, { depth: RAMP.W, bevelEnabled: false }); wedge.rotateY(-Math.PI / 2); wedge.translate(RAMP.W / 2, 0, 0);
-  const rm = new THREE.InstancedMesh(wedge, new THREE.MeshLambertMaterial({ color: '#d9722f', emissive: '#4a2208' }), RAMPS.length), o = new THREE.Object3D();
+  const pos = [], col = [], cc = new THREE.Color();
+  const tri = (a, b, c, hex) => { cc.set(hex); for (const v of [a, b, c]) { pos.push(...v); col.push(cc.r, cc.g, cc.b); } };
+  const quad = (a, b, c, d, hex) => { tri(a, b, c, hex); tri(a, c, d, hex); };
+  const w = RAMP.W / 2, L = RAMP.L, H = RAMP.H, hy = (u) => H * u / L;
+  quad([-w, 0, 0], [w, 0, 0], [w, H, L], [-w, H, L], '#59616d');
+  quad([-w, 0, L], [w, 0, L], [w, H, L], [-w, H, L], '#2a2f37');
+  tri([-w, 0, 0], [-w, 0, L], [-w, H, L], '#3a404a'); tri([w, 0, 0], [w, 0, L], [w, H, L], '#3a404a');
+  const n = 7; for (let k = 0; k < n; k++) { const u0 = L * (k + 0.1) / n, u1 = L * (k + 0.9) / n, e = 0.03, c = k % 2 ? '#f2c230' : '#15171b';
+    quad([-w + 0.25, hy(u0) + e, u0], [w - 0.25, hy(u0) + e, u0], [w - 0.25, hy(u1) + e, u1], [-w + 0.25, hy(u1) + e, u1], c); }
+  for (const sx of [-1, 1]) quad([sx * (w - 0.05), 0, 0], [sx * (w - 0.05), 0, L], [sx * (w - 0.05), H + 0.35, L], [sx * (w - 0.05), 0.35, 0], '#f2f0e6');
+  const wedge = new THREE.BufferGeometry(); wedge.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); wedge.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); wedge.computeVertexNormals();
+  const rm = new THREE.InstancedMesh(wedge, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), RAMPS.length), o = new THREE.Object3D();
   RAMPS.forEach((r, i) => { o.position.set(r.x - Math.sin(r.h) * RAMP.L / 2, 0.02, r.z - Math.cos(r.h) * RAMP.L / 2); o.rotation.set(0, r.h, 0); o.scale.set(1, 1, 1); o.updateMatrix(); rm.setMatrixAt(i, o.matrix); });
   rm.frustumCulled = false; scene.add(rm);
 

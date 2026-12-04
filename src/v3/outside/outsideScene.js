@@ -482,7 +482,7 @@ export function createOutside({ canvas, level, signs, carColor, onStunt, onNear,
     if (mode === 'drive') {
       const k = 1 - Math.exp(-dt * 3.4), fx = Math.sin(S.h), fz = Math.cos(S.h);
       const tall = Math.min(1, Math.max(0, (1.1 - camera.aspect) / 0.6)); // portrait phones: pull the camera back and up
-      want.set(S.x - fx * (7.2 + 4.8 * tall), 3.1 + 2.2 * tall + spd * 0.03 + S.y * 0.8, S.z - fz * (7.2 + 4.8 * tall)); wantLook.set(S.x + fx * (5 + 3 * tall), 1.0, S.z + fz * (5 + 3 * tall));
+      want.set(S.x - fx * (7.2 + 4.8 * tall), 3.1 + 2.2 * tall + spd * 0.03 + Math.min(S.y * 0.3, 0.6), S.z - fz * (7.2 + 4.8 * tall)); wantLook.set(S.x + fx * (5 + 3 * tall), 1.0, S.z + fz * (5 + 3 * tall));
       camPos.lerp(want, k); camLook.lerp(wantLook, Math.min(1, k * 1.4));
       const tf = 60 + 9 * Math.min(1, spd / 26); fov += (tf - fov) * Math.min(1, dt * 3);
       if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
