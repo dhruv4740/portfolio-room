@@ -199,7 +199,7 @@ export default function WorkspaceStage({
         // The overview's cards and links sit over the desk's left side, where the
         // phone projects. Measured before any marker write, so no forced layout.
         const overview = document.querySelector('[data-testid="room-overview"]');
-        const blockers = overview ? [...overview.querySelectorAll(':scope > :not(.launchpad-actions), .launchpad-actions > *')].map(c => c.getBoundingClientRect()).filter(r => r.width && r.height) : [];
+        const blockers = overview ? [...overview.querySelectorAll(':scope > :not(.launchpad-choices), .launchpad-choices > *, .launchpad-resume')].map(c => c.getBoundingClientRect()).filter(r => r.width && r.height) : [];
         const welcome = document.querySelector('.tour-welcome')?.getBoundingClientRect(); if (welcome) blockers.push(welcome);
         const sizes = new Map([...markerRefs.current].map(([id, el]) => [id, el ? [el.offsetWidth, el.offsetHeight] : [0, 0]]));
         const shown = [];
