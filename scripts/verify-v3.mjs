@@ -105,9 +105,11 @@ try {
   await page.goto(`${BASE}/room/#/`, { waitUntil: 'networkidle' });
   await page.waitForTimeout(1200);
   const stage = await page.locator('.stage-root').count();
-  const onWork = new URL(page.url()).pathname === '/';
-  record('capability: software GPU falls back to static', stage === 0 && onWork,
-    `stage=${stage} url=${page.url().split('#')[1] || '/'}`);
+  // The room no longer bounces to the home page: it explains why and links back.
+  const notice = await page.locator('[data-testid="no-room"]').count();
+  const back = await page.locator('[data-testid="no-room"] a[href="/"]').count();
+  record('capability: software GPU shows the no-room notice', stage === 0 && notice === 1 && back === 1,
+    `stage=${stage} notice=${notice} back=${back}`);
   await ctx.close();
 }
 
@@ -155,9 +157,9 @@ try {
   // The demo is a full-screen overlay, so close it before reaching the next row.
   await page.keyboard.press('Escape');
   record('work: Escape closes the Expense demo', await page.locator('[data-testid="work-demo"]').count() === 0);
-  await page.locator('.w-row', { hasText: 'CrisisWatch' }).getByRole('button', { name: 'Try it' }).click();
+  await page.locator('.w-row', { hasText: 'Fact or Cap' }).getByRole('button', { name: 'Try it' }).click();
   const webOpen = await page.locator('[data-testid="work-demo"] iframe[src="/apps/crisiswatch/"]').waitFor({ timeout: 15_000 }).then(() => true, () => false);
-  record('work: web demo opens CrisisWatch as a full-screen overlay', webOpen);
+  record('work: web demo opens Fact or Cap as a full-screen overlay', webOpen);
   const demoThree = requests.filter((u) => /\/three-|\/assets\/three|deps\/three/i.test(u));
   record('work: demos do not download three', demoThree.length === 0, demoThree.join(', ') || 'none');
   await page.keyboard.press('Escape');
@@ -207,8 +209,8 @@ try {
   record('scan: workspace actually paints', cov.litRatio > 0.08,
     `${(cov.litRatio * 100).toFixed(1)}% lit, mean luma ${cov.meanLuma.toFixed(1)}`);
 
-  // The first room view is a launchpad. It must provide the three primary
-  // routes directly, before a visitor has to sit down or discover a marker.
+  // The first room view is a launchpad with two choices: the guided tour and
+  // exploring on your own (which seats the visitor straight away).
   const overview = page.locator('[data-testid="room-overview"]');
   const overviewVisible = await overview.waitFor({ timeout: 15_000 })
     .then(() => overview.isVisible())
@@ -217,53 +219,14 @@ try {
     overviewVisible ? 'launchpad visible' : 'room overview missing');
   await page.evaluate(() => { const d = document.querySelector('.launchpad-extra'); if (d) d.open = true; });
   const overviewActions = await overview.locator('[data-launchpad-action]').evaluateAll((els) =>
-    els.filter((el) => ['desktop-projects', 'mobile-projects', 'explore-room'].includes(el.dataset.launchpadAction))
+    els.filter((el) => ['tour', 'explore-room'].includes(el.dataset.launchpadAction))
       .map((el) => ({ action: el.dataset.launchpadAction, text: el.innerText.trim(), enabled: !el.disabled }))
   ).catch(() => []);
-  const directRoutes = ['desktop-projects', 'mobile-projects', 'explore-room'].every((action) =>
+  const directRoutes = ['tour', 'explore-room'].every((action) =>
     overviewActions.some((item) => item.action === action && item.enabled && item.text.length > 0));
-  record('scan: overview exposes desktop, mobile, and room routes', directRoutes,
+  record('scan: overview exposes tour and explore routes', directRoutes,
     directRoutes ? overviewActions.map((item) => item.action).join(', ') : JSON.stringify(overviewActions));
 
-  // Exercise the direct desktop route from the overview. Escape is sent to the
-  // nested OS document itself so the postMessage request-leave bridge remains
-  // covered in addition to the host-level Escape path below.
-  let directDesktopInside = false;
-  if (overviewVisible && directRoutes) {
-    await page.locator('[data-launchpad-action="desktop-projects"]').click();
-    directDesktopInside = await page.waitForFunction(
-      () => document.querySelector('.scan-root')?.dataset.entranceState === 'inside',
-      { timeout: 15_000 },
-    ).then(() => true).catch(() => false);
-  }
-  record('scan: overview desktop route reaches dhruvOS', directDesktopInside,
-    directDesktopInside ? 'inside' : `state=${await page.locator('.scan-root').getAttribute('data-entrance-state')}`);
-  let nestedEscapeReturned = false;
-  if (directDesktopInside) {
-    const directOS = page.frameLocator('[data-testid="dhruv-os-frame"]');
-    nestedEscapeReturned = await directOS.locator('body').press('Escape')
-      .then(async () => page.waitForFunction(
-        () => document.querySelector('.scan-root')?.dataset.entranceState === 'room'
-          && document.querySelector('.scan-root')?.dataset.overview === 'true',
-        { timeout: 8_000 },
-      ).then(() => true).catch(() => false))
-      .catch(() => false);
-  }
-  record('scan: nested OS Escape returns to overview', nestedEscapeReturned,
-    nestedEscapeReturned ? 'iframe Escape bridge' : 'nested Escape did not restore overview');
-
-  // Continue the original room/anchor checks through the explicit Explore
-  // route. This keeps the marker and modeled-mesh paths independent of the
-  // overview actions above.
-  if (directDesktopInside && !nestedEscapeReturned) {
-    // Keep the remaining diagnostics independent from a bridge failure while
-    // preserving the failed nested-Escape result above.
-    await page.locator('[data-testid="back-to-room"]').click().catch(() => {});
-    await page.waitForFunction(
-      () => document.querySelector('.scan-root')?.dataset.entranceState === 'room',
-      { timeout: 8_000 },
-    ).catch(() => {});
-  }
   if (await page.locator('[data-launchpad-action="explore-room"]').count()) {
     await page.locator('[data-launchpad-action="explore-room"]').click();
   }
@@ -277,7 +240,7 @@ try {
   await page.waitForTimeout(1600);
   const objectsToggle = page.locator('.seat-exit-toggle');
   const objectsText = await objectsToggle.innerText().catch(() => '');
-  record('scan: seated menu is named Objects', /^OBJECTS\s/.test(objectsText) && !/CONTROLS/i.test(objectsText),
+  record('scan: seated menu is named Objects', /^objects\s/i.test(objectsText) && !/CONTROLS/i.test(objectsText),
     objectsText || 'Objects menu missing');
   if (await objectsToggle.getAttribute('aria-expanded') !== 'true') await objectsToggle.click();
   const expectedObjects = [
@@ -319,7 +282,7 @@ try {
     // when their depth-cued labels are visually collapsed.
     const marker = id === 'monitor'
       ? monitorMarker
-      : page.getByRole('button', { name: 'CONTACT', exact: true });
+      : page.getByRole('button', { name: 'Contact', exact: true });
     let activated = false;
     try {
       await marker.focus();
@@ -376,8 +339,20 @@ try {
     ).then(() => true).catch(() => false);
     record('scan: monitor mesh click reaches screen', meshInside,
       meshInside ? 'inside' : `state=${await page.locator('.scan-root').getAttribute('data-entrance-state')}`);
+    // Escape sent to the nested OS document must bring the visitor back to the room.
+    let nestedEscapeReturned = false;
+    if (meshInside) {
+      nestedEscapeReturned = await page.frameLocator('[data-testid="dhruv-os-frame"]').locator('body').press('Escape')
+        .then(() => page.waitForFunction(
+          () => document.querySelector('.scan-root')?.dataset.entranceState === 'room',
+          { timeout: 8_000 },
+        ).then(() => true).catch(() => false))
+        .catch(() => false);
+      record('scan: nested OS Escape returns to the room', nestedEscapeReturned,
+        nestedEscapeReturned ? 'iframe Escape bridge' : 'nested Escape did not return');
+    }
     const back = page.locator('[data-testid="back-to-room"]');
-    if (await back.count()) {
+    if (!nestedEscapeReturned && await back.count()) {
       await back.click();
       await page.waitForFunction(
         () => document.querySelector('.scan-root')?.dataset.entranceState === 'room',
