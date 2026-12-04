@@ -909,11 +909,18 @@ export default function Scan() {
           <div className="launchpad-block">
             <h1 id="launchpad-name">{identity.name}</h1>
             <p className="launchpad-line">Software engineer. Everything on this desk works.</p>
-            <div className="launchpad-actions">
-              <button type="button" className="btn btn-primary" data-launchpad-action="explore-room" onClick={gate(handleExploreRoom)}>Sit down</button>
-              <button type="button" className="btn btn-secondary" data-launchpad-action="tour" onClick={gate(startTour)}>Take the tour</button>
-              <Link className="btn btn-secondary" to="/work" onClick={cancelArrival}>Résumé</Link>
+            <div className="launchpad-choices">
+              <button type="button" className="btn btn-primary launchpad-card" data-launchpad-action="tour" onClick={gate(startTour)}>
+                <span className="launchpad-tag">Best for a first visit</span>
+                <span className="launchpad-card-title">Take the 1-minute tour</span>
+                <span className="launchpad-card-line">I walk you through my projects on the monitor and phone.</span>
+              </button>
+              <button type="button" className="btn btn-secondary launchpad-card" data-launchpad-action="explore-room" onClick={gate(handleExploreRoom)}>
+                <span className="launchpad-card-title">Explore on your own</span>
+                <span className="launchpad-card-line">You sit at my desk. Click the monitor, the phone or the window.</span>
+              </button>
             </div>
+            <Link className="launchpad-resume" to="/work" onClick={cancelArrival}>Résumé</Link>
             {!roomRevealed && <p className="launchpad-pending" role="status">{queuedAction ? 'Getting the room ready. Your choice starts by itself.' : 'The 3D room is loading.'}</p>}
           </div>
         </section>
@@ -997,6 +1004,12 @@ export default function Scan() {
         </div>
       )}
 
+      {screenPhase === 'room' && seated && !overviewOpen && !activeId && !outside && !tour && (
+        <div className="seat-corner">
+          <button type="button" className="btn btn-primary" data-testid="seat-tour" onClick={startTour}>Take the tour</button>
+          <button type="button" className="btn btn-secondary" data-testid="go-outside" onClick={() => handleSelect('outside')}>Go outside and drive</button>
+        </div>
+      )}
       {screenPhase === 'room' && seated && !overviewOpen && (
         <div className="seat-exit" data-open={controlsOpen}>
           <button className="btn btn-secondary seat-exit-toggle" aria-expanded={controlsOpen} onClick={toggleControls}>Objects {controlsOpen ? '▾' : '▸'}</button>
@@ -1087,7 +1100,7 @@ export default function Scan() {
 const css = `
 .launchpad { position:absolute; inset:0; z-index:var(--z-panel); pointer-events:none; color:var(--bone); animation:launchpad-in .6s var(--ease) both; }
 .launchpad::before { content:''; position:absolute; inset:0; background:linear-gradient(90deg, rgba(8,9,11,.82) 0%, rgba(8,9,11,.35) 30%, rgba(8,9,11,0) 46%); }
-.launchpad-block { position:absolute; left:var(--gutter); bottom:56px; width:min(440px, calc(100vw - 2*var(--gutter))); }
+.launchpad-block { position:absolute; left:var(--gutter); bottom:56px; width:min(620px, calc(100vw - 2*var(--gutter))); }
 .launchpad[data-welcome] .launchpad-block { display:none; }
 /* The tour has its own caption and exit, so the seat bar and typing hint stay out of its way. */
 /* While the tour runs its caption owns the bottom of the screen: no Ask pill, no hotspots. */
@@ -1095,7 +1108,15 @@ body[data-tour-open] #ask-pill-root { display:none; }
 body[data-tour-open] .workspace-marker { visibility:hidden !important; pointer-events:none !important; }
 body[data-tour-open] .seat-exit { display:none; }
 .launchpad h1 { margin:0; font-size:clamp(34px,3.6vw,52px); font-weight:500; line-height:1; letter-spacing:-.04em; text-shadow:0 2px 18px #000; }
-.launchpad h1, .launchpad-line { width:fit-content; max-width:100%; }
+.launchpad h1, .launchpad-choices { display:flex; gap:12px; pointer-events:auto; }
+.launchpad-card { flex:1 1 0; height:auto; min-height:0; flex-direction:column; align-items:flex-start; justify-content:flex-start; gap:6px; padding:16px 18px; border-radius:22px; text-align:left; white-space:normal; }
+.launchpad-card-title { font-size:17px; font-weight:600; line-height:1.2; }
+.launchpad-card-line { font-size:13px; font-weight:400; line-height:1.4; opacity:.85; }
+.launchpad-tag { font-size:11px; font-weight:600; padding:3px 8px; border-radius:999px; background:rgba(16,18,19,.12); }
+.launchpad-resume { display:inline-block; margin-top:14px; pointer-events:auto; color:#d3d4cc; font-size:14px; text-decoration:underline; text-underline-offset:3px; text-shadow:0 1px 10px #000; }
+.seat-corner { position:absolute; top:64px; right:var(--gutter); z-index:var(--z-panel); display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; }
+body[data-tour-open] .seat-corner { display:none; }
+.launchpad-line { width:fit-content; max-width:100%; }
 .launchpad-actions { display:flex; flex-wrap:wrap; gap:8px; pointer-events:auto; }
 .launchpad-line { margin:12px 0 20px; color:#d3d4cc; font-size:15px; line-height:1.45; text-shadow:0 1px 12px #000; }
 .launchpad-pending { margin:12px 0 0; color:#d3d4cc; font-size:13px; text-shadow:0 1px 10px #000; }
@@ -1275,6 +1296,8 @@ body[data-launchpad-open] .escape-link { display:none; }
 @media (max-width: 640px) {
   .scan-hint { display: none; }
   .launchpad::before { background:linear-gradient(0deg, rgba(8,9,11,.92) 0%, rgba(8,9,11,.6) 40%, rgba(8,9,11,0) 65%); }
+  .launchpad-choices { flex-direction:column; }
+  .seat-corner { top:60px; right:12px; left:12px; }
   .launchpad-block { left:20px; right:20px; bottom:24px; width:auto; }
   .launchpad h1 { font-size:38px; }
   .launchpad-line { margin:10px 0 18px; font-size:16px; }
