@@ -19,8 +19,30 @@ const PLACE_UI = {
   garage: { key: 'change your car colour', btn: 'Change car colour' },
   home: { key: 'go back inside', btn: 'Go back inside' },
 };
-const CAR_BTN = { enter: 'Get in', jack: 'Take the car', exit: 'Get out' };
-const CAR_KEY = { enter: 'to get in', jack: 'to take the car', exit: 'to get out' };
+const CAR_BTN = { enter: 'Get in', jack: 'Take this car', exit: 'Get out' };
+const CAR_KEY = { enter: 'Get in', jack: 'Take this car', exit: 'Get out' };
+const landscapeOk = () => { try { return sessionStorage.getItem('v3:outside-landscape-ok') === '1'; } catch { return false; } };
+// After a tap on Android/Chrome: full screen, then lock to landscape. iOS has no lock, so there only the prompt shows. Every call is guarded.
+async function tryLandscape() {
+  try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen?.(); } catch { /* not allowed */ }
+  try { await screen.orientation?.lock?.('landscape'); } catch { /* not supported */ }
+}
+// Left-thumb joystick for walking. It writes the analog input; far out means run.
+function Stick({ api }) {
+  const base = useRef(null), knob = useRef(null), id = useRef(null);
+  const set = (e) => {
+    const r = base.current.getBoundingClientRect(), R = r.width / 2 - 14; let x = (e.clientX - (r.left + r.width / 2)) / R, y = (r.top + r.height / 2 - e.clientY) / R; const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; }
+    if (api.current) { api.current.input.ax = x; api.current.input.ay = y; } if (knob.current) knob.current.style.transform = `translate(${x * R}px, ${-y * R}px)`;
+  };
+  const end = () => { id.current = null; if (api.current) { api.current.input.ax = 0; api.current.input.ay = 0; } if (knob.current) knob.current.style.transform = 'none'; };
+  return (
+    <div ref={base} className="outside-stick" data-testid="outside-stick" role="group" aria-label="Move"
+      onPointerDown={(e) => { e.preventDefault(); id.current = e.pointerId; try { e.currentTarget.setPointerCapture?.(e.pointerId); } catch { /* synthetic pointer */ } set(e); }}
+      onPointerMove={(e) => { if (id.current === e.pointerId) set(e); }} onPointerUp={end} onPointerCancel={end} onContextMenu={(e) => e.preventDefault()}>
+      <span ref={knob} className="outside-knob" />
+    </div>
+  );
+}
 const levelNow = () => window.__perfGovernor?.getState?.().level || 'medium';
 
 function useSigns() {
@@ -57,6 +79,10 @@ export default function Outside({ onExit }) {
   const best = useRef(parseFloat((() => { try { return sessionStorage.getItem('v3:outside-best'); } catch { return '0'; } })() || '0') || 0);
   const [bestShown, setBestShown] = useState(best.current);
   const [askOpen, setAskOpen] = useState(false);
+  const [portrait, setPortrait] = useState(() => !!window.matchMedia?.('(orientation: portrait)').matches);
+  const [rotOk, setRotOk] = useState(landscapeOk);
+  const rotate = touch && portrait && !rotOk;
+  const look = useRef(null);
   const colorIdx = useRef(carIdx()), askRef = useRef(false);
   const foundSet = useRef(new Set()), nearRef = useRef(null), introRef = useRef(false), panelRef = useRef(null);
   const mini = useRef(null), full = useRef(null), firstDest = useRef(null);
@@ -96,7 +122,15 @@ export default function Outside({ onExit }) {
     return () => { scene.dispose(); if (window.__outside === scene) window.__outside = null; api.current = null; };
   }, [level, signs, showToast, onNear, onStunt, touch]);
 
-  useEffect(() => { api.current?.setPaused(mapOpen || !!panel || intro || askOpen); }, [mapOpen, panel, intro, askOpen, level]);
+  useEffect(() => { api.current?.setPaused(mapOpen || !!panel || intro || askOpen || rotate); }, [mapOpen, panel, intro, askOpen, level, rotate]);
+  useEffect(() => {
+    const mq = window.matchMedia?.('(orientation: portrait)'); if (!mq) return undefined;
+    const f = () => setPortrait(mq.matches); mq.addEventListener?.('change', f); return () => mq.removeEventListener?.('change', f);
+  }, []);
+  const playAnyway = () => { try { sessionStorage.setItem('v3:outside-landscape-ok', '1'); } catch { /* storage blocked */ } setRotOk(true); };
+  const lookDown = (e) => { if (touch && e.clientX < window.innerWidth / 2) return; look.current = { id: e.pointerId, x: e.clientX, y: e.clientY }; try { e.currentTarget.setPointerCapture?.(e.pointerId); } catch { /* synthetic pointer */ } };
+  const lookMove = (e) => { const l = look.current; if (!l || l.id !== e.pointerId) return; api.current?.look(e.clientX - l.x, e.clientY - l.y); l.x = e.clientX; l.y = e.clientY; };
+  const lookEnd = () => { look.current = null; };
   // The Ask panel is the site's own. While it is open the car waits and the keys belong to it.
   useEffect(() => {
     let wasOpen = 0;
@@ -134,7 +168,7 @@ export default function Outside({ onExit }) {
   };
 
   const drive = useCallback(() => { api.current?.drive(); }, []);
-  const startDriving = useCallback(() => { try { sessionStorage.setItem('v3:outside-intro', '1'); } catch { /* storage blocked */ } setIntro(false); drive(); }, [drive]);
+  const startDriving = useCallback(() => { if (touch) tryLandscape(); try { sessionStorage.setItem('v3:outside-intro', '1'); } catch { /* storage blocked */ } setIntro(false); drive(); }, [drive, touch]);
   const openProject = useCallback(() => {
     const s = nearRef.current; if (!s || modeRef.current !== 'drive') return;
     if (api.current) Object.keys(api.current.input).forEach((k) => { api.current.input[k] = 0; });
@@ -156,7 +190,7 @@ export default function Outside({ onExit }) {
 
   useEffect(() => {
     document.body.dataset.outside = '1';
-    const KEYS = { ArrowUp: 'go', w: 'go', W: 'go', ArrowDown: 'brake', s: 'brake', S: 'brake', ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right' };
+    const KEYS = { ArrowUp: 'go', w: 'go', W: 'go', ArrowDown: 'brake', s: 'brake', S: 'brake', ArrowLeft: 'left', a: 'left', A: 'left', ' ': 'hb', ArrowRight: 'right', d: 'right', D: 'right' };
     const typing = (t) => t instanceof Element && t.closest('input,textarea,select,[contenteditable]');
     const down = (e) => {
       if (typing(e.target) || askRef.current || document.getElementById('ask-card')?.classList.contains('open')) return;
@@ -197,7 +231,7 @@ export default function Outside({ onExit }) {
 
   return (
     <div className="outside-root" data-testid="outside" data-mode={mode} data-level={level} data-best={bestShown.toFixed(2)}>
-      <canvas key={level} ref={canvas} className="outside-canvas" aria-label="A night city with a car to drive" />
+      <canvas key={level} ref={canvas} className="outside-canvas" aria-label="A night city with a car to drive" onPointerDown={lookDown} onPointerMove={lookMove} onPointerUp={lookEnd} onPointerCancel={lookEnd} onContextMenu={(e) => e.preventDefault()} />
       <button type="button" className="btn btn-secondary outside-back" data-testid="outside-back" onClick={onExit}>Back inside</button>
       {intro && (
         <div className="outside-intro" role="dialog" aria-label="Welcome" data-testid="outside-intro">
@@ -207,13 +241,16 @@ export default function Outside({ onExit }) {
             <p className="outside-intro-goal">Teal icons are places to stop at.</p>
             <dl className="outside-keys">
               {touch ? (<>
-                <dt>On-screen pads</dt><dd>Walk and drive</dd>
+                <dt>Left thumb</dt><dd>Walk and run</dd>
+                <dt>Drag the right side</dt><dd>Look around</dd>
                 <dt>Tap Get in</dt><dd>Take a car</dd>
                 <dt>Tap the minimap</dt><dd>Open the map</dd>
                 <dt>Tap Open</dt><dd>See a project</dd>
               </>) : (<>
                 <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows</dt><dd>Walk and drive</dd>
                 <dt><kbd>Shift</kbd></dt><dd>Run</dd>
+                <dt>Drag the mouse</dt><dd>Look around</dd>
+                <dt><kbd>Space</kbd></dt><dd>Handbrake</dd>
                 <dt><kbd>F</kbd></dt><dd>Get in or out of a car</dd>
                 <dt><kbd>M</kbd></dt><dd>Open the map</dd>
                 <dt><kbd>E</kbd></dt><dd>Open a project</dd>
@@ -269,16 +306,18 @@ export default function Outside({ onExit }) {
           </div>
         </div>
       )}
-      {mode === 'drive' && touch && (
+      {mode === 'drive' && touch && ride.onFoot && <Stick api={api} />}
+      {mode === 'drive' && touch && !ride.onFoot && (
         <div className="outside-pad" data-testid="outside-pad">
           <div className="outside-pad-l"><button type="button" className="btn btn-secondary btn-icon" aria-label="Steer left" {...hold('left')}>&lt;</button><button type="button" className="btn btn-secondary btn-icon" aria-label="Steer right" {...hold('right')}>&gt;</button></div>
-          <div className="outside-pad-r"><button type="button" className="btn btn-primary" aria-label="Go" {...hold('go')}>Go</button><button type="button" className="btn btn-secondary" aria-label="Brake" {...hold('brake')}>{ride.onFoot ? 'Back' : 'Brake'}</button></div>
+          <div className="outside-pad-r"><button type="button" className="btn btn-primary" aria-label="Go" {...hold('go')}>Go</button><button type="button" className="btn btn-secondary" aria-label="Brake" {...hold('brake')}>Brake</button></div>
+          <button type="button" className="btn btn-secondary outside-hb" aria-label="Handbrake" data-testid="outside-hb" {...hold('hb')}>Handbrake</button>
         </div>
       )}
       {ride.hint && !panel && mode === 'drive' && !mapOpen && !intro && (
         touch
-          ? <button type="button" className="btn btn-primary outside-carbtn" data-testid="outside-car" onClick={() => api.current?.carAction()}>{CAR_BTN[ride.hint]}</button>
-          : <p className="outside-carkey" data-testid="outside-car"><kbd>F</kbd> {CAR_KEY[ride.hint]}</p>
+          ? <button type="button" className={`btn btn-primary outside-carbtn${ride.onFoot ? ' foot' : ''}`} data-testid="outside-car" onClick={() => api.current?.carAction()}>{CAR_BTN[ride.hint]}</button>
+          : <p className="outside-carkey" data-testid="outside-car"><kbd>F</kbd>{CAR_KEY[ride.hint]}</p>
       )}
       {near && !panel && mode === 'drive' && !mapOpen && !intro && (
         <div className="outside-prompt" data-testid="outside-prompt" aria-live="polite">
@@ -303,6 +342,16 @@ export default function Outside({ onExit }) {
           </div>
         </div>
       )}
+      {rotate && (
+        <div className="outside-rotate" role="dialog" aria-label="Turn your phone sideways" data-testid="outside-rotate">
+          <div className="outside-rotate-card">
+            <svg viewBox="0 0 48 48" width="56" height="56" aria-hidden="true"><rect x="14" y="6" width="20" height="36" rx="4" fill="none" stroke="currentColor" strokeWidth="2.5" /><path d="M38 14c4 3 4 17 0 20M38 34l-3-3M38 34l3-3" fill="none" stroke="#FF5F1F" strokeWidth="2.5" strokeLinecap="round" /></svg>
+            <h2>Turn your phone sideways</h2>
+            <p>The city plays best in landscape.</p>
+            <button type="button" className="btn btn-primary" data-testid="outside-rotate-anyway" onClick={() => { tryLandscape(); playAnyway(); }}>Play anyway</button>
+          </div>
+        </div>
+      )}
       <style>{CSS}</style>
     </div>
   );
@@ -312,7 +361,15 @@ const CSS = `
 body[data-outside] .escape-link { display:none !important; }
 @media (pointer:coarse) { body[data-outside] #ask-wrap:not(.morph) { visibility:hidden; pointer-events:none; } }
 .outside-root { position:fixed; inset:0; z-index:calc(var(--z-panel) + 3); background:#000; color:var(--bone,#e8dcc0); font-family:var(--font-display, system-ui, sans-serif); touch-action:none; user-select:none; -webkit-user-select:none; }
-.outside-canvas { position:absolute; inset:0; width:100%; height:100%; display:block; }
+.outside-canvas { position:absolute; inset:0; width:100%; height:100%; display:block; cursor:grab; }
+.outside-stick { position:absolute; left:20px; bottom:max(110px, env(safe-area-inset-bottom)); width:128px; height:128px; border-radius:50%; background:rgba(13,16,17,.55); border:2px solid #555b59; display:grid; place-items:center; touch-action:none; z-index:2; }
+.outside-knob { width:52px; height:52px; border-radius:50%; background:rgba(255,95,31,.8); border:2px solid #ffb067; pointer-events:none; }
+.outside-hb { position:absolute; left:14px; bottom:190px; min-width:44px; touch-action:none; }
+.outside-carbtn.foot { bottom:140px; }
+.outside-rotate { position:absolute; inset:0; z-index:9; display:grid; place-items:center; padding:20px; background:rgba(5,8,16,.94); text-align:center; }
+.outside-rotate-card { display:grid; gap:12px; justify-items:center; max-width:320px; color:var(--bone,#e8dcc0); }
+.outside-rotate-card h2 { margin:0; font:600 22px/1.25 system-ui, sans-serif; }
+.outside-rotate-card p { margin:0; font:400 15px/1.45 system-ui, sans-serif; }
 .outside-back { position:absolute; top:12px; left:12px; }
 .outside-drive { position:absolute; left:50%; bottom:max(28px, env(safe-area-inset-bottom)); transform:translateX(-50%); display:grid; gap:10px; justify-items:center; text-align:center; font-size:13px; }
 .outside-drive p { margin:0; padding:8px 16px; border-radius:999px; background:rgba(13,16,17,.7); }
@@ -378,6 +435,27 @@ kbd { display:inline-block; min-width:22px; padding:1px 6px; margin-right:3px; b
   .outside-map-canvas { width:100%; }
   .outside-map-side { width:100%; }
   .outside-places { grid-template-columns:1fr; }
+}
+/* Landscape phones (915x412, 844x390): minimap and route top right, joystick bottom left, actions bottom right, speed and prompt bottom centre. */
+@media (pointer:coarse) and (max-height:500px) {
+  .outside-back { top:10px; left:10px; }
+  .outside-found { top:62px; left:10px; font-size:12px; padding:4px 10px; }
+  .outside-mini { top:62px; right:10px; width:96px; height:96px; }
+  .outside-route { top:62px; right:116px; max-width:200px; font-size:12px; }
+  .outside-turn { top:98px; right:116px; font-size:12px; }
+  .outside-speed { left:50%; right:auto; transform:translateX(-50%); top:auto; bottom:10px; padding:2px 10px; font-size:12px; }
+  .outside-speed b { font-size:20px; }
+  .outside-toasts { top:10px; }
+  .outside-prompt { left:50%; right:auto; transform:translateX(-50%); top:auto; bottom:62px; }
+  .outside-prompt .btn { width:auto; min-height:44px; height:44px; padding:0 14px; font-size:13px; }
+  .outside-stick { left:24px; bottom:20px; }
+  .outside-pad-l { left:14px; bottom:14px; }
+  .outside-pad-r { right:12px; bottom:12px; display:flex; }
+  .outside-hb { left:auto; right:12px; bottom:68px; }
+  .outside-carbtn { right:12px; bottom:124px; }
+  .outside-carbtn.foot { right:20px; bottom:20px; }
+  .outside-drive { bottom:12px; }
+  .outside-rotate-card { max-width:520px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .outside-root { animation:outside-in .28s ease-out both; }
