@@ -78,6 +78,7 @@ const ld = (o) => `<script type="application/ld+json">${JSON.stringify(o)}</scri
 const FONT_CSS = "@font-face{font-family:'IBM Plex Sans';font-style:normal;font-weight:400 600;font-stretch:100%;font-display:swap;src:url(/fonts/plex-sans-latin.woff2) format('woff2')}";
 const PAGE_CSS = `${FONT_CSS}
 :root{--bg:#ece7de;--paper:#fbfaf7;--ink:#17160f;--ink2:#3a3832;--mute:#6b675e;--line:#d8d2c6;--acc:#b53b0a}
+:root[data-theme=dark]{color-scheme:dark;--bg:#161412;--paper:#201d1a;--ink:#EDE6DA;--ink2:#cfc8bc;--mute:#a69f93;--line:#38332d;--acc:#f2824a}
 *{box-sizing:border-box}html{background:var(--bg)}
 body{margin:0;color:var(--ink);font:17px/1.6 'IBM Plex Sans',system-ui,sans-serif;-webkit-text-size-adjust:100%}
 a{color:var(--ink);text-underline-offset:3px}a:hover{color:var(--acc)}a:focus-visible{outline:2px solid var(--ink);outline-offset:3px;border-radius:2px}
@@ -86,6 +87,7 @@ a{color:var(--ink);text-underline-offset:3px}a:hover{color:var(--acc)}a:focus-vi
 .top .crumbs{margin:0}
 .top nav{display:flex;gap:16px}
 .top nav a{color:var(--ink);font-weight:500}
+.top nav{align-items:center}.theme{width:36px;height:36px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);cursor:pointer;padding:0}.theme:hover{border-color:var(--ink)}.theme:focus-visible{outline:2px solid var(--ink);outline-offset:3px}.theme .sun{display:none}:root[data-theme=dark] .theme .sun{display:block}:root[data-theme=dark] .theme .moon{display:none}
 .crumbs{font-size:14px;color:var(--mute);margin:0 0 28px}
 .crumbs a{color:inherit}
 h1{font-size:clamp(32px,6vw,46px);line-height:1.1;letter-spacing:-.025em;font-weight:600;margin:0 0 12px}
@@ -130,7 +132,7 @@ export function projectPage(e, all, c, site) {
   const jsonld = { '@context': 'https://schema.org', '@graph': [crumbs, webpage, thing] };
   const others = all.filter((x) => x.id !== e.id);
   const body = `<main class="wrap">
-<div class="top"><p class="crumbs"><a href="/">Home</a> / <a href="/#work-main">Projects</a> / ${esc(e.name)}</p><nav aria-label="Contact"><a href="${esc(c.contact.resume)}">Résumé</a><!--email_off--><a href="mailto:${esc(c.contact.email)}">Email</a><!--/email_off--></nav></div>
+<div class="top"><p class="crumbs"><a href="/">Home</a> / <a href="/#work-main">Projects</a> / ${esc(e.name)}</p><nav aria-label="Contact"><a href="${esc(c.contact.resume)}">Résumé</a><!--email_off--><a href="mailto:${esc(c.contact.email)}">Email</a><!--/email_off--><button type="button" class="theme" aria-label="Switch to dark mode"><svg class="moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg><svg class="sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button></nav></div>
 <h1>${esc(e.name)}</h1>
 <p class="lead">${esc(e.answer || e.lead)}</p>
 ${e.meta ? `<p class="meta">${esc(e.meta)}</p>` : ''}
@@ -170,10 +172,12 @@ ${links.length ? `<h2>Links</h2><ul class="links">${links.map(([h, t]) => `<li><
 <meta name="twitter:image" content="${esc(img)}">
 ${ld(jsonld)}
 <link rel="preload" href="/fonts/plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+<script>(function(){try{var d=document.documentElement,t=localStorage.getItem('v3:theme');if(t!=='dark'&&t!=='light')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';d.dataset.theme=t}catch(e){}})()</script>
 <style>${PAGE_CSS}</style>
 </head>
 <body>
 ${body}
+<script>(function(){var b=document.querySelector('.theme');if(!b)return;var d=document.documentElement;function L(){b.setAttribute('aria-label',d.dataset.theme==='dark'?'Switch to light mode':'Switch to dark mode')}L();b.addEventListener('click',function(){var n=d.dataset.theme==='dark'?'light':'dark';d.dataset.theme=n;try{localStorage.setItem('v3:theme',n)}catch(e){}L()})})()</script>
 </body>
 </html>
 `;
