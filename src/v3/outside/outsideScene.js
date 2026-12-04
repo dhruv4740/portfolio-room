@@ -401,6 +401,57 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
   let F = W, onFoot = true, trans = null, hint = null, rideKey = '', goT = 0, actor = null, peds = null, cast = null, loadErr = null;
   let airT = 0, riseV = 0, bestAir = 0, lastAir = 0, pitch = 0; car.rotation.order = 'YXZ';
   const input = { left: 0, right: 0, go: 0, brake: 0, run: 0, ax: 0, ay: 0, hb: 0 }; // ax, ay: analog stick (-1..1); hb: handbrake
+  // Skid marks and tyre smoke on Medium and High, one draw call each; Low has neither. Marks are a ring buffer of flat quads that fade by alpha.
+  const MARKS = high ? 400 : low ? 0 : 200, PUFFS = high ? 60 : low ? 0 : 30, MARK_LIFE = 14, PUFF_LIFE = 1.1;
+  const skidMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    vertexShader: 'attribute float aA; varying float vA; varying vec2 vU; void main() { vA = aA; vU = uv; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'varying float vA; varying vec2 vU; void main() { float e = 1.0 - pow(abs(vU.x - 0.5) * 2.0, 2.0); gl_FragColor = vec4(0.01, 0.012, 0.02, vA * 0.85 * e); }' });
+  const smokeTex = radialTex('255,255,255', 64);
+  const smokeMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { map: { value: smokeTex } },
+    vertexShader: 'attribute float aA; varying float vA; varying vec2 vU; void main() { vA = aA; vU = uv; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform sampler2D map; varying float vA; varying vec2 vU; void main() { gl_FragColor = vec4(0.62, 0.65, 0.72, texture2D(map, vU).a * vA * 0.5); }' });
+  const fxMesh = (n, geo, mat, order) => {
+    const m = new THREE.InstancedMesh(geo, mat, n), a = new THREE.InstancedBufferAttribute(new Float32Array(n), 1); geo.setAttribute('aA', a);
+    m.count = 0; m.visible = false; m.frustumCulled = false; m.renderOrder = order; scene.add(m); return m;
+  };
+  const mk = { n: 0, i: 0, age: new Float32Array(MARKS), prev: [null, null], acc: 0 };
+  const marks = MARKS ? fxMesh(MARKS, new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), skidMat, 1) : null;
+  const pf = { i: 0, live: 0, acc: 0, age: new Float32Array(PUFFS), x: new Float32Array(PUFFS), y: new Float32Array(PUFFS), z: new Float32Array(PUFFS), vx: new Float32Array(PUFFS), vy: new Float32Array(PUFFS), vz: new Float32Array(PUFFS), sz: new Float32Array(PUFFS) };
+  const puffs = PUFFS ? fxMesh(PUFFS, new THREE.PlaneGeometry(1, 1), smokeMat, 3) : null;
+  function effects(dt) {
+    if (!marks) return;
+    const sp = Math.hypot(S.vx, S.vz), sh = Math.sin(S.h), ch = Math.cos(S.h), vl = -S.vx * ch + S.vz * sh, grounded = !onFoot && !S.air && S.y < 0.15;
+    const slide = grounded && sp > 3.5 && ((input.hb && sp > 4) || Math.abs(vl) > 3.2), smoky = grounded && ((input.hb && (sp > 3 || input.go)) || (Math.abs(vl) > 4.5 && sp > 5));
+    for (let w = 0; w < 2; w++) {
+      if (!slide) { mk.prev[w] = null; continue; }
+      const o = w ? 0.88 : -0.88, x = S.x - sh * 1.2 - ch * o, z = S.z - ch * 1.2 + sh * o, q = mk.prev[w];
+      if (!q) { mk.prev[w] = [x, z]; continue; }
+      const dx = x - q[0], dz = z - q[1], d = Math.hypot(dx, dz); if (d < 0.5) continue;
+      dummy.position.set((x + q[0]) / 2, S.y + 0.058, (z + q[1]) / 2); dummy.rotation.set(0, Math.atan2(dx, dz), 0); dummy.scale.set(0.26, 1, d + 0.1); dummy.updateMatrix();
+      marks.setMatrixAt(mk.i, dummy.matrix); mk.age[mk.i] = 0; marks.geometry.attributes.aA.setX(mk.i, 1); mk.i = (mk.i + 1) % MARKS; mk.n = Math.min(MARKS, mk.n + 1); mk.prev[w] = [x, z];
+      marks.count = mk.n; marks.visible = true; marks.instanceMatrix.needsUpdate = true; marks.geometry.attributes.aA.needsUpdate = true;
+    }
+    if (mk.n && tick % 3 === 0) {
+      const a = marks.geometry.attributes.aA; for (let k = 0; k < mk.n; k++) { mk.age[k] += dt * 3; a.setX(k, Math.max(0, 1 - mk.age[k] / MARK_LIFE)); } a.needsUpdate = true;
+    }
+    if (!puffs) return;
+    pf.acc += dt * (smoky ? PUFFS / PUFF_LIFE * (0.6 + 0.4 * Math.min(1, sp / 8)) : 0);
+    while (pf.acc >= 1) {
+      pf.acc -= 1; const k = pf.i, o = (k & 1 ? 0.88 : -0.88); pf.i = (k + 1) % PUFFS;
+      pf.age[k] = 0.0001; pf.x[k] = S.x - sh * 1.3 - ch * o; pf.z[k] = S.z - ch * 1.3 + sh * o; pf.y[k] = S.y + 0.25;
+      pf.vx[k] = S.vx * 0.35 + (Math.random() - 0.5) * 1.2; pf.vz[k] = S.vz * 0.35 + (Math.random() - 0.5) * 1.2; pf.vy[k] = 0.5 + Math.random() * 0.7; pf.sz[k] = 0.7 + Math.random() * 0.5;
+    }
+    const a = puffs.geometry.attributes.aA; let live = 0;
+    for (let k = 0; k < PUFFS; k++) {
+      if (pf.age[k] <= 0) { continue; }
+      pf.age[k] += dt; const u = pf.age[k] / PUFF_LIFE;
+      if (u >= 1) { pf.age[k] = 0; a.setX(k, 0); dummy.scale.set(0, 0, 0); dummy.updateMatrix(); puffs.setMatrixAt(k, dummy.matrix); continue; }
+      pf.x[k] += pf.vx[k] * dt; pf.y[k] += pf.vy[k] * dt; pf.z[k] += pf.vz[k] * dt; pf.vx[k] *= 1 - dt * 1.5; pf.vz[k] *= 1 - dt * 1.5; live++;
+      dummy.position.set(pf.x[k], pf.y[k], pf.z[k]); dummy.quaternion.copy(camera.quaternion); dummy.scale.setScalar(pf.sz[k] * (1 + 2.2 * u)); dummy.updateMatrix();
+      puffs.setMatrixAt(k, dummy.matrix); a.setX(k, Math.pow(1 - u, 1.3) * Math.min(1, u * 8));
+    }
+    puffs.count = PUFFS; pf.live = live; puffs.visible = live > 0; puffs.instanceMatrix.needsUpdate = true; a.needsUpdate = true;
+  }
   // Orbit camera. On foot yaw is absolute; in the car it is an offset from the chase heading (ch). idle counts seconds since the last drag.
   const cam = { yaw: Math.PI / 2, pitch: 0.22, ch: 0, off: 0, poff: 0, idle: 9 };
   let shake = 0;
@@ -619,7 +670,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     if (disposed) return;
     raf = requestAnimationFrame(frame);
     const dt = Math.min(0.05, (now - last) / 1000); last = now; tick++;
-    if (mode === 'drive' && !paused) { frames++; ms += dt * 1000; stepWorld(dt); } else veh.step(0, onFoot ? null : S, onFoot ? W : null);
+    if (mode === 'drive' && !paused) { frames++; ms += dt * 1000; stepWorld(dt); effects(dt); } else veh.step(0, onFoot ? null : S, onFoot ? W : null);
     car.position.set(S.x, S.y, S.z); car.rotation.y = S.h;
     if (actor) { actor.holder.position.set(W.x, W.y, W.z); actor.holder.rotation.y = W.h; }
     { const sp0 = Math.hypot(S.vx, S.vz), want0 = S.air ? -Math.atan2(S.vy, Math.max(sp0, 6)) * 0.7 : (S.y > 0.05 && S.y < RAMP_TOP && !S.air ? -Math.atan(RAMP_SLOPE) : 0); pitch += (want0 - pitch) * Math.min(1, dt * 10); car.rotation.x = pitch; }
@@ -651,7 +702,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
         const yaw = cam.ch + cam.off, dist = 7.2 + 4.8 * tall, sy = Math.sin(yaw), cy = Math.cos(yaw);
         want.set(S.x - sy * dist, 3.1 + 2.2 * tall + fspd * 0.03 + cam.poff * 5 + Math.min(S.y * 0.3, 0.6), S.z - cy * dist);
         wantLook.set(S.x + fx * (5 + 3 * tall) + Math.cos(S.h) * S.steer * 2.2, 1.0, S.z + fz * (5 + 3 * tall) - Math.sin(S.h) * S.steer * 2.2);
-        const kk = 1 - Math.exp(-dt * 7); camPos.lerp(want, kk); camLook.lerp(wantLook, Math.min(1, kk * 1.4)); tf = 60 + 9 * Math.min(1, fspd / CAR_TOP);
+        const kk = 1 - Math.exp(-dt * 7); camPos.lerp(want, kk); camLook.lerp(wantLook, Math.min(1, kk * 1.4)); tf = 60 + 6 * Math.min(1, fspd / CAR_TOP);
       }
       fov += (tf - fov) * Math.min(1, dt * 3);
       if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
@@ -716,6 +767,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     // F, or the on-screen button: get in, get out, or take over a traffic car.
     carAction,
     audio: { debug: () => audio.debug(), setMuted: (m) => audio.setMuted(m), muted: () => audio.muted(), start: () => audio.start() },
+    fxInfo() { return { marks: MARKS, puffs: PUFFS, marksLaid: mk.n, puffsLive: pf.live }; },
     setPaused(v) { paused = !!v; if (paused) Object.keys(input).forEach((k) => { input[k] = 0; }); },
     setWaypoint, clearWaypoint,
     // Current route for the HUD and the walkthrough script.
@@ -749,7 +801,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     stats() { return { rms, frames, ms, avgMs: frames ? ms / frames : 0, level: lv, pixelRatio: renderer.getPixelRatio(), lights: lights.length, lamps: lampPos.length, calls: renderer.info.render.calls, peds: peds ? peds.peds.length : 0, traffic: veh.traffic().length, parked: veh.list.filter((v) => v.role === 'parked').length, tris: renderer.info.render.triangles, beams: low ? 0 : DISTRICTS.length }; },
     setPixelRatio(l) { lv = l; renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, PR_CEIL[l] || 1.1)); resize(); },
     dispose() {
-      disposed = true; audio.dispose(); cancelAnimationFrame(raf); window.removeEventListener('resize', resize);
+      disposed = true; audio.dispose(); skidMat.dispose(); smokeMat.dispose(); smokeTex.dispose(); cancelAnimationFrame(raf); window.removeEventListener('resize', resize);
       scene.traverse((o) => { o.geometry?.dispose?.(); const m = o.material; (Array.isArray(m) ? m : m ? [m] : []).forEach((q) => { q.map?.dispose?.(); q.emissiveMap?.dispose?.(); q.dispose(); }); });
       peds?.dispose(); veh.dispose(); actor?.dispose();
       renderer.dispose(); renderer.forceContextLoss?.();
