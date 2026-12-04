@@ -19,6 +19,13 @@ async function features(p, tag, shot) {
   const mapVisible = () => p.locator('[data-testid="outside-map"]').isVisible();
   await p.evaluate(() => { const s = window.__outside.state; s.x = -100; s.z = 29.5; s.h = Math.PI / 2; s.vx = s.vz = 0; });
   await p.waitForTimeout(500);
+  const mini = () => p.evaluate(() => { const c = document.querySelector('[data-testid="outside-minimap"] canvas'); return { view: +c.dataset.view, edge: JSON.parse(c.dataset.edge || '[]') }; });
+  const m0 = await mini();
+  must(m0.edge.length > 0 && m0.edge.every((e) => { const d = Math.hypot(e.x - 0.5, e.y - 0.5); return d > 0.36 && d < 0.5; }), `${tag} off-screen district icons sit on the minimap edge (${m0.edge.length} icons)`);
+  await p.keyboard.down('ArrowUp'); await p.waitForTimeout(3500); const m1 = await mini(); await p.keyboard.up('ArrowUp');
+  must(m1.view > m0.view + 10, `${tag} minimap zooms out at speed (view ${m0.view} m stopped, ${m1.view} m moving)`);
+  await p.evaluate(() => { const s = window.__outside.state; s.x = -100; s.z = 29.5; s.h = Math.PI / 2; s.vx = s.vz = 0; });
+  await p.waitForTimeout(500);
   await p.keyboard.press('m'); await p.locator('[data-testid="outside-map"]').waitFor({ timeout: 3000 });
   must(await mapVisible(), `${tag} M opens the map`);
   const xa = await p.evaluate(() => window.__outside.state.x); await p.keyboard.down('ArrowUp'); await p.waitForTimeout(600); await p.keyboard.up('ArrowUp');
@@ -39,6 +46,10 @@ async function features(p, tag, shot) {
   must(o1 && !(await mapVisible()), `${tag} M toggles the map`);
   await p.waitForTimeout(400);
   must(await p.locator('[data-testid="outside-route"]').isVisible(), `${tag} remaining distance shown: ${await p.locator('[data-testid="outside-route"]').textContent()}`);
+  const turnEl = p.locator('[data-testid="outside-turn"]'), t0 = await turnEl.textContent().catch(() => '');
+  must(/^(Turn (left|right) (in \d+ m|now)|Arrive in \d+ m|Arrive now)$/.test(t0) && !/[—:]/.test(t0), `${tag} turn instruction shown: "${t0}"`);
+  const callsR = await p.evaluate(() => window.__outside.stats().calls); console.log(`INFO ${tag} routed calls=${callsR}`);
+  const nd = await p.evaluate(() => window.__outside.navDebug()); must(nd.chevrons > 3 && nd.pin, `${tag} chevrons (${nd.chevrons}) and destination pin exist while routed`);
   // Follow the route: place the car a few metres further along it every 40 ms.
   const follow = (frac) => p.evaluate(async (frac) => {
     const o = window.__outside, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), first = o.routeInfo(); let prev = first.remaining, ok = true, n = 0;
@@ -51,6 +62,7 @@ async function features(p, tag, shot) {
     return { ok, n, total: first.total };
   }, frac);
   const half = await follow(0.45); await p.waitForTimeout(300); await shot('7-route');
+  const t1 = await turnEl.textContent().catch(() => ''); must(t1 !== t0 && t1.length > 0, `${tag} turn instruction changes along the route: "${t0}" -> "${t1}"`);
   must(half.ok && (await info()).remaining < half.total * 0.7, `${tag} remaining distance falls along the route`);
   await follow(2);
   await p.evaluate(() => { const s = window.__outside.state; s.vx = s.vz = 0; });
@@ -100,7 +112,8 @@ async function features(p, tag, shot) {
   await p.evaluate(() => { const s = window.__outside.state; s.x = 118; s.z = 29.5; s.h = 0; s.vx = s.vz = 0; });
   await p.waitForTimeout(800);
   const r1 = await info(); must(Math.hypot(r1.pts[0].x - 118, r1.pts[0].z - 29.5) < 8 && Math.hypot(r0.pts[0].x - r1.pts[0].x, r0.pts[0].z - r1.pts[0].z) > 20, `${tag} route recomputes when the car leaves it`);
-  await p.evaluate(() => window.__outside.clearWaypoint());
+  await p.evaluate(() => window.__outside.clearWaypoint()); await p.waitForTimeout(300);
+  const nd2 = await p.evaluate(() => window.__outside.navDebug()); must(nd2.chevrons === 0 && !nd2.pin && !(await p.locator('[data-testid="outside-turn"]').count()), `${tag} chevrons, pin and turn prompt gone after clear`);
 }
 async function phoneMap(p, shot) {
   await p.locator('[data-testid="outside-minimap"]').tap(); await p.locator('[data-testid="outside-map"]').waitFor({ timeout: 3000 });

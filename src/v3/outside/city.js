@@ -90,3 +90,18 @@ export function pointAt(pts, s) {
   }
   return null;
 }
+
+// The next manoeuvre ahead of distance `along` on the route: a left or right corner, or the arrival. Near-straight corners are ignored.
+// Corner 1 is skipped because it joins the car's own hop onto the road, not a real turn.
+export function nextTurn(pts, along) {
+  if (!pts || pts.length < 2) return null;
+  let acc = 0;
+  const cum = pts.map((p, i) => (acc += i ? Math.hypot(p.x - pts[i - 1].x, p.z - pts[i - 1].z) : 0));
+  for (let i = 2; i < pts.length - 1; i++) {
+    if (cum[i] <= along + 1) continue;
+    const ux = pts[i].x - pts[i - 1].x, uz = pts[i].z - pts[i - 1].z, vx = pts[i + 1].x - pts[i].x, vz = pts[i + 1].z - pts[i].z;
+    const cr = (ux * vz - uz * vx) / ((Math.hypot(ux, uz) * Math.hypot(vx, vz)) || 1);
+    if (Math.abs(cr) > 0.5) return { type: cr > 0 ? 'right' : 'left', dist: Math.max(0, Math.round((cum[i] - along) / 10) * 10) };
+  }
+  return { type: 'arrive', dist: Math.max(0, Math.round((cum[cum.length - 1] - along) / 10) * 10) };
+}

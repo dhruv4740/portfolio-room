@@ -31,7 +31,11 @@ function waypointMark(ctx, x, y, r) {
 
 // Circular minimap, rotated so the car's heading points up. Targets beyond the circle clamp to the rim.
 export function drawMini(canvas, S, info) {
-  const ctx = canvas.getContext('2d'), px = canvas.width, c = px / 2, rad = c - 3, view = 75, k = rad / view;
+  const ctx = canvas.getContext('2d'), px = canvas.width, c = px / 2, rad = c - 3;
+  // Zoom out smoothly with speed: about 60 m of radius when stopped, 115 m at 90 km/h.
+  const target = 60 + 55 * Math.min(1, Math.hypot(S.vx || 0, S.vz || 0) * 3.6 / 90);
+  canvas.__view = canvas.__view ? canvas.__view + (target - canvas.__view) * 0.15 : 75;
+  const view = canvas.__view, k = rad / view, edge = [];
   ctx.clearRect(0, 0, px, px); ctx.save();
   ctx.beginPath(); ctx.arc(c, c, rad, 0, 7); ctx.clip(); ctx.fillStyle = COL.bg; ctx.fillRect(0, 0, px, px);
   const th = -Math.PI / 2 - Math.atan2(Math.cos(S.h), Math.sin(S.h)), cos = Math.cos(th), sin = Math.sin(th);
@@ -41,10 +45,18 @@ export function drawMini(canvas, S, info) {
   const toScr = (x, z) => { const dx = x - S.x, dz = z - S.z; return [c + (dx * cos - dz * sin) * k, c + (dx * sin + dz * cos) * k]; };
   const mark = (x, z, r, draw) => {
     let [sx, sy] = toScr(x, z); const dx = sx - c, dy = sy - c, d = Math.hypot(dx, dy), lim = rad - r - 2;
-    if (d > lim) { sx = c + dx / d * lim; sy = c + dy / d * lim; r *= 0.7; }
-    draw(sx, sy, r);
+    const out = d > lim;
+    if (out) { sx = c + dx / d * lim; sy = c + dy / d * lim; r *= 0.7; }
+    draw(sx, sy, r, out, dx / (d || 1), dy / (d || 1));
+    return out ? [sx, sy] : null;
   };
-  for (const D of DISTRICTS) mark(D.cx, D.cz, 6, (x, y, r) => pin(ctx, x, y, r, String(D.k + 1)));
+  for (const D of DISTRICTS) {
+    const e = mark(D.cx, D.cz, 6, (x, y, r, out, ux, uy) => {
+      pin(ctx, x, y, r, String(D.k + 1));
+      if (out) { ctx.fillStyle = ACCENT; ctx.beginPath(); ctx.moveTo(x + ux * (r + 4), y + uy * (r + 4)); ctx.lineTo(x + ux * (r + 0.5) - uy * 3, y + uy * (r + 0.5) + ux * 3); ctx.lineTo(x + ux * (r + 0.5) + uy * 3, y + uy * (r + 0.5) - ux * 3); ctx.closePath(); ctx.fill(); }
+    });
+    if (e) edge.push({ k: D.k, x: e[0] / px, y: e[1] / px });
+  }
   if (info?.wp) mark(info.wp.x, info.wp.z, 6, (x, y, r) => waypointMark(ctx, x, y, r));
   ctx.translate(c, c); arrow(ctx, 8); ctx.restore();
   ctx.strokeStyle = COL.rim; ctx.globalAlpha = 0.7; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(c, c, rad, 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
@@ -52,6 +64,7 @@ export function drawMini(canvas, S, info) {
   const nx = c + Math.sin(th) * rad, ny = c - Math.cos(th) * rad;
   ctx.fillStyle = COL.rim; ctx.font = `700 ${Math.round(px * 0.075)}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText('N', c + (nx - c) * 0.86, c + (ny - c) * 0.86);
+  canvas.dataset.view = view.toFixed(1); canvas.dataset.edge = JSON.stringify(edge);
 }
 
 // Whole city. Returns the transform so clicks can be mapped back to world metres.

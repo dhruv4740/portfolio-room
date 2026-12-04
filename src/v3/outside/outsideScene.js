@@ -2,7 +2,7 @@
 // Loaded lazily from Outside.jsx, so none of this is in the room's startup bytes.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { B, XE, ZE, BLOCKS, DISTRICTS, NODES, EDGES, snap, findRoute, pathLen, nearestOnPath, pointAt } from './city.js';
+import { B, XE, ZE, BLOCKS, DISTRICTS, NODES, EDGES, snap, findRoute, pathLen, nearestOnPath, pointAt, nextTurn } from './city.js';
 
 const PAL = { sky: '#0a1224', fog: '#0d1830', ground: '#10192b', road: '#1a2233', kerb: '#8f8a7a', cream: '#e8dcc0', lamp: '#ffb067', win: '#ffc27a', navy: '#16233f' };
 const ACCENT = '#FF5F1F';
@@ -314,6 +314,20 @@ export function createOutside({ canvas, level, signs, onNear, onMode, onSpeed, o
 
   // Waypoint marker and the route ribbon (a glowing accent strip on the road surface).
   const marker = new THREE.Mesh(new THREE.OctahedronGeometry(1.3), new THREE.MeshBasicMaterial({ color: ACCENT, fog: false })); marker.visible = false; scene.add(marker);
+  const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 46, 6), new THREE.MeshBasicMaterial({ color: ACCENT, fog: false, transparent: true, opacity: 0.85 })); pin.position.y = 23; pin.visible = false; scene.add(pin);
+  const CHEV_MAX = 90, CHEV_GAP = 8, chevGeo = new THREE.BufferGeometry();
+  chevGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.7, -0.6, 0, -0.5, 0, 0, -0.1, 0, 0, 0.7, 0, 0, -0.1, 0.6, 0, -0.5], 3));
+  const chev = new THREE.InstancedMesh(chevGeo, new THREE.MeshBasicMaterial({ color: '#fff1de', transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide }), CHEV_MAX);
+  chev.frustumCulled = false; chev.renderOrder = 2; chev.visible = false; chev.count = 0; scene.add(chev);
+  function updateChevrons(along) {
+    if (!route) { chev.visible = false; chev.count = 0; return; }
+    let n = 0; const first = Math.max(1, Math.ceil((along + 6) / CHEV_GAP));
+    for (let k = first; k * CHEV_GAP < route.total - 4 && n < CHEV_MAX; k++) {
+      const q = pointAt(route.pts, k * CHEV_GAP); if (!q) break;
+      dummy.position.set(q.x, 0.09, q.z); dummy.rotation.set(0, q.h, 0); dummy.scale.set(1.5, 1, 1.5); dummy.updateMatrix(); chev.setMatrixAt(n++, dummy.matrix);
+    }
+    chev.count = n; chev.visible = n > 0; chev.instanceMatrix.needsUpdate = true;
+  }
   const rc = cv(128, 64), rx = rc.getContext('2d'), rimg = rx.createImageData(128, 64);
   for (let y = 0; y < 64; y++) for (let x = 0; x < 128; x++) {
     const edge = Math.exp(-((((y / 63) - 0.5) * 2.5) ** 2)), saw = 0.35 + 0.65 * Math.pow(1 - x / 128, 1.5), core = edge > 0.8 ? 1 : 0, o = (y * 128 + x) * 4;
@@ -396,15 +410,16 @@ export function createOutside({ canvas, level, signs, onNear, onMode, onSpeed, o
 
   // Waypoint and route. The route is the shortest road path from the car; it is rebuilt when the car leaves it.
   function buildRoute() {
-    if (!wp) { route = null; ribbons.forEach((q) => { q.visible = false; }); marker.visible = false; return; }
+    if (!wp) { route = null; ribbons.forEach((q) => { q.visible = false; }); marker.visible = false; pin.visible = false; updateChevrons(0); return; }
     const pts = findRoute({ x: S.x, z: S.z }, wp); route = { pts, total: pathLen(pts) };
     ribbons.forEach((q) => { q.geometry.dispose(); q.geometry = ribbonGeo(pts, q.userData.hw, 0.07); q.visible = pts.length > 1; });
-    marker.position.set(wp.x, 4, wp.z); marker.visible = true;
+    marker.position.set(wp.x, 4, wp.z); marker.visible = true; pin.position.x = wp.x; pin.position.z = wp.z; pin.visible = true; updateChevrons(0);
   }
   function report(force) {
     if (!wp || !route) { if (remShown !== -1) { remShown = -1; onRoute?.(null); } return; }
-    const pr = nearestOnPath(route.pts, S.x, S.z), rem = Math.round(Math.max(0, route.total - pr.along) / 5) * 5;
-    if (force || rem !== remShown) { remShown = rem; onRoute?.({ remaining: rem, idx: wp.d, name: wp.d != null ? signs[wp.d]?.title : null }); }
+    const pr = nearestOnPath(route.pts, S.x, S.z), rem = Math.round(Math.max(0, route.total - pr.along) / 5) * 5, turn = nextTurn(route.pts, pr.along), key = rem + (turn ? turn.type + turn.dist : '');
+    updateChevrons(pr.along);
+    if (force || key !== remShown) { remShown = key; onRoute?.({ remaining: rem, turn, idx: wp.d, name: wp.d != null ? signs[wp.d]?.title : null }); }
   }
   function setWaypoint(x, z, d = null) {
     const q = d != null && DISTRICTS[d] ? { x: DISTRICTS[d].tx, z: DISTRICTS[d].tz } : snap(x, z);
@@ -485,8 +500,9 @@ export function createOutside({ canvas, level, signs, onNear, onMode, onSpeed, o
     routeInfo() {
       if (!wp || !route) return { wp: null, pts: [], total: 0, along: 0, remaining: 0, off: 0 };
       const pr = nearestOnPath(route.pts, S.x, S.z);
-      return { wp: { ...wp }, pts: route.pts, total: route.total, along: pr.along, remaining: Math.max(0, route.total - pr.along), off: pr.d };
+      return { turn: nextTurn(route.pts, pr.along), wp: { ...wp }, pts: route.pts, total: route.total, along: pr.along, remaining: Math.max(0, route.total - pr.along), off: pr.d };
     },
+    navDebug(hide) { if (hide) { chev.visible = false; pin.visible = false; } return { chevrons: chev.visible ? chev.count : 0, pin: pin.visible }; },
     pathAt(s) { return route ? pointAt(route.pts, s) : null },
     // Average frame time while driving, for the walkthrough script.
     stats() { return { rms, frames, ms, avgMs: frames ? ms / frames : 0, level: lv, pixelRatio: renderer.getPixelRatio(), lights: lights.length, lamps: lampPos.length, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, beams: low ? 0 : DISTRICTS.length }; },

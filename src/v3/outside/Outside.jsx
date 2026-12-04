@@ -21,6 +21,12 @@ function useSigns() {
   }, []);
 }
 
+const turnText = (t) => (t.type === 'arrive' ? (t.dist < 10 ? 'Arrive now' : `Arrive in ${t.dist} m`) : `Turn ${t.type} ${t.dist < 10 ? 'now' : `in ${t.dist} m`}`);
+function TurnIcon({ type }) {
+  const d = type === 'left' ? 'M16 20V10H7M11 5L6 10l5 5' : type === 'right' ? 'M8 20V10h9M13 5l5 5-5 5' : 'M12 21V6M6 11l6-6 6 6';
+  return <svg className="outside-turn-i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d={d} fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+}
+
 export default function Outside({ onExit }) {
   const signs = useSigns();
   const canvas = useRef(null), api = useRef(null);
@@ -182,6 +188,7 @@ export default function Outside({ onExit }) {
             <canvas ref={mini} width="340" height="340" />
           </button>
           {route && <p className="outside-route" data-testid="outside-route">{route.name ? `${route.name}, ` : ''}{route.remaining} m</p>}
+          {route?.turn && <p className="outside-turn" data-testid="outside-turn"><TurnIcon type={route.turn.type} />{turnText(route.turn)}</p>}
           <p className="outside-found" data-testid="outside-found">Projects found {found}/{DISTRICTS.length}</p>
           <p className="outside-speed" data-testid="outside-speed"><b>{speed}</b> km/h</p>
           <div className="outside-toasts" aria-live="polite">
@@ -278,6 +285,8 @@ kbd { display:inline-block; min-width:22px; padding:1px 6px; margin-right:3px; b
 .outside-mini canvas { width:100%; height:100%; display:block; }
 .outside-mini:focus-visible { outline:2px solid #FF5F1F; outline-offset:3px; }
 .outside-route { position:absolute; top:238px; right:12px; max-width:240px; margin:0; padding:6px 12px; border-radius:999px; font-size:13px; background:rgba(13,16,17,.8); border:1px solid #FF5F1F; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.outside-turn { position:absolute; top:274px; right:12px; margin:0; padding:6px 12px; border-radius:999px; font-size:13px; display:flex; align-items:center; gap:6px; background:rgba(13,16,17,.8); border:1px solid #FF5F1F; white-space:nowrap; }
+.outside-turn-i { color:#FF5F1F; flex:none; }
 .outside-speed { position:absolute; left:20px; bottom:max(24px, env(safe-area-inset-bottom)); margin:0; padding:6px 14px; border-radius:16px; font-size:13px; background:rgba(13,16,17,.7); }
 .outside-speed b { font-size:26px; font-variant-numeric:tabular-nums; margin-right:4px; }
 .outside-toasts { position:absolute; left:50%; top:64px; transform:translateX(-50%); display:grid; gap:8px; justify-items:center; pointer-events:none; }
@@ -296,8 +305,9 @@ kbd { display:inline-block; min-width:22px; padding:1px 6px; margin-right:3px; b
 @media (max-width:640px) {
   .outside-back { top:10px; left:10px; }
   .outside-mini { top:58px; right:10px; width:108px; height:108px; }
-  .outside-speed { left:auto; right:10px; bottom:auto; top:214px; padding:4px 10px; font-size:12px; }
+  .outside-speed { left:auto; right:10px; bottom:auto; top:244px; padding:4px 10px; font-size:12px; }
   .outside-speed b { font-size:20px; }
+  .outside-turn { top:204px; right:10px; font-size:12px; }
   .outside-route { top:172px; right:10px; max-width:190px; font-size:12px; }
   .outside-toasts { top:266px; }
   .outside-found { top:54px; left:10px; font-size:12px; padding:4px 10px; }
