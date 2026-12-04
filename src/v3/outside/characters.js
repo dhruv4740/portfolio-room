@@ -63,10 +63,11 @@ export class Actor {
   update(dt, signed) {
     const speed = Math.abs(signed), sg = signed < 0 ? -1 : 1; let t;
     if (this.busy > 0) { this.busy -= dt; t = { Idle: 0, Walk: 0, Run: 0 }; if (this.busy <= 0 && this.once) { this.once.fadeOut(0.2); this.once = null; } }
-    else { const idle = Math.max(0, 1 - speed / 1.0), run = Math.min(1, Math.max(0, (speed - 2.4) / 2.2)); t = { Idle: idle, Run: run, Walk: Math.max(0, 1 - idle - run) }; this.clip = run > 0.5 ? 'Run' : idle > 0.5 ? 'Idle' : 'Walk'; }
+    else { const idle = Math.min(1, Math.max(0, 1 - (speed - 0.1) / 0.6)), run = Math.min(1, Math.max(0, (speed - 3.0) / 0.9)); t = { Idle: idle, Run: run, Walk: Math.max(0, 1 - idle - run) }; this.clip = run > 0.5 ? 'Run' : idle > 0.5 ? 'Idle' : 'Walk'; }
     const k = Math.min(1, dt * 10);
     for (const n of ['Idle', 'Walk', 'Run']) { this.w[n] += (t[n] - this.w[n]) * k; this.act[n].setEffectiveWeight(this.w[n]); }
-    this.act.Walk.timeScale = sg * Math.min(1.7, Math.max(0.7, speed / 1.9)); this.act.Run.timeScale = Math.min(1.3, Math.max(0.8, speed / 5.4));
+    // The clips are in place; their feet move at 1.25 m/s (Walk) and 3.06 m/s (Run) at timeScale 1, so these rates keep the feet on the ground.
+    this.act.Walk.timeScale = sg * Math.min(2.6, Math.max(0.5, speed / 1.25)); this.act.Run.timeScale = Math.min(1.9, Math.max(0.8, speed / 3.06));
     this.mixer.update(dt);
   }
   dispose() { this.mixer.stopAllAction(); this.mesh?.material.dispose(); this.mesh?.skeleton?.dispose(); }

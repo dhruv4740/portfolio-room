@@ -45,8 +45,8 @@ function waypointMark(ctx, x, y, r) {
 // Circular minimap, rotated so the car's heading points up. Targets beyond the circle clamp to the rim.
 export function drawMini(canvas, S, info) {
   const ctx = canvas.getContext('2d'), px = canvas.width, c = px / 2, rad = c - 3;
-  // Zoom out smoothly with speed: about 60 m of radius when stopped, 115 m at 90 km/h.
-  const target = 60 + 55 * Math.min(1, Math.hypot(S.vx || 0, S.vz || 0) * 3.6 / 90);
+  // Zoom out smoothly with speed: about 60 m of radius when stopped, 115 m at 65 km/h (about the car's top speed).
+  const target = 60 + 55 * Math.min(1, Math.hypot(S.vx || 0, S.vz || 0) * 3.6 / 65);
   canvas.__view = canvas.__view ? canvas.__view + (target - canvas.__view) * 0.15 : 75;
   const view = canvas.__view, k = rad / view, edge = [];
   ctx.clearRect(0, 0, px, px); ctx.save();
