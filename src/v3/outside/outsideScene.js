@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { buildLandmarks } from './landmarks.js';
 import { buildPlay } from './play.js';
+import { createVehicles, pickParked } from './traffic.js';
 import { B, XE, ZE, BLOCKS, DISTRICTS, PLACES, DESTS, rampHeight, NODES, EDGES, snap, findRoute, pathLen, nearestOnPath, pointAt, nextTurn } from './city.js';
 
 const PAL = { sky: '#0a1224', fog: '#0d1830', ground: '#10192b', road: '#1a2233', kerb: '#8f8a7a', cream: '#e8dcc0', lamp: '#ffb067', win: '#ffc27a', navy: '#16233f' };
@@ -146,7 +147,7 @@ function buildCar() {
   return { car, rig, spin, steer, tail, body };
 }
 
-export function createOutside({ canvas, level, signs, carColor, onStunt, onNear, onMode, onSpeed, onRoute }) {
+export function createOutside({ canvas, level, signs, carColor, touch, onStunt, onNear, onMode, onSpeed, onRoute, onRide, onToast }) {
   let lv = level;
   const high = lv === 'high', low = lv === 'low';
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !low, powerPreference: 'high-performance' });
@@ -312,6 +313,9 @@ export function createOutside({ canvas, level, signs, carColor, onStunt, onNear,
   });
   const lm = buildLandmarks({ bake, scene, colliders, signs, low });
   const avoid = [[-10, ZE - 2.2, 8], ...lm.info.landmarks.map((l) => [l.x, l.z, 12]), ...DISTRICTS.map((D) => [D.sx, D.sz, 8]), ...DISTRICTS.flatMap((D) => [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => [D.cx + a * (B / 2 - 3), D.cz + b * (B / 2 - 3), 3]))];
+  const OWN = { x: -10, z: ZE - 2.2, h: Math.PI / 2 };
+  const parkedSpots = pickParked(lv, lampPos, rand(31), OWN);
+  avoid.push(...parkedSpots.map((q) => [q.x, q.z, 3.2]));
   const play = buildPlay({ scene, low, lampPos, avoid });
   for (const [mat, geos] of buckets) { const mg = mergeGeometries(geos, false); if (mg) scene.add(new THREE.Mesh(mg, mat)); geos.forEach((q) => q.dispose()); }
   if (!low) {
@@ -338,10 +342,10 @@ export function createOutside({ canvas, level, signs, carColor, onStunt, onNear,
   function updateChevrons(along) {
     chevVis = [];
     if (!route) { chev.visible = false; chev.count = 0; return; }
-    const fx = Math.sin(S.h), fz = Math.cos(S.h); let n = 0;
+    const fx = Math.sin(F.h), fz = Math.cos(F.h); let n = 0;
     for (const q of chevAll) {
       if (q.s < along + 6 || n >= CHEV_MAX) continue;
-      if ((q.x - S.x) * fx + (q.z - S.z) * fz < 3) continue; // beside or behind the car
+      if ((q.x - F.x) * fx + (q.z - F.z) * fz < 3) continue; // beside or behind the car
       if (Math.hypot(q.x - camPos.x, q.z - camPos.z) < 8) continue; // close to the camera
       dummy.position.set(q.x, 0.09, q.z); dummy.rotation.set(0, q.h, 0); dummy.scale.set(1.5, 1, 1.5); dummy.updateMatrix(); chev.setMatrixAt(n++, dummy.matrix); chevVis.push({ x: q.x, z: q.z });
     }
@@ -379,16 +383,22 @@ export function createOutside({ canvas, level, signs, carColor, onStunt, onNear,
   }
 
   const C = buildCar(), car = C.car; scene.add(car);
-  const paintCar = (hex) => { C.body.color.set(hex); C.body.emissive.set(hex).multiplyScalar(0.45); lm.setCarColor(hex); };
+  const veh = createVehicles({ scene, level: lv, C, parked: parkedSpots, own: { ...OWN, color: carColor || '#f6e3b0' }, r: rand(41) });
+  let driven = null; // the vehicle the player is driving (null on foot)
+  car.visible = false; // the detailed car is drawn only while it is driven; every parked car is an instance
+  const paintCar = (hex) => { C.body.color.set(hex); C.body.emissive.set(hex).multiplyScalar(0.45); veh.setColor(driven || veh.ownV, hex); if (!driven || driven === veh.ownV) lm.setCarColor(hex); };
   if (carColor) paintCar(carColor);
   const cone = new THREE.Mesh(new THREE.PlaneGeometry(8, 16), new THREE.MeshBasicMaterial({ map: coneTex(), transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
   cone.geometry.rotateX(Math.PI / 2); cone.position.set(0, 0.07, 10); car.add(cone);
   const rear = new THREE.Mesh(new THREE.PlaneGeometry(5, 5), new THREE.MeshBasicMaterial({ map: radialTex('255,60,30'), transparent: true, opacity: 0.18, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
   rear.rotation.x = Math.PI / 2; rear.position.set(0, 0.07, -3); car.add(rear);
   if (high) { const sl = new THREE.SpotLight('#fff1c9', 160, 34, 0.55, 0.7, 1.5); sl.position.set(0, 0.8, 1.9); sl.target.position.set(0, 0, 14); car.add(sl, sl.target); }
-  const S = { x: -10, z: ZE - 2.2, h: Math.PI / 2, vx: 0, vz: 0, steer: 0, y: 0, vy: 0, air: false };
+  const S = { x: OWN.x, z: OWN.z, h: OWN.h, vx: 0, vz: 0, steer: 0, y: 0, vy: 0, air: false };
+  // The player on foot: a position, a heading (forward is (sin h, cos h)) and a signed speed. F is whatever the HUD, route and prompts follow.
+  const W = { x: OWN.x - 3.2, z: ZE - 1.4, h: Math.PI / 2, vx: 0, vz: 0, y: 0, sp: 0 };
+  let F = W, onFoot = true, trans = null, hint = null, rideKey = '', goT = 0, actor = null, peds = null, cast = null, loadErr = null;
   let airT = 0, riseV = 0, bestAir = 0, lastAir = 0, pitch = 0; car.rotation.order = 'YXZ';
-  const input = { left: 0, right: 0, go: 0, brake: 0 };
+  const input = { left: 0, right: 0, go: 0, brake: 0, run: 0 };
   let mode = 'walk', t0 = performance.now(), near = null, disposed = false, raf = 0, last = t0, speedShown = -1, frames = 0, ms = 0, spin = 0, rms = 0, roll = 0, fov = 60;
   let paused = false, wp = null, route = null, rt = 0, remShown = -1, pinned = -1, tick = 0;
   const camPos = new THREE.Vector3(S.x - 1, 26, ZE + 6), camLook = new THREE.Vector3(S.x + 2, 6, S.z - 1);
@@ -400,19 +410,20 @@ export function createOutside({ canvas, level, signs, carColor, onStunt, onNear,
   }
   resize(); window.addEventListener('resize', resize);
 
-  function collide() {
+  // Pushes a circle (the car, a person) out of every collider. kb is how much of the normal speed bounces back, damp scales what is left.
+  function collide(st = S, R = CAR_R, kb = 1.5, damp = 0.7) {
     for (const b of colliders) {
-      const cx = Math.max(b.minX, Math.min(S.x, b.maxX)), cz = Math.max(b.minZ, Math.min(S.z, b.maxZ));
-      const dx = S.x - cx, dz = S.z - cz, d2 = dx * dx + dz * dz;
-      if (d2 >= CAR_R * CAR_R) continue;
+      const cx = Math.max(b.minX, Math.min(st.x, b.maxX)), cz = Math.max(b.minZ, Math.min(st.z, b.maxZ));
+      const dx = st.x - cx, dz = st.z - cz, d2 = dx * dx + dz * dz;
+      if (d2 >= R * R) continue;
       let n;
-      if (d2 > 1e-6) { const d = Math.sqrt(d2); n = [dx / d, dz / d]; S.x = cx + n[0] * CAR_R; S.z = cz + n[1] * CAR_R; }
+      if (d2 > 1e-6) { const d = Math.sqrt(d2); n = [dx / d, dz / d]; st.x = cx + n[0] * R; st.z = cz + n[1] * R; }
       else { // centre inside the box: push out through the nearest face
-        const g = [[S.x - b.minX, -1, 0], [b.maxX - S.x, 1, 0], [S.z - b.minZ, 0, -1], [b.maxZ - S.z, 0, 1]].sort((p, q) => p[0] - q[0])[0];
-        n = [g[1], g[2]]; S.x += n[0] * (g[0] + CAR_R); S.z += n[1] * (g[0] + CAR_R);
+        const g = [[st.x - b.minX, -1, 0], [b.maxX - st.x, 1, 0], [st.z - b.minZ, 0, -1], [b.maxZ - st.z, 0, 1]].sort((p, q) => p[0] - q[0])[0];
+        n = [g[1], g[2]]; st.x += n[0] * (g[0] + R); st.z += n[1] * (g[0] + R);
       }
-      const vn = S.vx * n[0] + S.vz * n[1];
-      if (vn < 0) { S.vx -= 1.5 * vn * n[0]; S.vz -= 1.5 * vn * n[1]; S.vx *= 0.7; S.vz *= 0.7; }
+      const vn = st.vx * n[0] + st.vz * n[1];
+      if (vn < 0) { st.vx -= kb * vn * n[0]; st.vz -= kb * vn * n[1]; st.vx *= damp; st.vz *= damp; }
     }
   }
 
@@ -427,7 +438,7 @@ export function createOutside({ canvas, level, signs, carColor, onStunt, onNear,
     S.steer += ((input.left - input.right) - S.steer) * Math.min(1, dt * 8);
     S.h += S.steer * 2.1 * Math.min(1, Math.abs(vf) / 7) * Math.sign(vf || 1) * dt;
     S.vx = Math.sin(S.h) * vf - Math.cos(S.h) * vl; S.vz = Math.cos(S.h) * vf + Math.sin(S.h) * vl;
-    S.x += S.vx * dt; S.z += S.vz * dt; collide();
+    S.x += S.vx * dt; S.z += S.vz * dt; collide(); veh.pushOut(S, CAR_R);
     // Height: the car follows a ramp up, leaves the top edge with the speed it was climbing at, and lands under gravity.
     const g = rampHeight(S.x, S.z);
     if (S.air) {
@@ -437,16 +448,93 @@ export function createOutside({ canvas, level, signs, carColor, onStunt, onNear,
     else { const y0 = S.y; S.y = g > S.y ? Math.min(g, S.y + 12 * dt) : g; riseV = S.y > y0 ? (S.y - y0) / dt : 0; }
   }
 
+  // Camera on foot: the fraction (0..1) of the way from the head to the wanted camera spot before it would be inside a building.
+  const bigBoxes = colliders.filter((b) => b.maxX - b.minX > 4 || b.maxZ - b.minZ > 4);
+  function clipCam(sx, sz, ex, ez) {
+    let t = 1; const dx = ex - sx, dz = ez - sz;
+    for (const b of bigBoxes) {
+      if (sx > b.minX && sx < b.maxX && sz > b.minZ && sz < b.maxZ) continue;
+      let t0 = 0, t1 = 1;
+      for (const [o, d, lo, hi] of [[sx, dx, b.minX, b.maxX], [sz, dz, b.minZ, b.maxZ]]) {
+        if (Math.abs(d) < 1e-9) { if (o < lo || o > hi) { t0 = 2; break; } continue; }
+        let a = (lo - o) / d, c = (hi - o) / d; if (a > c) [a, c] = [c, a]; t0 = Math.max(t0, a); t1 = Math.min(t1, c);
+      }
+      if (t0 <= t1 && t0 < t) t = t0;
+    }
+    return Math.max(0.2, t - 0.06);
+  }
+
+  // On foot: turn with A and D, walk with W and S, run with Shift. Collisions use the same boxes as the car, with a smaller circle.
+  function simFoot(dt) {
+    const lock = !!trans, turn = lock ? 0 : input.left - input.right, mv = lock ? 0 : input.go - input.brake;
+    goT = input.go && !lock ? goT + dt : 0;
+    W.h += turn * 2.5 * dt;
+    const run = mv > 0 && (input.run || (touch && goT > 0.8)), tgt = mv > 0 ? (run ? 5.6 : 2.1) : mv < 0 ? -1.3 : 0;
+    W.sp += (tgt - W.sp) * Math.min(1, dt * (Math.abs(tgt) > Math.abs(W.sp) ? 7 : 12));
+    W.vx = Math.sin(W.h) * W.sp; W.vz = Math.cos(W.h) * W.sp; W.x += W.vx * dt; W.z += W.vz * dt;
+    collide(W, 0.38, 1, 1); veh.pushOut(W, 0.38, 1, 1);
+    W.sp = W.vx * Math.sin(W.h) + W.vz * Math.cos(W.h); W.y = rampHeight(W.x, W.z);
+    actor?.update(dt, W.sp);
+  }
+  const pedCollide = (p, R) => collide(p, R, 1, 1);
+  function stepWorld(dt) {
+    if (trans) {
+      trans.t += dt;
+      if (trans.jack && !trans.drv && trans.t > 0.25 && peds) { trans.drv = peds.spawnDriver(trans.v, W) || true; }
+      if (trans.t >= 0.9) enterCar(trans.v);
+    }
+    if (onFoot) simFoot(dt); else { sim(dt); play.update(dt, S); }
+    veh.step(dt, onFoot ? null : S, onFoot ? W : null);
+    peds?.update(dt, F, onFoot ? null : S);
+  }
+  function enterCar(v) {
+    if (v.role === 'traffic') veh.jack(v);
+    Object.assign(S, { x: v.x, z: v.z, h: v.h, vx: 0, vz: 0, steer: 0, y: 0, vy: 0, air: false });
+    v.driven = true; if (v.role !== 'own') veh.park(v); v.driven = true; driven = v;
+    C.body.color.set(v.color); C.body.emissive.set(v.color).multiplyScalar(0.45);
+    car.visible = true; if (actor) actor.holder.visible = false;
+    onFoot = false; F = S; trans = null; pitch = 0; onRide?.({ onFoot: false, hint: 'exit' }); rideKey = 'false|exit'; hint = 'exit';
+  }
+  function exitCar() {
+    if (!actor || S.y > 0.3) return false;
+    if (Math.hypot(S.vx, S.vz) > 7) { onToast?.('Slow down to get out'); return false; }
+    const rx = -Math.cos(S.h), rz = Math.sin(S.h), fx = Math.sin(S.h), fz = Math.cos(S.h);
+    const free = (x, z) => Math.abs(x) < XE - 1 && Math.abs(z) < ZE - 1 && !colliders.some((b) => x > b.minX - 0.45 && x < b.maxX + 0.45 && z > b.minZ - 0.45 && z < b.maxZ + 0.45) && !veh.list.some((q) => !q.driven && Math.hypot(q.x - x, q.z - z) < 1.9);
+    const spots = [[-2.1, 0], [2.1, 0], [-2.1, 2.4], [2.1, 2.4], [-2.1, -2.4], [2.1, -2.4], [0, -3.6], [0, 3.6], [-3.4, 0], [3.4, 0]];
+    let q = spots.map(([a, b]) => [S.x + rx * a + fx * b, S.z + rz * a + fz * b]).find(([x, z]) => free(x, z)); if (!q) q = [S.x - rx * 2.1, S.z - rz * 2.1];
+    Object.assign(W, { x: q[0], z: q[1], h: S.h, vx: 0, vz: 0, sp: 0, y: 0 });
+    const v = driven; v.x = S.x; v.z = S.z; v.h = S.h; v.driven = false; driven = null;
+    S.vx = S.vz = 0; S.steer = 0; car.visible = false; actor.holder.visible = true; onFoot = true; F = W; rideKey = ''; actor.busy = 0;
+    return true;
+  }
+  // F: get out of the car, or get into the nearest one. A traffic car is carjacked: its driver steps out and runs.
+  function carAction() {
+    if (mode !== 'drive' || paused || trans || !actor) return false;
+    if (!onFoot) return exitCar();
+    const v = veh.nearest(W.x, W.z, 3.8); if (!v) return false;
+    trans = { t: 0, v, jack: v.role === 'traffic', drv: null };
+    W.sp = 0; W.vx = W.vz = 0; W.h = Math.atan2(v.x - W.x, v.z - W.z); actor.play('Interact');
+    if (trans.jack) { v.jacked = true; v.v = 0; }
+    return true;
+  }
+  // Characters load after the street is up, from public/outside/chars. If they fail, the player simply starts in the car.
+  Promise.all([import('./characters.js'), import('./people.js')]).then(async ([ch, pe]) => {
+    cast = await ch.loadCast(ch.CAST[lv]); if (disposed) return;
+    actor = new ch.Actor(cast, ch.PLAYER, { height: 1.78 }); actor.holder.visible = onFoot; scene.add(actor.holder);
+    peds = pe.createPeds({ scene, cast, level: lv, collide: pedCollide, r: rand(97) }); peds.scatter(W, 14, 70);
+    if (mode === 'drive' && !driven && !onFoot) { /* started in the car before the characters arrived */ }
+  }).catch((e) => { loadErr = String(e); console.warn('outside characters failed', e); });
+
   // Waypoint and route. The route is the shortest road path from the car; it is rebuilt when the car leaves it.
   function buildRoute() {
     if (!wp) { route = null; chevAll = []; ribbons.forEach((q) => { q.visible = false; }); marker.visible = false; pin.visible = false; updateChevrons(0); return; }
-    const pts = findRoute({ x: S.x, z: S.z }, wp); route = { pts, total: pathLen(pts) }; layoutChevrons();
+    const pts = findRoute({ x: F.x, z: F.z }, wp); route = { pts, total: pathLen(pts) }; layoutChevrons();
     ribbons.forEach((q) => { q.geometry.dispose(); q.geometry = ribbonGeo(pts, q.userData.hw, 0.07); q.visible = pts.length > 1; });
     marker.position.set(wp.x, 4, wp.z); marker.visible = true; pin.position.x = wp.x; pin.position.z = wp.z; pin.visible = true; updateChevrons(0);
   }
   function report(force) {
     if (!wp || !route) { if (remShown !== -1) { remShown = -1; onRoute?.(null); } return; }
-    const pr = nearestOnPath(route.pts, S.x, S.z), rem = Math.round(Math.max(0, route.total - pr.along) / 5) * 5, turn = nextTurn(route.pts, pr.along), key = rem + (turn ? turn.type + turn.dist : '');
+    const pr = nearestOnPath(route.pts, F.x, F.z), rem = Math.round(Math.max(0, route.total - pr.along) / 5) * 5, turn = nextTurn(route.pts, pr.along), key = rem + (turn ? turn.type + turn.dist : '');
     updateChevrons(pr.along);
     if (force || key !== remShown) { remShown = key; onRoute?.({ remaining: rem, turn, idx: wp.d, name: wp.d != null ? destName(wp.d) : null }); }
   }
@@ -468,8 +556,9 @@ export function createOutside({ canvas, level, signs, carColor, onStunt, onNear,
     if (disposed) return;
     raf = requestAnimationFrame(frame);
     const dt = Math.min(0.05, (now - last) / 1000); last = now; tick++;
-    if (mode === 'drive' && !paused) { frames++; ms += dt * 1000; sim(dt); play.update(dt, S); }
+    if (mode === 'drive' && !paused) { frames++; ms += dt * 1000; stepWorld(dt); } else veh.step(0, onFoot ? null : S, onFoot ? W : null);
     car.position.set(S.x, S.y, S.z); car.rotation.y = S.h;
+    if (actor) { actor.holder.position.set(W.x, W.y, W.z); actor.holder.rotation.y = W.h; }
     { const sp0 = Math.hypot(S.vx, S.vz), want0 = S.air ? -Math.atan2(S.vy, Math.max(sp0, 6)) * 0.7 : (S.y > 0.05 && S.y < RAMP_TOP && !S.air ? -Math.atan(RAMP_SLOPE) : 0); pitch += (want0 - pitch) * Math.min(1, dt * 10); car.rotation.x = pitch; }
     const spd = Math.hypot(S.vx, S.vz), vf = S.vx * Math.sin(S.h) + S.vz * Math.cos(S.h), braking = mode === 'drive' && input.brake && vf > 0.5;
     spin += vf * dt / 0.36; C.spin.forEach((w) => { w.rotation.x = spin; });
@@ -477,30 +566,42 @@ export function createOutside({ canvas, level, signs, carColor, onStunt, onNear,
     roll += (-S.steer * Math.min(1, spd / 14) * 0.05 - roll) * Math.min(1, dt * 6); C.rig.rotation.z = roll;
     C.rig.rotation.x += ((braking ? 0.025 : 0) - C.rig.rotation.x) * Math.min(1, dt * 8);
     C.tail.color.copy(braking ? tailOn : tailOff); rear.material.opacity = braking ? 0.6 : 0.18;
-    carU.value.set(S.x, 0, S.z);
+    carU.value.set(F.x, 0, F.z);
     if (wp) { marker.rotation.y += dt * 1.6; marker.position.y = 4 + Math.sin(now / 400) * 0.4; ribTex.offset.x -= dt * 0.9; }
     if (mode === 'drive') {
-      const k = 1 - Math.exp(-dt * 3.4), fx = Math.sin(S.h), fz = Math.cos(S.h);
+      const k = 1 - Math.exp(-dt * 3.4), fx = Math.sin(F.h), fz = Math.cos(F.h), fspd = Math.hypot(F.vx, F.vz);
       const tall = Math.min(1, Math.max(0, (1.1 - camera.aspect) / 0.6)); // portrait phones: pull the camera back and up
-      want.set(S.x - fx * (7.2 + 4.8 * tall), 3.1 + 2.2 * tall + spd * 0.03 + Math.min(S.y * 0.3, 0.6), S.z - fz * (7.2 + 4.8 * tall)); wantLook.set(S.x + fx * (5 + 3 * tall), 1.0, S.z + fz * (5 + 3 * tall));
-      camPos.lerp(want, k); camLook.lerp(wantLook, Math.min(1, k * 1.4));
-      const tf = 60 + 9 * Math.min(1, spd / 26); fov += (tf - fov) * Math.min(1, dt * 3);
+      let tf;
+      if (onFoot) {
+        const d = 4.2 + 2.6 * tall, t = clipCam(F.x, F.z, F.x - fx * d, F.z - fz * d);
+        want.set(F.x - fx * d * t, 1.9 + 0.5 * (1 - t) + 1.2 * tall + W.y, F.z - fz * d * t); wantLook.set(F.x + fx * 2.5, 1.3 + W.y, F.z + fz * 2.5);
+        camPos.lerp(want, k * 1.3); camLook.lerp(wantLook, Math.min(1, k * 1.6)); tf = 60 + 3 * Math.min(1, fspd / 5.6);
+      } else {
+        want.set(S.x - fx * (7.2 + 4.8 * tall), 3.1 + 2.2 * tall + fspd * 0.03 + Math.min(S.y * 0.3, 0.6), S.z - fz * (7.2 + 4.8 * tall)); wantLook.set(S.x + fx * (5 + 3 * tall), 1.0, S.z + fz * (5 + 3 * tall));
+        camPos.lerp(want, k); camLook.lerp(wantLook, Math.min(1, k * 1.4)); tf = 60 + 9 * Math.min(1, fspd / 26);
+      }
+      fov += (tf - fov) * Math.min(1, dt * 3);
       if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
-      // The prompt is for the district the car is in, or the one it was sent to. Nothing is shown for signs seen on the way.
-      let inD = -1; for (const p of signPos) { const D = DISTRICTS[p.k]; if (Math.abs(S.x - D.cx) < B / 2 + 3 && Math.abs(S.z - D.cz) < B / 2 + 3) inD = p.k; }
+      const spd = fspd;
+      // The prompt is for the district the player is in, or the one they were sent to. Nothing is shown for signs seen on the way.
+      let inD = -1; for (const p of signPos) { const D = DISTRICTS[p.k]; if (Math.abs(F.x - D.cx) < B / 2 + 3 && Math.abs(F.z - D.cz) < B / 2 + 3) inD = p.k; }
       let best = null;
       const ref = (k) => (k < ND ? [DISTRICTS[k].cx, DISTRICTS[k].cz, 45] : [DESTS[k].tx, DESTS[k].tz, 22]);
-      if (pinned >= 0 && Math.hypot(S.x - ref(pinned)[0], S.z - ref(pinned)[1]) < ref(pinned)[2]) best = nearObj(pinned);
+      if (pinned >= 0 && Math.hypot(F.x - ref(pinned)[0], F.z - ref(pinned)[1]) < ref(pinned)[2]) best = nearObj(pinned);
       else {
         pinned = -1; if (inD >= 0) best = signs[inD];
-        else if (spd < 5) PLACES.forEach((q, j) => { if (!best && Math.hypot(S.x - q.tx, S.z - q.tz) < 9) best = placeObjs[j]; });
+        else if (spd < 5) PLACES.forEach((q, j) => { if (!best && Math.hypot(F.x - q.tx, F.z - q.tz) < 9) best = placeObjs[j]; });
       }
       if (best !== near) { near = best; onNear(near); }
       const sp = Math.round(spd * 3.6); if (sp !== speedShown) { speedShown = sp; onSpeed?.(sp); }
       if (wp && route) {
-        if (Math.hypot(S.x - wp.x, S.z - wp.z) < 10) arrive();
-        else if ((rt += dt) > 0.25) { rt = 0; if (nearestOnPath(route.pts, S.x, S.z).d > 9) buildRoute(); report(); }
+        if (Math.hypot(F.x - wp.x, F.z - wp.z) < 10) arrive();
+        else if ((rt += dt) > 0.25) { rt = 0; if (nearestOnPath(route.pts, F.x, F.z).d > 9) buildRoute(); report(); }
       }
+      // What F would do right now: get in, take a traffic car, or get out.
+      let h2 = null;
+      if (!trans && !paused) { if (onFoot) { const v = actor ? veh.nearest(W.x, W.z, 3.8) : null; h2 = v ? (v.role === 'traffic' ? 'jack' : 'enter') : null; } else if (actor) h2 = 'exit'; }
+      const key = `${onFoot}|${h2}`; if (key !== rideKey) { rideKey = key; hint = h2; onRide?.({ onFoot, hint: h2 }); }
     } else {
       // The camera glides out of the window and down to the kerb beside the car.
       const e = Math.min(1, (now - t0) / 2400), k = e * e * (3 - 2 * e);
@@ -508,14 +609,14 @@ export function createOutside({ canvas, level, signs, carColor, onStunt, onNear,
       camLook.set(S.x + 2, THREE.MathUtils.lerp(6, 0.9, k), THREE.MathUtils.lerp(S.z - 1, S.z, k));
     }
     camera.position.copy(camPos); camera.lookAt(camLook); sky.position.copy(camPos);
-    lm.update(now); if (wp && route) updateChevrons(nearestOnPath(route.pts, S.x, S.z).along);
+    lm.update(now); if (wp && route) updateChevrons(nearestOnPath(route.pts, F.x, F.z).along);
     if (beamMatRef) { // up close the additive beam would blow out the view, so it thins out near the camera
       let dn = 1e9; for (const D of DISTRICTS) dn = Math.min(dn, Math.hypot(camPos.x - D.cx, camPos.z - D.cz));
       beamMatRef.opacity = 0.12 + 0.88 * Math.min(1, Math.max(0, (dn - 6) / 30));
     }
     if (high) {
       if (tick % 4 === 0) {
-        const near4 = lampPos.map(([x, z]) => [(x - S.x) ** 2 + (z - S.z) ** 2, x, z]).sort((a, b) => a[0] - b[0]);
+        const near4 = lampPos.map(([x, z]) => [(x - F.x) ** 2 + (z - F.z) ** 2, x, z]).sort((a, b) => a[0] - b[0]);
         lights.forEach((l, n) => l.position.set(near4[n][1], 6, near4[n][2]));
       }
       lampPos.forEach(([lx, lz], n) => {
@@ -531,13 +632,17 @@ export function createOutside({ canvas, level, signs, carColor, onStunt, onNear,
   return {
     input,
     state: S,
-    drive() { if (mode === 'drive') return; mode = 'drive'; onMode('drive'); },
+    walker: W,
+    focus: () => F,
+    drive() { if (mode === 'drive') return; mode = 'drive'; onMode('drive'); if (!actor) enterCar(veh.ownV); },
+    // F, or the on-screen button: get in, get out, or take over a traffic car.
+    carAction,
     setPaused(v) { paused = !!v; if (paused) Object.keys(input).forEach((k) => { input[k] = 0; }); },
     setWaypoint, clearWaypoint,
     // Current route for the HUD and the walkthrough script.
     routeInfo() {
       if (!wp || !route) return { wp: null, pts: [], total: 0, along: 0, remaining: 0, off: 0 };
-      const pr = nearestOnPath(route.pts, S.x, S.z);
+      const pr = nearestOnPath(route.pts, F.x, F.z);
       return { turn: nextTurn(route.pts, pr.along), wp: { ...wp }, pts: route.pts, total: route.total, along: pr.along, remaining: Math.max(0, route.total - pr.along), off: pr.d };
     },
     navDebug(hide) { if (hide) { chev.visible = false; pin.visible = false; } return { chevrons: chev.visible ? chev.count : 0, pin: pin.visible, pts: chevVis.map((q) => ({ ...q })), cam: { x: camPos.x, z: camPos.z } }; },
@@ -545,16 +650,26 @@ export function createOutside({ canvas, level, signs, carColor, onStunt, onNear,
     propInfo() { return play.info(); },
     playStats() { return { bestAir, lastAir, props: play.count, knocked: play.knockedCount() }; },
     agePropsForTest(sec) { play.ageAll(sec); },
+    ride() { return { onFoot, hint, busy: !!trans, driven: driven ? driven.role : null, ready: !!actor, error: loadErr }; },
+    charInfo() { return { ready: !!actor, error: loadErr, player: actor ? { x: W.x, z: W.z, h: W.h, sp: W.sp, visible: actor.holder.visible, clip: actor.clip, id: actor.id } : null, peds: peds ? peds.info() : [], clips: cast ? Object.fromEntries(Object.entries(cast.clips).map(([g, m]) => [g, [...m.keys()]])) : {}, chars: cast ? [...cast.chars.keys()] : [] }; },
+    vehicleInfo() { return veh.info(); },
+    hideTraffic(on) { veh.hideTraffic(on); },
+    // Test hooks. The first puts a pedestrian ahead of the driven car so it will be hit; the second hands the player their own car.
+    rigPedHit() { const i = peds ? peds.rigHit(S) : -1; return i; },
+    ownCar() { if (!onFoot) exitCar(); if (trans || !actor) return false; Object.assign(W, { x: veh.ownV.x - 3, z: veh.ownV.z - 1, sp: 0 }); trans = null; enterCar(veh.ownV); return true; },
+    // Test hook: puts every pedestrian within `r` metres of (x, z).
+    gatherPeds(x, z, dmin = 8, dmax = 40) { peds?.scatter({ x, z }, dmin, dmax); },
     setCarColor: paintCar,
     carColor() { return '#' + C.body.color.getHexString(); },
     lampAt(n) { const q = lampPos[n]; return q ? { x: q[0], z: q[1] } : null; },
     pathAt(s) { return route ? pointAt(route.pts, s) : null },
     // Average frame time while driving, for the walkthrough script.
-    stats() { return { rms, frames, ms, avgMs: frames ? ms / frames : 0, level: lv, pixelRatio: renderer.getPixelRatio(), lights: lights.length, lamps: lampPos.length, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, beams: low ? 0 : DISTRICTS.length }; },
+    stats() { return { rms, frames, ms, avgMs: frames ? ms / frames : 0, level: lv, pixelRatio: renderer.getPixelRatio(), lights: lights.length, lamps: lampPos.length, calls: renderer.info.render.calls, peds: peds ? peds.peds.length : 0, traffic: veh.traffic().length, parked: veh.list.filter((v) => v.role === 'parked').length, tris: renderer.info.render.triangles, beams: low ? 0 : DISTRICTS.length }; },
     setPixelRatio(l) { lv = l; renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, PR_CEIL[l] || 1.1)); resize(); },
     dispose() {
       disposed = true; cancelAnimationFrame(raf); window.removeEventListener('resize', resize);
       scene.traverse((o) => { o.geometry?.dispose?.(); const m = o.material; (Array.isArray(m) ? m : m ? [m] : []).forEach((q) => { q.map?.dispose?.(); q.emissiveMap?.dispose?.(); q.dispose(); }); });
+      peds?.dispose(); veh.dispose(); actor?.dispose();
       renderer.dispose(); renderer.forceContextLoss?.();
     },
   };

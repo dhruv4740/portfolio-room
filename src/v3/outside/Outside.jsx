@@ -19,6 +19,8 @@ const PLACE_UI = {
   garage: { key: 'change your car colour', btn: 'Change car colour' },
   home: { key: 'go back inside', btn: 'Go back inside' },
 };
+const CAR_BTN = { enter: 'Get in', jack: 'Take the car', exit: 'Get out' };
+const CAR_KEY = { enter: 'to get in', jack: 'to take the car', exit: 'to get out' };
 const levelNow = () => window.__perfGovernor?.getState?.().level || 'medium';
 
 function useSigns() {
@@ -47,6 +49,7 @@ export default function Outside({ onExit }) {
   const [speed, setSpeed] = useState(0);
   const [route, setRoute] = useState(null);
   const [toast, setToast] = useState(null);
+  const [ride, setRide] = useState({ onFoot: true, hint: null });
   const [mapOpen, setMapOpen] = useState(false);
   const [intro, setIntro] = useState(() => !introSeen());
   const [panel, setPanel] = useState(null);
@@ -88,10 +91,10 @@ export default function Outside({ onExit }) {
 
   // One scene per quality level, so Low really has fewer lamps and lights.
   useEffect(() => {
-    const scene = createOutside({ canvas: canvas.current, level, signs, carColor: CAR_COLORS[colorIdx.current][1], onStunt, onNear: onNear, onMode: setMode, onSpeed: setSpeed, onRoute: setRoute });
+    const scene = createOutside({ canvas: canvas.current, level, signs, carColor: CAR_COLORS[colorIdx.current][1], onStunt, onNear: onNear, touch, onMode: setMode, onSpeed: setSpeed, onRoute: setRoute, onRide: setRide, onToast: showToast });
     api.current = scene; window.__outside = scene;
     return () => { scene.dispose(); if (window.__outside === scene) window.__outside = null; api.current = null; };
-  }, [level, signs, showToast, onNear, onStunt]);
+  }, [level, signs, showToast, onNear, onStunt, touch]);
 
   useEffect(() => { api.current?.setPaused(mapOpen || !!panel || intro || askOpen); }, [mapOpen, panel, intro, askOpen, level]);
   // The Ask panel is the site's own. While it is open the car waits and the keys belong to it.
@@ -115,8 +118,8 @@ export default function Outside({ onExit }) {
     const id = setInterval(() => {
       const a = api.current; if (!a || modeRef.current !== 'drive') return;
       const info = a.routeInfo();
-      if (mini.current) drawMini(mini.current, a.state, info);
-      if (mapRef.current && full.current) drawFull(full.current, a.state, info);
+      if (mini.current) drawMini(mini.current, a.focus(), info);
+      if (mapRef.current && full.current) drawFull(full.current, a.focus(), info);
     }, 66);
     return () => clearInterval(id);
   }, [level]);
@@ -171,13 +174,15 @@ export default function Outside({ onExit }) {
       }
       if (introRef.current) return;
       if ((e.key === 'm' || e.key === 'M') && !e.metaKey && !e.ctrlKey && !e.altKey && modeRef.current === 'drive') { e.preventDefault(); e.stopImmediatePropagation(); setMapOpen((v) => !v); return; }
+      if (e.key === 'Shift') { if (api.current) api.current.input.run = 1; return; }
+      if ((e.key === 'f' || e.key === 'F') && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); e.stopImmediatePropagation(); if (!mapRef.current) api.current?.carAction(); return; }
       const k = KEYS[e.key];
       if (k) { e.preventDefault(); e.stopImmediatePropagation(); if (api.current && !mapRef.current) api.current.input[k] = 1; return; }
       if (e.key === 'e' || e.key === 'E' || (e.key === 'Enter' && !(e.target instanceof Element && e.target.closest('button,a')))) {
         e.preventDefault(); e.stopImmediatePropagation(); if (!mapRef.current) { if (nearRef.current) openProject(); else drive(); }
       }
     };
-    const up = (e) => { const k = KEYS[e.key]; if (k && api.current) api.current.input[k] = 0; };
+    const up = (e) => { if (e.key === 'Shift' && api.current) api.current.input.run = 0; const k = KEYS[e.key]; if (k && api.current) api.current.input[k] = 0; };
     const blur = () => { if (api.current) Object.keys(api.current.input).forEach((k) => { api.current.input[k] = 0; }); };
     window.addEventListener('keydown', down, true); window.addEventListener('keyup', up, true); window.addEventListener('blur', blur);
     return () => { delete document.body.dataset.outside; window.removeEventListener('keydown', down, true); window.removeEventListener('keyup', up, true); window.removeEventListener('blur', blur); };
@@ -202,23 +207,26 @@ export default function Outside({ onExit }) {
             <p className="outside-intro-goal">Teal icons are places to stop at.</p>
             <dl className="outside-keys">
               {touch ? (<>
-                <dt>On-screen pads</dt><dd>Drive</dd>
+                <dt>On-screen pads</dt><dd>Walk and drive</dd>
+                <dt>Tap Get in</dt><dd>Take a car</dd>
                 <dt>Tap the minimap</dt><dd>Open the map</dd>
                 <dt>Tap Open</dt><dd>See a project</dd>
               </>) : (<>
-                <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows</dt><dd>Drive</dd>
+                <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows</dt><dd>Walk and drive</dd>
+                <dt><kbd>Shift</kbd></dt><dd>Run</dd>
+                <dt><kbd>F</kbd></dt><dd>Get in or out of a car</dd>
                 <dt><kbd>M</kbd></dt><dd>Open the map</dd>
                 <dt><kbd>E</kbd></dt><dd>Open a project</dd>
               </>)}
             </dl>
-            <button type="button" className="btn btn-primary" data-testid="outside-intro-start" autoFocus onClick={startDriving}>Start driving</button>
+            <button type="button" className="btn btn-primary" data-testid="outside-intro-start" autoFocus onClick={startDriving}>Step out</button>
           </div>
         </div>
       )}
       {mode === 'walk' && !intro && (
         <div className="outside-drive">
           <p>Your car is parked at the kerb.</p>
-          <button type="button" className="btn btn-primary" data-testid="outside-drive" onClick={drive}>Drive</button>
+          <button type="button" className="btn btn-primary" data-testid="outside-drive" onClick={drive}>Step out</button>
         </div>
       )}
       {mode === 'drive' && (
@@ -229,7 +237,7 @@ export default function Outside({ onExit }) {
           {route && <p className="outside-route" data-testid="outside-route">{route.name ? `${route.name}, ` : ''}{route.remaining} m</p>}
           {route?.turn && <p className="outside-turn" data-testid="outside-turn"><TurnIcon type={route.turn.type} />{turnText(route.turn)}</p>}
           <p className="outside-found" data-testid="outside-found">Projects found {found}/{DISTRICTS.length}</p>
-          <p className="outside-speed" data-testid="outside-speed"><b>{speed}</b> km/h</p>
+          {!ride.onFoot && <p className="outside-speed" data-testid="outside-speed"><b>{speed}</b> km/h</p>}
           <div className="outside-toasts" aria-live="polite">
             {toast && <p key={toast.id} className="outside-toast" data-testid="outside-toast">{toast.text}</p>}
           </div>
@@ -264,8 +272,13 @@ export default function Outside({ onExit }) {
       {mode === 'drive' && touch && (
         <div className="outside-pad" data-testid="outside-pad">
           <div className="outside-pad-l"><button type="button" className="btn btn-secondary btn-icon" aria-label="Steer left" {...hold('left')}>&lt;</button><button type="button" className="btn btn-secondary btn-icon" aria-label="Steer right" {...hold('right')}>&gt;</button></div>
-          <div className="outside-pad-r"><button type="button" className="btn btn-primary" aria-label="Go" {...hold('go')}>Go</button><button type="button" className="btn btn-secondary" aria-label="Brake" {...hold('brake')}>Brake</button></div>
+          <div className="outside-pad-r"><button type="button" className="btn btn-primary" aria-label="Go" {...hold('go')}>Go</button><button type="button" className="btn btn-secondary" aria-label="Brake" {...hold('brake')}>{ride.onFoot ? 'Back' : 'Brake'}</button></div>
         </div>
+      )}
+      {ride.hint && !panel && mode === 'drive' && !mapOpen && !intro && (
+        touch
+          ? <button type="button" className="btn btn-primary outside-carbtn" data-testid="outside-car" onClick={() => api.current?.carAction()}>{CAR_BTN[ride.hint]}</button>
+          : <p className="outside-carkey" data-testid="outside-car"><kbd>F</kbd> {CAR_KEY[ride.hint]}</p>
       )}
       {near && !panel && mode === 'drive' && !mapOpen && !intro && (
         <div className="outside-prompt" data-testid="outside-prompt" aria-live="polite">
@@ -311,6 +324,8 @@ body[data-outside] .escape-link { display:none !important; }
 .outside-card-line { margin:0 0 10px; font:400 14px/1.45 system-ui, sans-serif; }
 .outside-found { position:absolute; top:62px; left:12px; margin:0; padding:6px 14px; border-radius:999px; font-size:13px; background:rgba(13,16,17,.75); border:1px solid #555b59; font-variant-numeric:tabular-nums; }
 .outside-prompt { position:absolute; left:50%; bottom:max(28px, env(safe-area-inset-bottom)); transform:translateX(-50%); z-index:2; }
+.outside-carkey { position:absolute; left:50%; bottom:max(76px, calc(env(safe-area-inset-bottom) + 58px)); transform:translateX(-50%); z-index:2; margin:0; padding:7px 16px; border-radius:999px; font-size:14px; background:rgba(13,16,17,.85); border:1px solid #555b59; white-space:nowrap; }
+.outside-carbtn { position:absolute; right:14px; bottom:252px; z-index:2; touch-action:none; }
 .outside-prompt p { margin:0; padding:9px 18px; border-radius:999px; font-size:14px; background:rgba(13,16,17,.85); border:1px solid #FF5F1F; white-space:nowrap; }
 kbd { display:inline-block; min-width:22px; padding:1px 6px; margin-right:3px; border:1px solid #777; border-radius:6px; font:600 12px/18px system-ui, sans-serif; text-align:center; background:rgba(255,255,255,.08); }
 .outside-intro { position:absolute; inset:0; z-index:6; display:grid; place-items:center; padding:16px; background:rgba(5,8,16,.7); overflow:auto; touch-action:pan-y; }
