@@ -2,6 +2,7 @@
 // This whole folder is a lazy chunk (Scan.jsx imports it with React.lazy), so the room's startup is unchanged.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createOutside } from './outsideScene.js';
+import { isMuted } from './audio.js';
 import { drawMini, drawFull, mapToWorld, mapTransform } from './minimap.js';
 import { DISTRICTS, PLACES, DESTS, XE, ZE } from './city.js';
 import { experience, projects, projectSlugs, contact } from '../content/index.js';
@@ -66,6 +67,8 @@ export default function Outside({ onExit }) {
   const canvas = useRef(null), api = useRef(null);
   const [mode, setMode] = useState('walk');
   const [near, setNear] = useState(null);
+  const [muted, setMuted] = useState(isMuted);
+  const muteRef = useRef(null);
   const [level, setLevel] = useState(levelNow);
   const touch = useMemo(TOUCH, []);
   const [speed, setSpeed] = useState(0);
@@ -89,6 +92,10 @@ export default function Outside({ onExit }) {
   const modeRef = useRef(mode), mapRef = useRef(false), toastT = useRef(0);
   modeRef.current = mode; mapRef.current = mapOpen; introRef.current = intro; askRef.current = askOpen; panelRef.current = panel; nearRef.current = near;
 
+  muteRef.current = () => {
+    const m = !isMuted(); setMuted(m);
+    if (api.current) api.current.audio.setMuted(m); else { try { localStorage.setItem('v3:outside-muted', m ? '1' : '0'); } catch { /* storage blocked */ } }
+  };
   const showToast = useCallback((text) => {
     clearTimeout(toastT.current); setToast({ text, id: Date.now() });
     toastT.current = setTimeout(() => setToast(null), 2500);
@@ -194,6 +201,7 @@ export default function Outside({ onExit }) {
     const typing = (t) => t instanceof Element && t.closest('input,textarea,select,[contenteditable]');
     const down = (e) => {
       if (typing(e.target) || askRef.current || document.getElementById('ask-card')?.classList.contains('open')) return;
+      if ((e.key === 'n' || e.key === 'N') && !e.metaKey && !e.ctrlKey && !e.altKey && !e.repeat) { e.preventDefault(); e.stopImmediatePropagation(); muteRef.current(); return; }
       if (introRef.current && (e.key === 'Enter' || e.key === ' ' || e.key === 'e' || e.key === 'E')) { e.preventDefault(); e.stopImmediatePropagation(); startDriving(); return; }
       if (e.key === 'Escape') {
         if (document.querySelector('.gfx-panel')) return; // the graphics panel closes itself first
@@ -233,6 +241,12 @@ export default function Outside({ onExit }) {
     <div className="outside-root" data-testid="outside" data-mode={mode} data-level={level} data-best={bestShown.toFixed(2)}>
       <canvas key={level} ref={canvas} className="outside-canvas" aria-label="A night city with a car to drive" onPointerDown={lookDown} onPointerMove={lookMove} onPointerUp={lookEnd} onPointerCancel={lookEnd} onContextMenu={(e) => e.preventDefault()} />
       <button type="button" className="btn btn-secondary outside-back" data-testid="outside-back" onClick={onExit}>Back inside</button>
+      <button type="button" className="btn btn-secondary btn-icon outside-mute" data-testid="outside-mute" aria-pressed={muted} aria-label={muted ? 'Unmute sound (N)' : 'Mute sound (N)'} title={muted ? 'Unmute (N)' : 'Mute (N)'} onClick={() => muteRef.current()}>
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" />
+          {muted ? <path d="M16 9.5l5 5M21 9.5l-5 5" /> : <path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" />}
+        </svg>
+      </button>
       {intro && (
         <div className="outside-intro" role="dialog" aria-label="Welcome" data-testid="outside-intro">
           <div className="outside-panel-card outside-intro-card">
@@ -371,6 +385,7 @@ body[data-outside] .escape-link { display:none !important; }
 .outside-rotate-card h2 { margin:0; font:600 22px/1.25 system-ui, sans-serif; }
 .outside-rotate-card p { margin:0; font:400 15px/1.45 system-ui, sans-serif; }
 .outside-back { position:absolute; top:12px; left:12px; }
+.outside-mute { position:absolute; top:12px; right:calc(12px + var(--btn-h) + 8px); z-index:3; padding:0; }
 .outside-drive { position:absolute; left:50%; bottom:max(28px, env(safe-area-inset-bottom)); transform:translateX(-50%); display:grid; gap:10px; justify-items:center; text-align:center; font-size:13px; }
 .outside-drive p { margin:0; padding:8px 16px; border-radius:999px; background:rgba(13,16,17,.7); }
 .outside-pad .btn { min-width:var(--btn-h); touch-action:none; }
@@ -420,6 +435,7 @@ kbd { display:inline-block; min-width:22px; padding:1px 6px; margin-right:3px; b
 .outside-map-actions { display:flex; gap:10px; }
 @media (max-width:640px) {
   .outside-back { top:10px; left:10px; }
+  .outside-mute { top:12px; }
   .outside-mini { top:58px; right:10px; width:108px; height:108px; }
   .outside-speed { left:auto; right:10px; bottom:auto; top:252px; padding:4px 10px; font-size:12px; }
   .outside-speed b { font-size:20px; }

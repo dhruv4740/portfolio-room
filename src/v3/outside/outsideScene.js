@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { buildLandmarks } from './landmarks.js';
 import { buildPlay } from './play.js';
+import { createAudio } from './audio.js';
 import { createVehicles, pickParked } from './traffic.js';
 import { B, XE, ZE, BLOCKS, DISTRICTS, PLACES, DESTS, rampHeight, NODES, EDGES, snap, findRoute, pathLen, nearestOnPath, pointAt, nextTurn } from './city.js';
 
@@ -149,6 +150,7 @@ function buildCar() {
 
 export function createOutside({ canvas, level, signs, carColor, touch, onStunt, onNear, onMode, onSpeed, onRoute, onRide, onToast }) {
   let lv = level;
+  const audio = createAudio();
   const high = lv === 'high', low = lv === 'low';
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !low, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, PR_CEIL[lv] || 1.1));
@@ -473,7 +475,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     S.vx = vf2 * f2x + vl2 * r2x; S.vz = vf2 * f2z + vl2 * r2z;
     S.x += S.vx * dt; S.z += S.vz * dt;
     const imp = Math.max(collide(S, CAR_R, 1, 1, true), veh.bump(S));
-    S.impact = imp; if (imp > 8) shake = Math.max(shake, Math.min(0.5, 0.12 + imp * 0.02));
+    S.impact = imp; if (imp > 2) audio.thud(imp); if (imp > 8) shake = Math.max(shake, Math.min(0.5, 0.12 + imp * 0.02));
     // Height: the car follows a ramp up, leaves the top edge with the speed it was climbing at, and lands under gravity.
     const g = rampHeight(S.x, S.z);
     if (S.air) {
@@ -537,7 +539,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
       if (trans.jack && !trans.drv && trans.t > 0.25 && peds) { trans.drv = peds.spawnDriver(trans.v, W) || true; }
       if (trans.t > 4) enterCar(trans.v);
     }
-    if (onFoot) simFoot(dt); else { sim(dt); play.update(dt, S); }
+    if (onFoot) simFoot(dt); else { sim(dt); play.update(dt, S, () => audio.clunk()); }
     veh.step(dt, onFoot ? null : S, onFoot ? W : null);
     peds?.update(dt, F, onFoot ? null : S);
   }
@@ -547,6 +549,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     v.driven = true; if (v.role !== 'own') veh.park(v); v.driven = true; driven = v;
     C.body.color.set(v.color); C.body.emissive.set(v.color).multiplyScalar(0.45);
     car.visible = true; if (actor) actor.holder.visible = false;
+    if (actor) audio.door();
     onFoot = false; F = S; trans = null; pitch = 0; cam.ch = v.h; cam.off = 0; cam.poff = 0; onRide?.({ onFoot: false, hint: 'exit' }); rideKey = 'false|exit'; hint = 'exit';
   }
   const free = (x, z) => Math.abs(x) < XE - 1 && Math.abs(z) < ZE - 1 && !colliders.some((b) => x > b.minX - 0.45 && x < b.maxX + 0.45 && z > b.minZ - 0.45 && z < b.maxZ + 0.45) && !veh.list.some((q) => !q.driven && Math.hypot(q.x - x, q.z - z) < 1.9);
@@ -562,6 +565,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     Object.assign(W, { x: q[0], z: q[1], h: S.h, vx: 0, vz: 0, sp: 0, y: 0 });
     const v = driven; v.x = S.x; v.z = S.z; v.h = S.h; v.driven = false; driven = null;
     S.vx = S.vz = 0; S.steer = 0; car.visible = false; actor.holder.visible = true; onFoot = true; F = W; rideKey = ''; actor.busy = 0; cam.yaw = S.h; cam.pitch = 0.22; cam.idle = 9;
+    audio.door();
     return true;
   }
   // F: get out of the car, or get into the nearest one. The character walks to the driver door first. A traffic car is carjacked: its driver steps out and runs.
@@ -626,6 +630,8 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     C.rig.rotation.x += ((braking ? 0.025 : 0) - C.rig.rotation.x) * Math.min(1, dt * 8);
     C.tail.color.copy(braking ? tailOn : tailOff); rear.material.opacity = braking ? 0.6 : 0.18;
     carU.value.set(F.x, 0, F.z);
+    audio.update({ sp: spd, top: CAR_TOP, throttle: input.go ? 1 : 0, slip: S.vx * -Math.cos(S.h) + S.vz * Math.sin(S.h), hb: !!input.hb, inCar: !onFoot, live: mode === 'drive' && !paused });
+    if (onFoot && mode === 'drive' && !paused) audio.foot(actor, W.sp > 0.3);
     if (wp) { marker.rotation.y += dt * 1.6; marker.position.y = 4 + Math.sin(now / 400) * 0.4; ribTex.offset.x -= dt * 0.9; }
     if (mode === 'drive') {
       const k = 1 - Math.exp(-dt * 3.4), fx = Math.sin(F.h), fz = Math.cos(F.h), fspd = Math.hypot(F.vx, F.vz);
@@ -706,9 +712,10 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     shakeNow: () => shake,
     walker: W,
     focus: () => F,
-    drive() { if (mode === 'drive') return; mode = 'drive'; onMode('drive'); if (!actor) enterCar(veh.ownV); },
+    drive() { audio.start(); if (mode === 'drive') return; mode = 'drive'; onMode('drive'); if (!actor) enterCar(veh.ownV); },
     // F, or the on-screen button: get in, get out, or take over a traffic car.
     carAction,
+    audio: { debug: () => audio.debug(), setMuted: (m) => audio.setMuted(m), muted: () => audio.muted(), start: () => audio.start() },
     setPaused(v) { paused = !!v; if (paused) Object.keys(input).forEach((k) => { input[k] = 0; }); },
     setWaypoint, clearWaypoint,
     // Current route for the HUD and the walkthrough script.
@@ -742,7 +749,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     stats() { return { rms, frames, ms, avgMs: frames ? ms / frames : 0, level: lv, pixelRatio: renderer.getPixelRatio(), lights: lights.length, lamps: lampPos.length, calls: renderer.info.render.calls, peds: peds ? peds.peds.length : 0, traffic: veh.traffic().length, parked: veh.list.filter((v) => v.role === 'parked').length, tris: renderer.info.render.triangles, beams: low ? 0 : DISTRICTS.length }; },
     setPixelRatio(l) { lv = l; renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, PR_CEIL[l] || 1.1)); resize(); },
     dispose() {
-      disposed = true; cancelAnimationFrame(raf); window.removeEventListener('resize', resize);
+      disposed = true; audio.dispose(); cancelAnimationFrame(raf); window.removeEventListener('resize', resize);
       scene.traverse((o) => { o.geometry?.dispose?.(); const m = o.material; (Array.isArray(m) ? m : m ? [m] : []).forEach((q) => { q.map?.dispose?.(); q.emissiveMap?.dispose?.(); q.dispose(); }); });
       peds?.dispose(); veh.dispose(); actor?.dispose();
       renderer.dispose(); renderer.forceContextLoss?.();
