@@ -58,14 +58,8 @@ export function createPeds({ scene, cast, level, collide, r }) {
         if (p.state === 'walk') {
           const tgt = onLoop(p.lp, p.u + p.dir * 1.0);
           const x0 = p.x, z0 = p.z; move(p, tgt.x, tgt.z, p.speed, dt); sp = Math.hypot(p.x - x0, p.z - z0) / dt; p.u = nearestU(p.lp, p.x, p.z);
-          if (car && p.cool <= 0) { // the player's car knocks them over
-            const cs = Math.hypot(car.vx, car.vz);
-            if (cs > 2.2 && Math.hypot(p.x - car.x, p.z - car.z) < 1.85 && car.y < 1.5) {
-              p.state = 'hit'; p.t = p.a.play(cs > 10 ? 'Roll' : 'HitRecieve') + 0.5; p.vx = car.vx * 0.55; p.vz = car.vz * 0.55; p.h = Math.atan2(-car.vx, -car.vz); p.cool = 3;
-            }
-          }
         } else if (p.state === 'hit') {
-          p.x += p.vx * dt; p.z += p.vz * dt; const f2 = Math.exp(-3.2 * dt); p.vx *= f2; p.vz *= f2; collide(p, 0.38);
+          p.x += p.vx * dt; p.z += p.vz * dt; const f2 = Math.exp(-2.4 * dt); p.vx *= f2; p.vz *= f2; collide(p, 0.38);
           if ((p.t -= dt) <= 0) { p.state = 'walk'; p.u = nearestU(p.lp, p.x, p.z); }
         } else if (p.state === 'wave') {
           if (p.a.busy <= 0) { p.state = 'flee'; p.t = 6; }
@@ -73,6 +67,23 @@ export function createPeds({ scene, cast, level, collide, r }) {
           const x0 = p.x, z0 = p.z; p.x += Math.sin(p.fh) * 5.2 * dt; p.z += Math.cos(p.fh) * 5.2 * dt; p.vx = p.vz = 0; collide(p, 0.38);
           p.h += wrap(p.fh - p.h) * Math.min(1, dt * 10); sp = Math.hypot(p.x - x0, p.z - z0) / dt;
           if ((p.t -= dt) <= 0) { p.state = 'walk'; p.u = nearestU(p.lp, p.x, p.z); p.jack = false; }
+        }
+        if (car && car.y < 1.5 && (p.state === 'walk' || p.state === 'hit')) { // the car never passes through a person: slow = stumble, fast = rolled several metres
+          const cs = Math.hypot(car.vx, car.vz);
+          // The car is a capsule 1.9 m long; a person is pushed out of it from the nearest point on its axis.
+          const fx = Math.sin(car.h), fz = Math.cos(car.h), t = Math.max(-0.95, Math.min(0.95, (p.x - car.x) * fx + (p.z - car.z) * fz));
+          const cx = car.x + fx * t, cz = car.z + fz * t, dx = p.x - cx, dz = p.z - cz, d = Math.hypot(dx, dz), m = 1.35;
+          if (d < m) {
+            let nx = dx / (d || 1), nz = dz / (d || 1);
+            if (d < 0.05) { const side = (p.vx * fz - p.vz * fx) >= 0 ? 1 : -1; nx = fz * side; nz = -fx * side; }
+            p.x = cx + nx * m; p.z = cz + nz * m;
+            if (p.state === 'walk' && p.cool <= 0 && cs > 0.8) {
+              const kb = Math.max(2.5, cs * 0.9);
+              p.state = 'hit'; p.t = p.a.play(cs > 7 ? 'Roll' : 'HitRecieve') + 0.5; p.vx = (car.vx / cs) * kb + nx; p.vz = (car.vz / cs) * kb + nz; p.h = Math.atan2(-car.vx, -car.vz); p.cool = 3;
+              car.vx *= 0.93; car.vz *= 0.93;
+            }
+          }
+          collide(p, 0.38);
         }
         p.spd += (sp - p.spd) * Math.min(1, dt * 8);
         p.a.holder.position.set(p.x, 0, p.z); p.a.holder.rotation.y = p.h; p.a.update(dt, p.state === 'flee' ? Math.max(p.spd, 4) : p.spd);

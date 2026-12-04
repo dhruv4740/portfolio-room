@@ -43,13 +43,13 @@ function bakeCar(car, bodyMat) {
   return { body: mergeGeometries(body, false), trim: mergeGeometries(trim, false) };
 }
 
-export function createVehicles({ scene, level, C, parked, own, r }) {
+export function createVehicles({ scene, level, C, parked, own, r, collide }) {
   const baked = bakeCar(C.car, C.body), cap = 1 + parked.length + CAP[level].traffic;
   const bodyMesh = new THREE.InstancedMesh(baked.body, glow(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.3), cap);
   const trimMesh = new THREE.InstancedMesh(baked.trim, glow(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 0.25), cap);
   for (const m of [bodyMesh, trimMesh]) { m.frustumCulled = false; m.count = 0; scene.add(m); }
   const list = [], o = new THREE.Object3D(), col = new THREE.Color();
-  const add = (role, x, z, h, color) => { const v = { role, x, z, h, y: 0, color, driven: false, v: 0, a: -1, b: -1, next: -1, wait: 0, ghost: 0, jacked: false }; list.push(v); return v; };
+  const add = (role, x, z, h, color) => { const v = { role, x, z, h, y: 0, color, driven: false, v: 0, a: -1, b: -1, next: -1, wait: 0, ghost: 0, jacked: false, vx: 0, vz: 0, stun: 0 }; list.push(v); return v; };
   const ownV = add('own', own.x, own.z, own.h, own.color);
   parked.forEach((p) => add('parked', p.x, p.z, p.h, pick(r, TINTS)));
   const place = (v, far) => { // put a traffic car on a random road stretch, away from junctions and from `far` (x, z, min distance)
@@ -58,7 +58,7 @@ export function createVehicles({ scene, level, C, parked, own, r }) {
       const sg = seg(a, b), s = 14 + r() * (sg.len - 28), [x, z] = lanePt(sg, s, LANE);
       if (far && Math.hypot(x - far.x, z - far.z) < far.d) continue;
       if (list.some((q) => q !== v && q.role === 'traffic' && Math.hypot(x - q.x, z - q.z) < 12)) continue;
-      Object.assign(v, { role: 'traffic', x, z, h: Math.atan2(sg.dx, sg.dz), a, b, next: -1, v: 0, wait: 0, ghost: 0, jacked: false, driven: false }); return true;
+      Object.assign(v, { role: 'traffic', x, z, h: Math.atan2(sg.dx, sg.dz), a, b, next: -1, v: 0, wait: 0, ghost: 0, jacked: false, driven: false, vx: 0, vz: 0, stun: 0 }); return true;
     }
     return false;
   };
@@ -99,7 +99,14 @@ export function createVehicles({ scene, level, C, parked, own, r }) {
       const ob = [];
       for (const v of list) if (v.role === 'traffic' && !off) ob.push({ x: v.x, z: v.z, w: 2.0, cardrv: true, ref: v });
       if (drv) ob.push({ x: drv.x + Math.sin(drv.h) * 0.8, z: drv.z + Math.cos(drv.h) * 0.8, w: 2.3 }); else if (walker) ob.push({ x: walker.x, z: walker.z, w: 1.9 });
-      for (const v of list) if (v.role === 'traffic' && !off && !v.driven && !v.jacked) { const me = ob.find((q) => q.ref === v); stepTraffic(v, dt, ob.filter((q) => q !== me)); }
+      for (const v of list) if (v.role === 'traffic' && !off && !v.driven && !v.jacked && !(v.stun > 0)) { const me = ob.find((q) => q.ref === v); stepTraffic(v, dt, ob.filter((q) => q !== me)); }
+      for (const v of list) { // cars the player has shoved slide on and settle; a hit traffic car waits a moment before driving on
+        if (v.stun > 0) v.stun -= dt;
+        if (v.vx || v.vz) {
+          v.x += v.vx * dt; v.z += v.vz * dt; const f = Math.exp(-2.8 * dt); v.vx *= f; v.vz *= f; collide?.(v);
+          if (Math.hypot(v.vx, v.vz) < 0.05) v.vx = v.vz = 0;
+        }
+      }
       if (pending > 0 && (respawnT -= dt) <= 0) { // a jacked car is replaced by a parked one, far from the player
         const ref = drv || walker, cand = list.filter((v) => v.role === 'parked' && !v.driven && Math.hypot(v.x - ref.x, v.z - ref.z) > 60).sort((p, q) => Math.hypot(q.x - ref.x, q.z - ref.z) - Math.hypot(p.x - ref.x, p.z - ref.z))[0];
         if (cand && place(cand, { x: ref.x, z: ref.z, d: 60 })) { cand.v = 5; pending--; } respawnT = 3;
@@ -115,7 +122,24 @@ export function createVehicles({ scene, level, C, parked, own, r }) {
     // Called when the player takes a traffic car: it stops, and the city replaces it a few seconds later.
     jack(v) { v.jacked = true; v.v = 0; pending++; respawnT = 6; },
     park(v) { v.role = 'parked'; v.jacked = false; v.v = 0; },
-    // Keeps a circle (car or person) out of every other car. Each car counts as two circles along its length.
+    // The driven car against every other car: two circles each, equal mass, so they swap momentum (restitution 0.2). A traffic car stops for ~1.8 s.
+    // Returns the hardest closing speed.
+    bump(st) {
+      let worst = 0; const fx = Math.sin(st.h), fz = Math.cos(st.h);
+      for (const v of list) {
+        if (v.driven || (off && v.role === 'traffic')) continue;
+        for (const k of [-1, 1]) for (const j of [-1, 1]) {
+          const cx = v.x + Math.sin(v.h) * k * 0.95, cz = v.z + Math.cos(v.h) * k * 0.95, px = st.x + fx * j * 0.95, pz = st.z + fz * j * 0.95;
+          const dx = px - cx, dz = pz - cz, d = Math.hypot(dx, dz); if (d >= 2.0 || d < 1e-6) continue;
+          const nx = dx / d, nz = dz / d, pen = 2.0 - d;
+          st.x += nx * pen * 0.5; st.z += nz * pen * 0.5; v.x -= nx * pen * 0.5; v.z -= nz * pen * 0.5;
+          const rv = (st.vx - v.vx) * nx + (st.vz - v.vz) * nz;
+          if (rv < 0) { const q = -1.2 * rv / 2; st.vx += q * nx; st.vz += q * nz; v.vx -= q * nx; v.vz -= q * nz; worst = Math.max(worst, -rv); if (v.role === 'traffic') { v.stun = 1.8; v.v = 0; } }
+        }
+      }
+      return worst;
+    },
+    // Keeps a circle (a person on foot) out of every other car. Each car counts as two circles along its length.
     pushOut(st, R, kb = 1.5, damp = 0.7) {
       let hit = false;
       for (const v of list) {
