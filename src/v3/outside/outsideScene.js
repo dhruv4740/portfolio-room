@@ -278,6 +278,7 @@ export function createOutside({ canvas, level, signs, onNear, onMode, onSpeed, o
   }
   // No lamp head close to the spawn camera: up close it fills the corner as an orange blob.
   for (let n = lampPos.length - 1; n >= 0; n--) if (Math.hypot(lampPos[n][0] + 17, lampPos[n][1] - (ZE - 0.6)) < 19) lampPos.splice(n, 1);
+  for (const [x, z] of lampPos) colliders.push({ minX: x - 0.25, maxX: x + 0.25, minZ: z - 0.25, maxZ: z + 0.25 });
   const poleMat = new THREE.MeshLambertMaterial({ color: '#1d2740' });
   inst(new THREE.CylinderGeometry(0.1, 0.14, 6, 6), poleMat, lampPos.map(([x, z]) => [x, 3, z]));
   inst(new THREE.SphereGeometry(0.4, 8, 6), new THREE.MeshBasicMaterial({ color: PAL.lamp }), lampPos.map(([x, z]) => [x, 6.2, z]));
@@ -503,6 +504,7 @@ export function createOutside({ canvas, level, signs, onNear, onMode, onSpeed, o
       return { turn: nextTurn(route.pts, pr.along), wp: { ...wp }, pts: route.pts, total: route.total, along: pr.along, remaining: Math.max(0, route.total - pr.along), off: pr.d };
     },
     navDebug(hide) { if (hide) { chev.visible = false; pin.visible = false; } return { chevrons: chev.visible ? chev.count : 0, pin: pin.visible }; },
+    lampAt(n) { const q = lampPos[n]; return q ? { x: q[0], z: q[1] } : null; },
     pathAt(s) { return route ? pointAt(route.pts, s) : null },
     // Average frame time while driving, for the walkthrough script.
     stats() { return { rms, frames, ms, avgMs: frames ? ms / frames : 0, level: lv, pixelRatio: renderer.getPixelRatio(), lights: lights.length, lamps: lampPos.length, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, beams: low ? 0 : DISTRICTS.length }; },

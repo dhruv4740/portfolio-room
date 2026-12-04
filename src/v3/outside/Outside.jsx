@@ -37,15 +37,13 @@ export default function Outside({ onExit }) {
   const [speed, setSpeed] = useState(0);
   const [route, setRoute] = useState(null);
   const [toast, setToast] = useState(null);
-  const [hint, setHint] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
-  const [keysHint, setKeysHint] = useState(true);
   const [intro, setIntro] = useState(() => !introSeen());
   const [panel, setPanel] = useState(null);
   const [found, setFound] = useState(0);
   const foundSet = useRef(new Set()), nearRef = useRef(null), introRef = useRef(false), panelRef = useRef(null);
   const mini = useRef(null), full = useRef(null), firstDest = useRef(null);
-  const modeRef = useRef(mode), mapRef = useRef(false), toastT = useRef(0), hintShown = useRef(false);
+  const modeRef = useRef(mode), mapRef = useRef(false), toastT = useRef(0);
   modeRef.current = mode; mapRef.current = mapOpen; introRef.current = intro; panelRef.current = panel; nearRef.current = near;
 
   const showToast = useCallback((text) => {
@@ -78,15 +76,7 @@ export default function Outside({ onExit }) {
   useEffect(() => { if (mapOpen) firstDest.current?.focus(); }, [mapOpen]);
   useEffect(() => () => clearTimeout(toastT.current), []);
 
-  useEffect(() => { if (mode !== 'drive') return undefined; const t = setTimeout(() => setKeysHint(false), 5000); return () => clearTimeout(t); }, [mode]);
 
-  // The one-time hint for the map, shown the first time the car is driven.
-  useEffect(() => {
-    if (mode !== 'drive' || hintShown.current) return undefined;
-    let seen = false; try { seen = localStorage.getItem('v3:outside-map-hint') === '1'; localStorage.setItem('v3:outside-map-hint', '1'); } catch { /* storage blocked */ }
-    hintShown.current = true; if (seen) return undefined;
-    setHint(true); const t = setTimeout(() => setHint(false), 6000); return () => clearTimeout(t);
-  }, [mode]);
 
   // The minimap and the open map redraw at about 15 fps, not every frame.
   useEffect(() => {
@@ -181,7 +171,6 @@ export default function Outside({ onExit }) {
           <button type="button" className="btn btn-primary" data-testid="outside-drive" onClick={drive}>Drive</button>
         </div>
       )}
-      {mode === 'drive' && !touch && keysHint && <p className="outside-hint">Arrow keys or WASD to drive</p>}
       {mode === 'drive' && (
         <>
           <button type="button" className="outside-mini" data-testid="outside-minimap" aria-label="Open the city map" onClick={() => setMapOpen(true)}>
@@ -193,7 +182,6 @@ export default function Outside({ onExit }) {
           <p className="outside-speed" data-testid="outside-speed"><b>{speed}</b> km/h</p>
           <div className="outside-toasts" aria-live="polite">
             {toast && <p key={toast.id} className="outside-toast" data-testid="outside-toast">{toast.text}</p>}
-            {hint && <p className="outside-toast outside-toast-hint" data-testid="outside-map-hint">{touch ? 'Tap the map' : 'Press M for the map'}</p>}
           </div>
         </>
       )}
@@ -259,7 +247,6 @@ body[data-outside] .escape-link { display:none !important; }
 .outside-back { position:absolute; top:12px; left:12px; }
 .outside-drive { position:absolute; left:50%; bottom:max(28px, env(safe-area-inset-bottom)); transform:translateX(-50%); display:grid; gap:10px; justify-items:center; text-align:center; font-size:13px; }
 .outside-drive p { margin:0; padding:8px 16px; border-radius:999px; background:rgba(13,16,17,.7); }
-.outside-hint { position:absolute; left:50%; top:20px; transform:translateX(-50%); margin:0; padding:8px 16px; border-radius:999px; font-size:14px; background:rgba(13,16,17,.6); white-space:nowrap; }
 .outside-pad .btn { min-width:var(--btn-h); touch-action:none; }
 .outside-pad .btn:not(.btn-icon) { min-width:88px; }
 .outside-pad-l { position:absolute; left:14px; bottom:130px; display:flex; gap:12px; }
@@ -291,7 +278,6 @@ kbd { display:inline-block; min-width:22px; padding:1px 6px; margin-right:3px; b
 .outside-speed b { font-size:26px; font-variant-numeric:tabular-nums; margin-right:4px; }
 .outside-toasts { position:absolute; left:50%; top:64px; transform:translateX(-50%); display:grid; gap:8px; justify-items:center; pointer-events:none; }
 .outside-toast { margin:0; padding:8px 18px; border-radius:999px; font-size:15px; background:rgba(13,16,17,.85); border:1px solid #FF5F1F; white-space:nowrap; max-width:calc(100vw - 32px); overflow:hidden; text-overflow:ellipsis; }
-.outside-toast-hint { border-color:#555b59; font-size:13px; }
 .outside-map { position:absolute; inset:0; z-index:5; display:grid; place-items:center; padding:16px; background:rgba(5,8,16,.82); overflow:auto; }
 .outside-map-body { display:flex; gap:20px; align-items:flex-start; max-width:1040px; width:100%; justify-content:center; }
 .outside-map-canvas { width:min(640px, 62vw); height:auto; aspect-ratio:1200/915; border:1px solid #555b59; border-radius:16px; cursor:crosshair; touch-action:manipulation; }
@@ -305,9 +291,9 @@ kbd { display:inline-block; min-width:22px; padding:1px 6px; margin-right:3px; b
 @media (max-width:640px) {
   .outside-back { top:10px; left:10px; }
   .outside-mini { top:58px; right:10px; width:108px; height:108px; }
-  .outside-speed { left:auto; right:10px; bottom:auto; top:244px; padding:4px 10px; font-size:12px; }
+  .outside-speed { left:auto; right:10px; bottom:auto; top:252px; padding:4px 10px; font-size:12px; }
   .outside-speed b { font-size:20px; }
-  .outside-turn { top:204px; right:10px; font-size:12px; }
+  .outside-turn { top:209px; right:10px; font-size:12px; }
   .outside-route { top:172px; right:10px; max-width:190px; font-size:12px; }
   .outside-toasts { top:266px; }
   .outside-found { top:54px; left:10px; font-size:12px; padding:4px 10px; }
@@ -323,8 +309,6 @@ kbd { display:inline-block; min-width:22px; padding:1px 6px; margin-right:3px; b
   .outside-root { animation:outside-in .28s ease-out both; }
   .outside-canvas { animation:outside-reveal .9s ease-out both; }
   .outside-toast { animation:outside-toast 2.5s ease both; }
-  .outside-toast-hint { animation-duration:6s; }
-  .outside-hint { animation:outside-toast 5s ease both; }
 }
 @keyframes outside-toast { 0% { opacity:0; transform:translateY(-6px); } 10%,75% { opacity:1; transform:none; } 100% { opacity:0; } }
 @keyframes outside-in { from { opacity:0; } to { opacity:1; } }

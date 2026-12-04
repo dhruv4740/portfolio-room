@@ -86,6 +86,9 @@ async function features(p, tag, shot) {
   await p.waitForTimeout(300);
   must(!(await p.locator('[data-testid="outside-panel"]').count()) && await p.locator('[data-testid="outside"]').getAttribute('data-mode') === 'drive', `${tag} ${touch ? 'Close' : 'Esc'} closes the panel and stays outside`);
   if (!touch) { await p.keyboard.press('e'); await p.locator('[data-testid="outside-panel"]').waitFor({ timeout: 2000 }); await p.keyboard.press('e'); await p.waitForTimeout(250); must(!(await p.locator('[data-testid="outside-panel"]').count()), `${tag} E closes the panel too`); }
+  { const lamp = await p.evaluate(async () => { const o = window.__outside, s = o.state, sl = (m) => new Promise((r) => setTimeout(r, m)); let L = null; for (let n = 0; n < 300 && !L; n++) { const q = o.lampAt(n); if (!q) break; const zr = [-88.5, -29.5, 29.5, 88.5].find((z) => Math.abs(q.z - z) < 8), xs = [-118, -59, 0, 59, 118]; if (zr != null && q.x > -80 && q.x < 80 && xs.every((x) => Math.abs(q.x - x) > 18)) L = q; } if (!L) return null;
+      Object.assign(s, { x: L.x - 12, z: L.z, h: Math.PI / 2, vx: 0, vz: 0 }); o.input.go = 1; await sl(2500); o.input.go = 0; return { dx: s.x - L.x, dz: s.z - L.z, v: Math.hypot(s.vx, s.vz) }; });
+    must(lamp && lamp.dx < 0 && Math.hypot(lamp.dx, lamp.dz) > 0.9 && lamp.v < 6, `${tag} a street lamp pole stops the car (${lamp && lamp.dx.toFixed(1)}, ${lamp && lamp.dz.toFixed(1)}, speed ${lamp && lamp.v.toFixed(1)})`); }
   // Collision: a billboard post stops the car.
   if (!touch) {
     const hit = await p.evaluate(async () => {
@@ -122,6 +125,11 @@ async function phoneMap(p, shot) {
   must(!!(await p.evaluate(() => window.__outside.routeInfo().wp)), '390 tapping a destination sets a route');
   await p.locator('[data-testid="outside-map-close"]').tap(); await p.waitForTimeout(500);
   must(!(await p.locator('[data-testid="outside-map"]').count()), '390 map closes');
+  { await p.waitForTimeout(600); await shot('9-phone-routed');
+    const q2 = { route: '[data-testid="outside-route"]', turn: '[data-testid="outside-turn"]', speed: '[data-testid="outside-speed"]', mini: '[data-testid="outside-minimap"]', back: '[data-testid="outside-back"]', found: '[data-testid="outside-found"]', gear: '.gfx-gear', padL: '.outside-pad-l', padR: '.outside-pad-r' }, bb = {};
+    for (const [k, q] of Object.entries(q2)) { const l = p.locator(q).first(); if (await l.count() && await l.isVisible()) bb[k] = await l.boundingBox(); }
+    const nm = Object.keys(bb), bad2 = []; for (let i = 0; i < nm.length; i++) for (let j = i + 1; j < nm.length; j++) { const a = bb[nm[i]], c = bb[nm[j]]; if (a.x < c.x + c.width && a.x + a.width > c.x && a.y < c.y + c.height && a.y + a.height > c.y) bad2.push(nm[i] + '/' + nm[j]); }
+    must(bb.route && bb.turn && bb.speed && !bad2.length, '390 no HUD overlaps while routed (' + nm.join(',') + ') ' + bad2.join(' ')); }
   await p.evaluate(() => { const o = window.__outside, s = o.state; o.setWaypoint(0, 0, 1); s.x = -80; s.z = -29.5; s.h = -Math.PI / 2; s.vx = s.vz = 0; });
   await p.locator('[data-testid="outside-open"]').waitFor({ timeout: 4000 }); await p.waitForTimeout(800); await shot('10-phone-route');
   const sel = { back: '[data-testid="outside-back"]', gear: '.gfx-gear', minimap: '[data-testid="outside-minimap"]', route: '[data-testid="outside-route"]', speed: '[data-testid="outside-speed"]', found: '[data-testid="outside-found"]', card: '[data-testid="outside-open"]', padL: '.outside-pad-l', padR: '.outside-pad-r', ask: '#ask-pill-root, #ask-wrap' };
@@ -190,8 +198,7 @@ async function run(tag, { w, h, touch, quality }) {
   must(mbox && mbox.width >= (touch ? 100 : 160) && mbox.width <= 180, `${tag} minimap size ${mbox && Math.round(mbox.width)} px`);
   must(await p.evaluate(() => { const c = document.querySelector('[data-testid="outside-minimap"] canvas'), d = c.getContext('2d').getImageData(c.width / 2, c.height / 2, 1, 1).data; return d[3] > 0 && d[0] > 200; }), `${tag} minimap is drawn (player arrow)`);
   must(await p.locator('[data-testid="outside-speed"]').isVisible(), `${tag} speed shown`);
-  const hintTxt = await p.locator('[data-testid="outside-map-hint"]').textContent().catch(() => '');
-  must(touch ? /Tap the map/.test(hintTxt) : /Press M for the map/.test(hintTxt), `${tag} map hint "${hintTxt}"`);
+  must(!(await p.locator('[data-testid="outside-map-hint"], .outside-hint').count()), `${tag} no old control hints (the intro explains them)`);
   if (touch) {
     const boxes = await Promise.all(['[data-testid="outside-back"]', '.outside-pad-l', '.outside-pad-r'].map((q) => p.locator(q).boundingBox()));
     const hit = (a, c) => a && c && a.x < c.x + c.width && a.x + a.width > c.x && a.y < c.y + c.height && a.y + a.height > c.y;
