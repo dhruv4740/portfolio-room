@@ -439,7 +439,9 @@ const css = `
   .h-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; align-items: start; }
   .h-grid > * { min-width: 0; }
   .h-top { position: relative; }
-  .h-top .h-theme { position: absolute; top: 0; right: 0; }
+  .h-top { display: grid; grid-template-columns: max-content max-content; justify-content: start; align-items: center; column-gap: 12px; }
+  .h-top .w-desk { grid-column: 1 / -1; }
+  .h-top .h-theme { width: 34px; height: 34px; margin: 8px 0 20px; }
   .h-id { display: flex; flex-direction: column; }
   .h-glow { margin-top: 40px; order: 5; }
   .h-actions { margin-top: 28px; }
@@ -456,7 +458,9 @@ const css = `
   .h-actions .h-room { flex: 1 1 100%; max-width: none; margin-top: 0; padding: 12px 16px 12px 12px; }
   .h-actions .h-room img { width: 96px; height: 64px; }
   .h-actions .h-room-text b { font-size: 16px; }
-  .h-links { display: flex; flex-wrap: wrap; gap: 0 32px; }
+  .h-links { display: flex; flex-wrap: wrap; gap: 0 24px; }
+  .w-root .h-links .h-link { color: var(--ink2); }
+  .h-links .h-link span { margin-left: 4px; color: var(--mute); }
 
   .h-btn, .h-link { font: 500 17px/1 "IBM Plex Sans", system-ui, sans-serif; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
   .h-btn { height: 56px; min-width: 160px; padding: 0 28px; border-radius: 12px; border: 1px solid var(--ink); }
@@ -529,16 +533,16 @@ const css = `
   }
   /* Wide screens: the Ask card's top lines up with the name; Résumé, Email and the room card share one row below both columns. */
   @media (min-width: 900px) {
-    .h-grid { grid-template-columns: minmax(0, 58fr) minmax(0, 42fr); column-gap: 64px; grid-template-areas: "top top" "id ask" "acts acts" "links links"; }
+    .h-grid { grid-template-columns: minmax(0, 58fr) minmax(0, 42fr); column-gap: 64px; grid-template-areas: "top ask" "id ask" "links ask" "acts acts"; }
     .h-top { grid-area: top; }
     .h-id { grid-area: id; }
-    .h-glow { grid-area: ask; margin-top: 0; order: 0; }
-    .h-actions { grid-area: acts; flex-wrap: nowrap; gap: 16px; margin-top: 36px; }
+    .h-glow { grid-area: ask; align-self: center; margin-top: 0; order: 0; }
+    .h-actions { grid-area: acts; flex-wrap: nowrap; gap: 16px; margin-top: 28px; }
     .h-actions .h-btn { flex: 0 0 auto; min-width: 148px; height: auto; min-height: 64px; }
-    .h-actions .h-room { flex: 1 1 auto; max-width: 620px; padding: 6px 16px 6px 6px; }
+    .h-actions .h-room { flex: 1 1 auto; max-width: none; padding: 6px 20px 6px 6px; }
     .h-actions .h-room img { width: 76px; height: 50px; }
     .h-actions .h-room-text b { font-size: 15px; }
-    .h-links { grid-area: links; }
+    .h-links { grid-area: links; margin-top: 12px; }
   }
   /* Desktop first screen: about 8% smaller type and buttons, 28px more air above the name. */
   @media (min-width: 1100px) {
@@ -1060,8 +1064,8 @@ export default function Work() {
                 </a>
               </div>
               <div className="h-links">
-                <a className="h-link" href={contact.github} target="_blank" rel="noopener noreferrer">GitHub</a>
-                <a className="h-link" href={contact.linkedin} target="_blank" rel="noopener noreferrer">LinkedIn</a>
+                <a className="h-link" href={contact.github} target="_blank" rel="noopener noreferrer">GitHub<span aria-hidden="true">↗</span></a>
+                <a className="h-link" href={contact.linkedin} target="_blank" rel="noopener noreferrer">LinkedIn<span aria-hidden="true">↗</span></a>
               </div>
             </div>
             <ul className="h-proof" id="proof" aria-label="Proof" ref={proofRef}>

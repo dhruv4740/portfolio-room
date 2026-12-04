@@ -37,7 +37,8 @@ try {
         console.log(name, JSON.stringify({ r, e, c, ask, h1 }));
         if (name === 'desktop') {
           ok(Math.abs(r.top - e.top) <= 4 && Math.abs(r.top - c.top) <= 4, 'desktop: Resume, Email, 3D card tops within 4px');
-          ok(Math.abs(ask.top - h1.top) <= 6, `desktop: Ask top ${ask.top.toFixed(1)} vs name top ${h1.top.toFixed(1)}`);
+          ok(ask.bottom <= r.top - 24, `desktop: Ask card ends ${ask.bottom.toFixed(1)} above the action row ${r.top.toFixed(1)}`);
+          ok(Math.abs((c.left + c.width) - (ask.left + ask.width)) <= 2, 'desktop: 3D card right edge matches Ask card');
         } else {
           const cw = 412 - 40;
           ok(c.top > r.bottom, 'phone: 3D card below Resume');
