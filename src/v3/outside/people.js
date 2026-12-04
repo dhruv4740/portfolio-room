@@ -1,0 +1,102 @@
+// Pedestrians for the outside scene. They walk loops along the kerb of each block, get knocked over by the player's car (and get back up),
+// and a carjacked driver waves, then runs off. Every pedestrian is one SkinnedMesh, so the count per tier is the draw-call cost.
+import * as THREE from 'three';
+import { Actor, CAST } from './characters.js';
+import { BX, BZ } from './city.js';
+
+export const PED_CAP = { high: 14, medium: 9, low: 4 };
+const H = 23.9, PER = 8 * H; // loop half-size: 0.4 m from the lamp poles, on the road side of the kerb
+const LOOPS = BX.flatMap((cx) => BZ.map((cz) => ({ cx, cz })));
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const HIDE = 95;
+
+// Point on a block's loop at distance u, going clockwise seen from above (east along the north side first).
+function onLoop(lp, u) {
+  u = ((u % PER) + PER) % PER; const s = Math.floor(u / (2 * H)), t = u - s * 2 * H;
+  const [x, z, h] = s === 0 ? [-H + t, -H, Math.PI / 2] : s === 1 ? [H, -H + t, 0] : s === 2 ? [H - t, H, -Math.PI / 2] : [-H, H - t, Math.PI];
+  return { x: lp.cx + x, z: lp.cz + z, h };
+}
+function nearestU(lp, x, z) {
+  const px = x - lp.cx, pz = z - lp.cz; let best = 1e9, u = 0;
+  [[-H, -H, 1, 0], [H, -H, 0, 1], [H, H, -1, 0], [-H, H, 0, -1]].forEach(([ax, az, dx, dz], s) => {
+    const t = Math.max(0, Math.min(2 * H, (px - ax) * dx + (pz - az) * dz)), d = Math.hypot(px - (ax + dx * t), pz - (az + dz * t));
+    if (d < best) { best = d; u = s * 2 * H + t; }
+  });
+  return u;
+}
+
+export function createPeds({ scene, cast, level, collide, r }) {
+  const peds = [], ids = CAST[level], tint = new THREE.Color();
+  for (let i = 0; i < PED_CAP[level]; i++) {
+    const a = new Actor(cast, ids[i % ids.length], { tint: tint.setHSL(r(), 0.4, 0.8).getHex() });
+    a.holder.visible = false; scene.add(a.holder);
+    peds.push({ a, lp: LOOPS[0], u: 0, dir: 1, speed: 1.35 + r() * 0.4, state: 'walk', x: 0, z: 0, h: 0, vx: 0, vz: 0, t: 0, jack: false, spd: 0, cool: 0 });
+  }
+  const put = (p, f, dmin, dmax) => {
+    for (let k = 0; k < 40; k++) {
+      const lp = LOOPS[Math.floor(r() * LOOPS.length)], u = r() * PER, q = onLoop(lp, u), d = Math.hypot(q.x - f.x, q.z - f.z);
+      if (d < dmin || d > dmax) continue;
+      const dir = r() < 0.5 ? 1 : -1; Object.assign(p, { lp, u, dir, x: q.x, z: q.z, h: dir > 0 ? q.h : q.h + Math.PI, state: 'walk', vx: 0, vz: 0, jack: false, t: 0 }); p.a.busy = 0; p.a.holder.position.set(p.x, 0, p.z); p.a.holder.rotation.y = p.h; p.a.holder.visible = d < HIDE; return true;
+    }
+    return false;
+  };
+  let sweep = 0;
+  const move = (p, tx, tz, sp, dt) => {
+    const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz) || 1, st = Math.min(d, sp * dt);
+    p.x += dx / d * st; p.z += dz / d * st; p.h += wrap(Math.atan2(dx, dz) - p.h) * Math.min(1, dt * 8);
+  };
+  return {
+    peds,
+    scatter(f, dmin = 12, dmax = 80) { peds.forEach((p) => { if (!put(p, f, dmin, dmax)) put(p, f, 0, 1e9); }); },
+    // f is the player (x, z); car is the driven car's state or null.
+    update(dt, f, car) {
+      if (++sweep % 20 === 0) { const p = peds[(sweep / 20) % peds.length | 0]; if (p.state === 'walk' && Math.hypot(p.x - f.x, p.z - f.z) > 105) put(p, f, 25, 85); }
+      for (const p of peds) {
+        const dist = Math.hypot(p.x - f.x, p.z - f.z), show = dist < HIDE; p.a.holder.visible = show;
+        if (!show) continue;
+        p.cool -= dt; let sp = 0;
+        if (p.state === 'walk') {
+          const tgt = onLoop(p.lp, p.u + p.dir * 1.0);
+          const x0 = p.x, z0 = p.z; move(p, tgt.x, tgt.z, p.speed, dt); sp = Math.hypot(p.x - x0, p.z - z0) / dt; p.u = nearestU(p.lp, p.x, p.z);
+          if (car && p.cool <= 0) { // the player's car knocks them over
+            const cs = Math.hypot(car.vx, car.vz);
+            if (cs > 2.2 && Math.hypot(p.x - car.x, p.z - car.z) < 1.85 && car.y < 1.5) {
+              p.state = 'hit'; p.t = p.a.play(cs > 10 ? 'Roll' : 'HitRecieve') + 0.5; p.vx = car.vx * 0.55; p.vz = car.vz * 0.55; p.h = Math.atan2(-car.vx, -car.vz); p.cool = 3;
+            }
+          }
+        } else if (p.state === 'hit') {
+          p.x += p.vx * dt; p.z += p.vz * dt; const f2 = Math.exp(-3.2 * dt); p.vx *= f2; p.vz *= f2; collide(p, 0.38);
+          if ((p.t -= dt) <= 0) { p.state = 'walk'; p.u = nearestU(p.lp, p.x, p.z); }
+        } else if (p.state === 'wave') {
+          if (p.a.busy <= 0) { p.state = 'flee'; p.t = 6; }
+        } else if (p.state === 'flee') {
+          const x0 = p.x, z0 = p.z; p.x += Math.sin(p.fh) * 5.2 * dt; p.z += Math.cos(p.fh) * 5.2 * dt; p.vx = p.vz = 0; collide(p, 0.38);
+          p.h += wrap(p.fh - p.h) * Math.min(1, dt * 10); sp = Math.hypot(p.x - x0, p.z - z0) / dt;
+          if ((p.t -= dt) <= 0) { p.state = 'walk'; p.u = nearestU(p.lp, p.x, p.z); p.jack = false; }
+        }
+        p.spd += (sp - p.spd) * Math.min(1, dt * 8);
+        p.a.holder.position.set(p.x, 0, p.z); p.a.holder.rotation.y = p.h; p.a.update(dt, p.state === 'flee' ? Math.max(p.spd, 4) : p.spd);
+      }
+    },
+    // The nearest walking pedestrian to a car steps out: waves, then runs away from it.
+    spawnDriver(veh, toward) {
+      let best = null, bd = -1; for (const p of peds) if (p.state === 'walk') { const d = Math.hypot(p.x - veh.x, p.z - veh.z); if (d > bd) { bd = d; best = p; } }
+      if (!best) return null;
+      const lx = Math.cos(veh.h), lz = -Math.sin(veh.h);
+      Object.assign(best, { x: veh.x + lx * 1.9, z: veh.z + lz * 1.9, vx: 0, vz: 0, state: 'wave', jack: true, fh: Math.atan2(lx * 0.45 - Math.sin(veh.h), lz * 0.45 - Math.cos(veh.h)), t: 0, spd: 0 });
+      best.h = Math.atan2(toward.x - best.x, toward.z - best.z); best.lp = LOOPS.reduce((a, b) => (Math.hypot(a.cx - best.x, a.cz - best.z) < Math.hypot(b.cx - best.x, b.cz - best.z) ? a : b));
+      best.a.holder.visible = true; best.a.play('Wave'); return best;
+    },
+    // Test hook: a walking pedestrian on a straight stretch, and the car 7 m west of them on the road, moving east at them.
+    rigHit(car) {
+      const i = peds.findIndex((p) => p.state === 'walk'); if (i < 0) return -1;
+      const p = peds[i], X = -30, Z = 29.5;
+      p.lp = LOOPS.reduce((m, n) => (Math.hypot(m.cx - X, m.cz - Z) < Math.hypot(n.cx - X, n.cz - Z) ? m : n)); p.u = nearestU(p.lp, X, Z);
+      Object.assign(p, { x: X, z: Z, cool: 0 }); p.a.holder.visible = true;
+      Object.assign(car, { x: X - 7, z: Z, h: Math.PI / 2, vx: 9, vz: 0, steer: 0, y: 0, vy: 0, air: false });
+      return i;
+    },
+    info() { return peds.map((p) => ({ x: p.x, z: p.z, state: p.state, clip: p.a.clip, id: p.a.id, visible: p.a.holder.visible, jack: p.jack })); },
+    dispose() { peds.forEach((p) => { scene.remove(p.a.holder); p.a.dispose(); }); },
+  };
+}
