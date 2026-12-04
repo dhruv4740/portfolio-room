@@ -7,13 +7,16 @@ import { DISTRICTS, XE, ZE } from './city.js';
 import { experience, projects, projectSlugs } from '../content/index.js';
 
 const TOUCH = () => typeof window !== 'undefined' && window.matchMedia?.('(pointer:coarse)').matches;
+const PREVIEWS = ['focuslock', 'expense', 'darksentinel'];
+const introSeen = () => { try { return sessionStorage.getItem('v3:outside-intro') === '1'; } catch { return false; } };
 const levelNow = () => window.__perfGovernor?.getState?.().level || 'medium';
 
 function useSigns() {
   return useMemo(() => {
     const byId = Object.fromEntries(projects.map((p) => [p.id, p]));
-    const one = (id, i) => ({ slug: projectSlugs[id], title: byId[id].name, line: byId[id].summary || byId[id].tagline, level: i < 3 ? 'FEATURED' : 'ALSO BUILT' });
-    const blink = { slug: projectSlugs.blink, title: 'Blink.new growth tools', line: experience[0].detail, level: 'FEATURED' };
+    const list = (v) => (Array.isArray(v) ? v : v ? [v] : []);
+    const one = (id, i) => { const p = byId[id], l = p.links || {}; return { id, slug: projectSlugs[id], title: p.name, line: p.summary || p.tagline, level: i < 3 ? 'FEATURED' : 'ALSO BUILT', facts: list(p.caseStudy?.result).slice(0, 3), image: PREVIEWS.includes(id) ? `/previews/${id}.jpg` : '', links: [l.live && l.live.startsWith('http') ? [l.live, 'Live demo'] : null, l.github ? [l.github, 'GitHub'] : null, l.demo ? [l.demo, 'Demo video'] : null].filter(Boolean) }; };
+    const blink = { id: 'blink', slug: projectSlugs.blink, title: 'Blink.new growth tools', line: experience[0].detail, level: 'FEATURED', facts: list(experience[0].caseStudy?.summary).slice(0, 3), image: '', links: [] };
     return [blink, one('focuslock', 1), one('expense', 2), one('darksentinel', 3), one('basket', 4)];
   }, []);
 }
@@ -31,9 +34,13 @@ export default function Outside({ onExit }) {
   const [hint, setHint] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
   const [keysHint, setKeysHint] = useState(true);
+  const [intro, setIntro] = useState(() => !introSeen());
+  const [panel, setPanel] = useState(null);
+  const [found, setFound] = useState(0);
+  const foundSet = useRef(new Set()), nearRef = useRef(null), introRef = useRef(false), panelRef = useRef(null);
   const mini = useRef(null), full = useRef(null), firstDest = useRef(null);
   const modeRef = useRef(mode), mapRef = useRef(false), toastT = useRef(0), hintShown = useRef(false);
-  modeRef.current = mode; mapRef.current = mapOpen;
+  modeRef.current = mode; mapRef.current = mapOpen; introRef.current = intro; panelRef.current = panel; nearRef.current = near;
 
   const showToast = useCallback((text) => {
     clearTimeout(toastT.current); setToast({ text, id: Date.now() });
@@ -46,14 +53,22 @@ export default function Outside({ onExit }) {
     return () => window.removeEventListener('v3:graphics', sync);
   }, []);
 
+  // The first time a district is reached it counts as found.
+  const onNear = useCallback((s) => {
+    setNear(s);
+    if (!s || foundSet.current.has(s.slug)) return;
+    foundSet.current.add(s.slug); setFound(foundSet.current.size);
+    showToast(foundSet.current.size >= DISTRICTS.length ? 'All found. Open the map to see them again.' : `Found ${s.title}`);
+  }, [showToast]);
+
   // One scene per quality level, so Low really has fewer lamps and lights.
   useEffect(() => {
-    const scene = createOutside({ canvas: canvas.current, level, signs, onNear: setNear, onMode: setMode, onSpeed: setSpeed, onRoute: setRoute, onDistrict: (k) => { if (k >= 0 && signs[k]) showToast(signs[k].title); } });
+    const scene = createOutside({ canvas: canvas.current, level, signs, onNear: onNear, onMode: setMode, onSpeed: setSpeed, onRoute: setRoute });
     api.current = scene; window.__outside = scene;
     return () => { scene.dispose(); if (window.__outside === scene) window.__outside = null; api.current = null; };
-  }, [level, signs, showToast]);
+  }, [level, signs, showToast, onNear]);
 
-  useEffect(() => { api.current?.setPaused(mapOpen); }, [mapOpen, level]);
+  useEffect(() => { api.current?.setPaused(mapOpen || !!panel || intro); }, [mapOpen, panel, intro, level]);
   useEffect(() => { if (mapOpen) firstDest.current?.focus(); }, [mapOpen]);
   useEffect(() => () => clearTimeout(toastT.current), []);
 
@@ -88,6 +103,8 @@ export default function Outside({ onExit }) {
   };
 
   const drive = useCallback(() => { api.current?.drive(); }, []);
+  const startDriving = useCallback(() => { try { sessionStorage.setItem('v3:outside-intro', '1'); } catch { /* storage blocked */ } setIntro(false); drive(); }, [drive]);
+  const openProject = useCallback(() => { const s = nearRef.current; if (s && modeRef.current === 'drive') { if (api.current) Object.keys(api.current.input).forEach((k) => { api.current.input[k] = 0; }); setPanel(s); } }, []);
 
   useEffect(() => {
     document.body.dataset.outside = '1';
@@ -95,24 +112,31 @@ export default function Outside({ onExit }) {
     const typing = (t) => t instanceof Element && t.closest('input,textarea,select,[contenteditable]');
     const down = (e) => {
       if (typing(e.target)) return;
+      if (introRef.current && (e.key === 'Enter' || e.key === ' ' || e.key === 'e' || e.key === 'E')) { e.preventDefault(); e.stopImmediatePropagation(); startDriving(); return; }
       if (e.key === 'Escape') {
         if (document.querySelector('.gfx-panel')) return; // the graphics panel closes itself first
         e.preventDefault(); e.stopImmediatePropagation();
+        if (panelRef.current) { setPanel(null); return; }
         if (mapRef.current) { setMapOpen(false); return; } // the map closes before the scene does
         onExit(); return;
       }
+      if (panelRef.current) { // the project panel pauses the game, and E closes it again
+        if (e.key === 'e' || e.key === 'E') { e.preventDefault(); e.stopImmediatePropagation(); setPanel(null); }
+        return;
+      }
+      if (introRef.current) return;
       if ((e.key === 'm' || e.key === 'M') && !e.metaKey && !e.ctrlKey && !e.altKey && modeRef.current === 'drive') { e.preventDefault(); e.stopImmediatePropagation(); setMapOpen((v) => !v); return; }
       const k = KEYS[e.key];
       if (k) { e.preventDefault(); e.stopImmediatePropagation(); if (api.current && !mapRef.current) api.current.input[k] = 1; return; }
       if (e.key === 'e' || e.key === 'E' || (e.key === 'Enter' && !(e.target instanceof Element && e.target.closest('button,a')))) {
-        e.preventDefault(); e.stopImmediatePropagation(); if (!mapRef.current) drive();
+        e.preventDefault(); e.stopImmediatePropagation(); if (!mapRef.current) { if (nearRef.current) openProject(); else drive(); }
       }
     };
     const up = (e) => { const k = KEYS[e.key]; if (k && api.current) api.current.input[k] = 0; };
     const blur = () => { if (api.current) Object.keys(api.current.input).forEach((k) => { api.current.input[k] = 0; }); };
     window.addEventListener('keydown', down, true); window.addEventListener('keyup', up, true); window.addEventListener('blur', blur);
     return () => { delete document.body.dataset.outside; window.removeEventListener('keydown', down, true); window.removeEventListener('keyup', up, true); window.removeEventListener('blur', blur); };
-  }, [onExit, drive]);
+  }, [onExit, drive, startDriving, openProject]);
 
   const hold = (k) => ({
     onPointerDown: (e) => { e.preventDefault(); try { e.currentTarget.setPointerCapture?.(e.pointerId); } catch { /* synthetic or already released pointer */ } if (api.current) api.current.input[k] = 1; },
@@ -125,7 +149,27 @@ export default function Outside({ onExit }) {
     <div className="outside-root" data-testid="outside" data-mode={mode} data-level={level}>
       <canvas key={level} ref={canvas} className="outside-canvas" aria-label="A night city with a car to drive" />
       <button type="button" className="btn btn-secondary outside-back" data-testid="outside-back" onClick={onExit}>Back inside</button>
-      {mode === 'walk' && (
+      {intro && (
+        <div className="outside-intro" role="dialog" aria-label="Welcome" data-testid="outside-intro">
+          <div className="outside-panel-card outside-intro-card">
+            <h2>Welcome to my city</h2>
+            <p className="outside-intro-goal">Find my {DISTRICTS.length} projects. They are marked on your map.</p>
+            <dl className="outside-keys">
+              {touch ? (<>
+                <dt>On-screen pads</dt><dd>Drive</dd>
+                <dt>Tap the minimap</dt><dd>Open the map</dd>
+                <dt>Tap Open</dt><dd>See a project</dd>
+              </>) : (<>
+                <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows</dt><dd>Drive</dd>
+                <dt><kbd>M</kbd></dt><dd>Open the map</dd>
+                <dt><kbd>E</kbd></dt><dd>Open a project</dd>
+              </>)}
+            </dl>
+            <button type="button" className="btn btn-primary" data-testid="outside-intro-start" autoFocus onClick={startDriving}>Start driving</button>
+          </div>
+        </div>
+      )}
+      {mode === 'walk' && !intro && (
         <div className="outside-drive">
           <p>Your car is parked at the kerb.</p>
           <button type="button" className="btn btn-primary" data-testid="outside-drive" onClick={drive}>Drive</button>
@@ -138,6 +182,7 @@ export default function Outside({ onExit }) {
             <canvas ref={mini} width="340" height="340" />
           </button>
           {route && <p className="outside-route" data-testid="outside-route">{route.name ? `${route.name}, ` : ''}{route.remaining} m</p>}
+          <p className="outside-found" data-testid="outside-found">Projects found {found}/{DISTRICTS.length}</p>
           <p className="outside-speed" data-testid="outside-speed"><b>{speed}</b> km/h</p>
           <div className="outside-toasts" aria-live="polite">
             {toast && <p key={toast.id} className="outside-toast" data-testid="outside-toast">{toast.text}</p>}
@@ -156,7 +201,7 @@ export default function Outside({ onExit }) {
                   <li key={s.slug}><button type="button" ref={k === 0 ? firstDest : null} className="btn btn-secondary" data-testid={`map-dest-${k}`} onClick={() => goTo(k)}><span className="outside-num">{k + 1}</span>{s.title}</button></li>
                 ))}
               </ul>
-              <p className="outside-map-note" data-testid="outside-map-note">{route ? `Route set, ${route.remaining} m` : 'Pick a district, or click a road to set a waypoint'}</p>
+              <p className="outside-map-note" data-testid="outside-map-note">{route ? `Route set, ${route.remaining} m` : `Pick a district, or ${touch ? 'tap' : 'click'} a road to set a waypoint`}</p>
               <div className="outside-map-actions">
                 <button type="button" className="btn btn-secondary" disabled={!route} onClick={() => api.current?.clearWaypoint()}>Clear route</button>
                 <button type="button" className="btn btn-primary" data-testid="outside-map-close" onClick={() => setMapOpen(false)}>Close</button>
@@ -171,13 +216,28 @@ export default function Outside({ onExit }) {
           <div className="outside-pad-r"><button type="button" className="btn btn-primary" aria-label="Go" {...hold('go')}>Go</button><button type="button" className="btn btn-secondary" aria-label="Brake" {...hold('brake')}>Brake</button></div>
         </div>
       )}
-      {near && (
-        <aside className="outside-card" data-testid="outside-card" aria-live="polite">
-          <p className="outside-card-kicker">{near.level}</p>
-          <h2>{near.title}</h2>
-          <p className="outside-card-line">{near.line}</p>
-          <a className="btn btn-primary" href={`/projects/${near.slug}/`} target="_blank" rel="noreferrer">Open</a>
-        </aside>
+      {near && !panel && mode === 'drive' && !mapOpen && !intro && (
+        <div className="outside-prompt" data-testid="outside-prompt" aria-live="polite">
+          {touch
+            ? <button type="button" className="btn btn-primary" data-testid="outside-open" onClick={openProject}>Open {near.title}</button>
+            : <p>Press <kbd>E</kbd> to open {near.title}</p>}
+        </div>
+      )}
+      {panel && (
+        <div className="outside-intro" role="dialog" aria-label={panel.title} data-testid="outside-panel">
+          <div className="outside-panel-card">
+            <p className="outside-card-kicker">{panel.level}</p>
+            <h2>{panel.title}</h2>
+            <p className="outside-card-line">{panel.line}</p>
+            {panel.image && <img className="outside-panel-img" src={panel.image} alt={`${panel.title} screenshots`} onError={(e) => { e.currentTarget.style.display = 'none'; }} />}
+            {panel.facts.length > 0 && <ul className="outside-facts">{panel.facts.map((f) => <li key={f}>{f}</li>)}</ul>}
+            <div className="outside-panel-links">
+              {panel.links.map(([href, label]) => <a key={label} className="btn btn-secondary" href={href} target="_blank" rel="noreferrer">{label}</a>)}
+              <button type="button" className="btn btn-primary" data-testid="outside-panel-close" autoFocus onClick={() => setPanel(null)}>Close</button>
+            </div>
+            <a className="outside-fullpage" data-testid="outside-fullpage" href={`/projects/${panel.slug}/`} target="_blank" rel="noreferrer">Full page</a>
+          </div>
+        </div>
       )}
       <style>{CSS}</style>
     </div>
@@ -197,10 +257,23 @@ body[data-outside] .escape-link { display:none !important; }
 .outside-pad .btn:not(.btn-icon) { min-width:88px; }
 .outside-pad-l { position:absolute; left:14px; bottom:130px; display:flex; gap:12px; }
 .outside-pad-r { position:absolute; right:14px; bottom:130px; display:grid; gap:12px; }
-.outside-card { position:absolute; left:50%; bottom:24px; transform:translateX(-50%); width:min(380px, calc(100% - 32px)); padding:14px 16px; background:rgba(13,16,17,.9); border:1px solid #555b59; border-radius:20px; }
-.outside-card h2 { margin:2px 0 6px; font:600 17px/1.25 system-ui, sans-serif; }
 .outside-card-kicker { margin:0; font-size:12px; color:#ffb067; }
-.outside-card-line { margin:0 0 10px; font:400 13px/1.4 system-ui, sans-serif; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+.outside-card-line { margin:0 0 10px; font:400 14px/1.45 system-ui, sans-serif; }
+.outside-found { position:absolute; top:62px; left:12px; margin:0; padding:6px 14px; border-radius:999px; font-size:13px; background:rgba(13,16,17,.75); border:1px solid #555b59; font-variant-numeric:tabular-nums; }
+.outside-prompt { position:absolute; left:50%; bottom:max(28px, env(safe-area-inset-bottom)); transform:translateX(-50%); z-index:2; }
+.outside-prompt p { margin:0; padding:9px 18px; border-radius:999px; font-size:14px; background:rgba(13,16,17,.85); border:1px solid #FF5F1F; white-space:nowrap; }
+kbd { display:inline-block; min-width:22px; padding:1px 6px; margin-right:3px; border:1px solid #777; border-radius:6px; font:600 12px/18px system-ui, sans-serif; text-align:center; background:rgba(255,255,255,.08); }
+.outside-intro { position:absolute; inset:0; z-index:6; display:grid; place-items:center; padding:16px; background:rgba(5,8,16,.7); overflow:auto; touch-action:pan-y; }
+.outside-panel-card { width:min(520px, 100%); max-height:100%; overflow:auto; padding:18px 20px; background:rgba(13,16,17,.94); border:1px solid #555b59; border-radius:20px; user-select:text; -webkit-user-select:text; }
+.outside-panel-card h2 { margin:2px 0 8px; font:600 22px/1.25 system-ui, sans-serif; }
+.outside-intro-goal { margin:0 0 14px; font:400 15px/1.45 system-ui, sans-serif; }
+.outside-keys { display:grid; grid-template-columns:auto 1fr; gap:8px 18px; margin:0 0 18px; font:400 14px/1.4 system-ui, sans-serif; }
+.outside-keys dt { color:#ffb067; } .outside-keys dd { margin:0; }
+.outside-panel-img { display:block; width:100%; height:auto; max-height:210px; object-fit:cover; object-position:top; border-radius:12px; margin:0 0 12px; border:1px solid #555b59; }
+.outside-facts { margin:0 0 14px; padding-left:18px; display:grid; gap:6px; font:400 14px/1.45 system-ui, sans-serif; }
+.outside-panel-links { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+.outside-panel-links .btn:last-child { margin-left:auto; }
+.outside-fullpage { display:inline-block; margin-top:12px; font:400 12px/1.2 system-ui, sans-serif; color:#aab; }
 .outside-mini { position:absolute; top:60px; right:12px; width:170px; height:170px; padding:0; border:0; border-radius:50%; background:none; cursor:pointer; box-shadow:0 2px 16px rgba(0,0,0,.5); }
 .outside-mini canvas { width:100%; height:100%; display:block; }
 .outside-mini:focus-visible { outline:2px solid #FF5F1F; outline-offset:3px; }
@@ -227,11 +300,10 @@ body[data-outside] .escape-link { display:none !important; }
   .outside-speed b { font-size:20px; }
   .outside-route { top:172px; right:10px; max-width:190px; font-size:12px; }
   .outside-toasts { top:266px; }
-  .outside-card { left:10px; transform:none; bottom:auto; top:58px; width:calc(100% - 136px); padding:10px 12px; border-radius:16px; }
-  .outside-card h2 { font-size:15px; margin:0 0 4px; }
-  .outside-card-kicker { display:none; }
-  .outside-card-line { -webkit-line-clamp:1; margin:0 0 8px; font-size:12px; }
-  .outside-card .btn { min-height:34px; height:34px; padding:0 16px; font-size:13px; }
+  .outside-found { top:54px; left:10px; font-size:12px; padding:4px 10px; }
+  .outside-prompt { left:10px; right:136px; transform:none; top:90px; bottom:auto; }
+  .outside-prompt .btn { width:100%; min-height:38px; height:auto; padding:6px 12px; font-size:13px; }
+  .outside-panel-card h2 { font-size:19px; }
   .outside-map { place-items:start center; }
   .outside-map-body { flex-direction:column; align-items:center; }
   .outside-map-canvas { width:100%; }

@@ -142,7 +142,7 @@ function buildCar() {
   return { car, rig, spin, steer, tail };
 }
 
-export function createOutside({ canvas, level, signs, onNear, onMode, onSpeed, onRoute, onDistrict }) {
+export function createOutside({ canvas, level, signs, onNear, onMode, onSpeed, onRoute }) {
   let lv = level;
   const high = lv === 'high', low = lv === 'low';
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !low, powerPreference: 'high-performance' });
@@ -200,7 +200,7 @@ export function createOutside({ canvas, level, signs, onNear, onMode, onSpeed, o
     });
     inst(flat(3, 0.6), new THREE.MeshBasicMaterial({ color: '#7d7860' }), zebra);
   }
-  const bpad = [], rims = [], plaza = [];
+  const colliders = [], bpad = [], rims = [], plaza = [];
   for (const b of BLOCKS) {
     if (b.plaza) { plaza.push(b); continue; }
     bpad.push([b.cx, 0.125, b.cz, B, 0.25, B, 0]);
@@ -213,6 +213,7 @@ export function createOutside({ canvas, level, signs, onNear, onMode, onSpeed, o
   inst(flat(B, B), new THREE.MeshLambertMaterial({ color: '#2b2020' }), plaza.map((b) => [b.cx, 0.035, b.cz, 1, 1, 1, 0]));
   inst(new THREE.RingGeometry(7.5, 8.5, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: ACCENT }), plaza.map((b) => [b.cx, 0.045, b.cz, 1, 1, 1, 0]));
   inst(flat(44, 44), new THREE.MeshBasicMaterial({ map: radialTex('255,95,31'), transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending }), plaza.map((b) => [b.cx, 0.05, b.cz, 1, 1, 1, 0]));
+  for (const b of plaza) for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const px = b.cx + sx * (B / 2 - 3), pz = b.cz + sz * (B / 2 - 3); colliders.push({ minX: px - 0.3, maxX: px + 0.3, minZ: pz - 0.3, maxZ: pz + 0.3 }); }
   inst(unit, new THREE.MeshBasicMaterial({ color: ACCENT }), plaza.flatMap((b) => [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sz]) => [b.cx + sx * (B / 2 - 3), 2, b.cz + sz * (B / 2 - 3), 0.4, 4, 0.4, 0])));
 
   // Buildings: facade textures with small framed windows, ground-floor shopfronts, parapets, balconies. All baked into one mesh per material.
@@ -227,7 +228,7 @@ export function createOutside({ canvas, level, signs, onNear, onMode, onSpeed, o
   const signTex = signStripTextures(), signMats = signTex.map((t) => new THREE.MeshBasicMaterial({ map: t, color: '#e0e0e0' })), signOff = signTex.map((t) => new THREE.MeshBasicMaterial({ map: t, color: '#2c3140' }));
   const roofMat = new THREE.MeshLambertMaterial({ color: '#0f1626' }), railMat = new THREE.MeshLambertMaterial({ color: '#242d44' });
   const bx = { par: new THREE.BoxGeometry(1, 0.6, 1), unit: new THREE.BoxGeometry(2, 1.2, 2), tank: new THREE.CylinderGeometry(1.2, 1.2, 2.2, 8), slab: new THREE.BoxGeometry(1.9, 0.12, 0.9), rail: new THREE.BoxGeometry(1.9, 0.55, 0.06), strip: new THREE.BoxGeometry(3.6, 0.5, 0.16) };
-  const r = rand(5); let bi = 0; const colliders = [];
+  const r = rand(5); let bi = 0;
   // (cx, cz) centre, rot = direction the road-facing front looks (front normal = (sin rot, cos rot)), w along the front.
   const place = (cx, cz, rot, w, floors, d, style) => {
     const k = bi++, g = building(w, floors, d, wallMats[style % wallMats.length]), h = g.userData.h;
@@ -294,6 +295,7 @@ export function createOutside({ canvas, level, signs, onNear, onMode, onSpeed, o
     const D = DISTRICTS[n], g = new THREE.Group(); g.position.set(D.sx, 0, D.sz); g.rotation.y = D.rot;
     const mesh = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m; };
     const post = new THREE.BoxGeometry(0.3, 5.5, 0.3);
+    for (const lx of [-4, 4]) colliders.push({ minX: D.sx + lx * Math.cos(D.rot) - 0.35, maxX: D.sx + lx * Math.cos(D.rot) + 0.35, minZ: D.sz - lx * Math.sin(D.rot) - 0.35, maxZ: D.sz - lx * Math.sin(D.rot) + 0.35 });
     mesh(post, poleMat, -4, 2.75, 0); mesh(post, poleMat, 4, 2.75, 0); mesh(new THREE.BoxGeometry(10.4, 5.4, 0.3), poleMat, 0, 6.2, 0);
     mesh(new THREE.PlaneGeometry(10, 5), new THREE.MeshBasicMaterial({ map: signTexture(s.title, s.level) }), 0, 6.2, 0.2);
     for (const [w, h, x, y] of [[10.6, 0.14, 0, 8.95], [10.6, 0.14, 0, 3.45], [0.14, 5.5, -5.3, 6.2], [0.14, 5.5, 5.3, 6.2]]) mesh(new THREE.BoxGeometry(w, h, 0.12), frameMat, x, y, 0.3);
@@ -352,7 +354,7 @@ export function createOutside({ canvas, level, signs, onNear, onMode, onSpeed, o
   const S = { x: -10, z: ZE - 2.2, h: Math.PI / 2, vx: 0, vz: 0, steer: 0 };
   const input = { left: 0, right: 0, go: 0, brake: 0 };
   let mode = 'walk', t0 = performance.now(), near = null, disposed = false, raf = 0, last = t0, speedShown = -1, frames = 0, ms = 0, spin = 0, rms = 0, roll = 0, fov = 60;
-  let paused = false, wp = null, route = null, rt = 0, remShown = -1, curD = -1, pinned = -1, tick = 0;
+  let paused = false, wp = null, route = null, rt = 0, remShown = -1, pinned = -1, tick = 0;
   const camPos = new THREE.Vector3(S.x - 1, 26, ZE + 6), camLook = new THREE.Vector3(S.x + 2, 6, S.z - 1);
   const want = new THREE.Vector3(), wantLook = new THREE.Vector3(), dummy = new THREE.Object3D();
 
@@ -431,25 +433,18 @@ export function createOutside({ canvas, level, signs, onNear, onMode, onSpeed, o
     if (wp) { marker.rotation.y += dt * 1.6; marker.position.y = 4 + Math.sin(now / 400) * 0.4; ribTex.offset.x -= dt * 0.9; }
     if (mode === 'drive') {
       const k = 1 - Math.exp(-dt * 3.4), fx = Math.sin(S.h), fz = Math.cos(S.h);
-      want.set(S.x - fx * 7.2, 3.1 + spd * 0.03, S.z - fz * 7.2); wantLook.set(S.x + fx * 5, 1.0, S.z + fz * 5);
+      const tall = Math.min(1, Math.max(0, (1.1 - camera.aspect) / 0.6)); // portrait phones: pull the camera back and up
+      want.set(S.x - fx * (7.2 + 4.8 * tall), 3.1 + 2.2 * tall + spd * 0.03, S.z - fz * (7.2 + 4.8 * tall)); wantLook.set(S.x + fx * (5 + 3 * tall), 1.0, S.z + fz * (5 + 3 * tall));
       camPos.lerp(want, k); camLook.lerp(wantLook, Math.min(1, k * 1.4));
       const tf = 60 + 9 * Math.min(1, spd / 26); fov += (tf - fov) * Math.min(1, dt * 3);
       if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
-      // The card is for the nearest sign that is ahead of the car, roughly in view; it clears once the sign is passed.
-      // After arriving at a district its card stays until the car drives well away.
-      let best = null, bd = 22 * 22;
+      // The prompt is for the district the car is in, or the one it was sent to. Nothing is shown for signs seen on the way.
+      let inD = -1; for (const p of signPos) { const D = DISTRICTS[p.k]; if (Math.abs(S.x - D.cx) < B / 2 + 3 && Math.abs(S.z - D.cz) < B / 2 + 3) inD = p.k; }
+      let best = null;
       if (pinned >= 0 && Math.hypot(S.x - DISTRICTS[pinned].cx, S.z - DISTRICTS[pinned].cz) < 45) best = signs[pinned];
-      else {
-        pinned = -1;
-        for (const p of signPos) {
-          const dx = p.x - S.x, dz = p.z - S.z, d2 = dx * dx + dz * dz, ahead = dx * fx + dz * fz, side = Math.abs(dx * fz - dz * fx);
-          if (ahead > 1.5 && side < 11 && d2 < bd) { bd = d2; best = p.sign; }
-        }
-      }
+      else { pinned = -1; if (inD >= 0) best = signs[inD]; }
       if (best !== near) { near = best; onNear(near); }
       const sp = Math.round(spd * 3.6); if (sp !== speedShown) { speedShown = sp; onSpeed?.(sp); }
-      let inD = -1; for (const p of signPos) { const D = DISTRICTS[p.k]; if (Math.abs(S.x - D.cx) < B / 2 + 3 && Math.abs(S.z - D.cz) < B / 2 + 3) inD = p.k; }
-      if (inD !== curD) { curD = inD; onDistrict?.(inD); }
       if (wp && route) {
         if (Math.hypot(S.x - wp.x, S.z - wp.z) < 10) arrive();
         else if ((rt += dt) > 0.25) { rt = 0; if (nearestOnPath(route.pts, S.x, S.z).d > 9) buildRoute(); report(); }
