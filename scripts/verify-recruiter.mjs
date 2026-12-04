@@ -71,7 +71,7 @@ try {
   const h1Visible = await page.getByRole('heading', { level: 1, name: 'Dhruv Kothari' }).isVisible().catch(() => false);
   check('h1 "Dhruv Kothari" is visible', h1Visible);
   // Résumé and Email exist twice (hero .h-actions on desktop, fixed .w-bar on phone); test only the visible copies.
-  const actionAll = page.locator('.h-actions a, .h-row > a.h-btn, .h-links a, .w-bar a');
+  const actionAll = page.locator('.h-actions a, .h-row > a.h-btn, .h-room, .h-links a, .w-bar a');
   const actions = [];
   for (let i = 0; i < await actionAll.count(); i++) {
     if (await actionAll.nth(i).isVisible()) actions.push(actionAll.nth(i));
