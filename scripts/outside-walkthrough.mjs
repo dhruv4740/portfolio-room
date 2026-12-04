@@ -14,6 +14,7 @@ const must = (ok, msg) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${msg}`); if (!
 
 // Map, waypoint, route, arrival. The car is placed or stepped along the route through __outside.state; the route, off-route and arrival logic run for real.
 async function features(p, tag, shot) {
+  const touch = false;
   const info = () => p.evaluate(() => window.__outside.routeInfo());
   const mapVisible = () => p.locator('[data-testid="outside-map"]').isVisible();
   await p.evaluate(() => { const s = window.__outside.state; s.x = -100; s.z = 29.5; s.h = Math.PI / 2; s.vx = s.vz = 0; });
@@ -55,17 +56,44 @@ async function features(p, tag, shot) {
   await p.evaluate(() => { const s = window.__outside.state; s.vx = s.vz = 0; });
   await p.waitForTimeout(400);
   ri = await info(); must(ri.wp === null, `${tag} arrival clears the waypoint`);
-  const card = p.locator('[data-testid="outside-card"]'); await card.waitFor({ timeout: 3000 });
-  must(await card.isVisible() && (await card.locator('h2').textContent()).length > 3, `${tag} arrival shows the project card: ${await card.locator('h2').textContent()}`);
+  const prompt = p.locator(touch ? '[data-testid="outside-open"]' : '[data-testid="outside-prompt"]'); await prompt.waitFor({ timeout: 3000 });
+  must(await prompt.isVisible() && (await prompt.textContent()).length > 6, `${tag} arrival shows the open prompt: ${await prompt.textContent()}`);
   must(!(await p.locator('[data-testid="outside-route"]').isVisible()), `${tag} route pill clears on arrival`);
+  must(/found 1\/5/i.test(await p.locator('[data-testid="outside-found"]').textContent()), `${tag} counter shows 1/5: ${await p.locator('[data-testid="outside-found"]').textContent()}`);
   await shot('8-arrival');
-  // District toast: drive into the plaza.
-  await p.evaluate(() => { const s = window.__outside.state; s.x = 88.5; s.z = 0; s.vx = s.vz = 0; });
+  // E (or the tap button) opens the in-game panel and pauses the car; Esc closes it and driving resumes.
+  if (touch) await prompt.tap(); else await p.keyboard.press('e');
+  await p.locator('[data-testid="outside-panel"]').waitFor({ timeout: 3000 });
+  const ptxt = await p.locator('[data-testid="outside-panel"]').textContent();
+  must(/Full page/.test(ptxt) && (await p.locator('[data-testid="outside-fullpage"]').getAttribute('target')) === '_blank' && /^\/projects\/[a-z0-9-]+\/$/.test(await p.locator('[data-testid="outside-fullpage"]').getAttribute('href')), `${tag} panel opens with a full-page link`);
+  must(/Close/.test(ptxt) && !(await p.locator('[data-testid="outside-prompt"]').count()), `${tag} panel has Close and the prompt hides`);
+  await shot('8-panel');
+  const xp = await p.evaluate(() => window.__outside.state.x); if (!touch) { await p.keyboard.down('ArrowUp'); await p.waitForTimeout(500); await p.keyboard.up('ArrowUp'); }
+  must(Math.abs((await p.evaluate(() => window.__outside.state.x)) - xp) < 0.3, `${tag} car is paused while the panel is open`);
+  if (touch) await p.locator('[data-testid="outside-panel-close"]').tap(); else await p.keyboard.press('Escape');
+  await p.waitForTimeout(300);
+  must(!(await p.locator('[data-testid="outside-panel"]').count()) && await p.locator('[data-testid="outside"]').getAttribute('data-mode') === 'drive', `${tag} ${touch ? 'Close' : 'Esc'} closes the panel and stays outside`);
+  if (!touch) { await p.keyboard.press('e'); await p.locator('[data-testid="outside-panel"]').waitFor({ timeout: 2000 }); await p.keyboard.press('e'); await p.waitForTimeout(250); must(!(await p.locator('[data-testid="outside-panel"]').count()), `${tag} E closes the panel too`); }
+  // Collision: a billboard post stops the car.
+  if (!touch) {
+    const hit = await p.evaluate(async () => {
+      const o = window.__outside, s = o.state, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      // District 2 faces north. Its billboard post stands at (25.5, -81.3); drive at it from inside the plaza.
+      Object.assign(s, { x: 25.5, z: -69.3, h: Math.PI, vx: 0, vz: 0 }); o.input.go = 1; await sleep(2500); o.input.go = 0;
+      return { z: s.z, x: s.x, v: Math.hypot(s.vx, s.vz) };
+    });
+    must(hit.z > -80.5 && hit.v < 6, `${tag} billboard post stops the car (z=${hit.z.toFixed(1)}, speed ${hit.v.toFixed(1)})`);
+  }
+  await p.waitForTimeout(2700); // let the arrival toast clear
+  // Entering a plaza for the first time counts it and shows a short toast.
+  await p.evaluate(() => { const s = window.__outside.state; s.x = -88.5; s.z = 59; s.vx = s.vz = 0; });
   await p.locator('[data-testid="outside-toast"]').waitFor({ timeout: 3000 });
-  await p.waitForTimeout(500); await shot('9-toast');
-  must(await p.locator('[data-testid="outside-toast"]').isVisible(), `${tag} district toast shows: ${await p.locator('[data-testid="outside-toast"]').textContent()}`);
-  await p.waitForTimeout(2600);
-  must(!(await p.locator('[data-testid="outside-toast"]').count()), `${tag} toast is gone after about 2.5 s`);
+  must(/Found/.test(await p.locator('[data-testid="outside-toast"]').textContent()), `${tag} found toast: ${await p.locator('[data-testid="outside-toast"]').textContent()}`);
+  must(/found 3\/5/i.test(await p.locator('[data-testid="outside-found"]').textContent()), `${tag} counter ticks to 3/5 (2 earlier plus this one)`);
+  await p.evaluate(() => { const s = window.__outside.state; s.x = -88.5; s.z = 20; s.vx = s.vz = 0; }); await p.waitForTimeout(300);
+  must(!(await p.locator('[data-testid="outside-prompt"]').count()), `${tag} prompt clears when leaving the plaza`);
+  await p.evaluate(() => { const s = window.__outside.state; s.x = -88.5; s.z = 59; s.vx = s.vz = 0; }); await p.waitForTimeout(300);
+  must(/found 3\/5/i.test(await p.locator('[data-testid="outside-found"]').textContent()), `${tag} re-entering does not count twice`);
   // Off route: the route is rebuilt from the car's new position.
   await p.evaluate(() => { window.__outside.setWaypoint(0, 0, 1); });
   const r0 = await info();
@@ -81,15 +109,19 @@ async function phoneMap(p, shot) {
   must(!!(await p.evaluate(() => window.__outside.routeInfo().wp)), '390 tapping a destination sets a route');
   await p.locator('[data-testid="outside-map-close"]').tap(); await p.waitForTimeout(500);
   must(!(await p.locator('[data-testid="outside-map"]').count()), '390 map closes');
-  await p.evaluate(() => { const o = window.__outside, s = o.state; o.setWaypoint(0, 0, 1); s.x = 14; s.z = 88.5; s.h = Math.PI / 2; s.vx = s.vz = 0; });
-  await p.locator('[data-testid="outside-card"]').waitFor({ timeout: 4000 }); await p.waitForTimeout(800); await shot('10-phone-route');
-  const sel = { back: '[data-testid="outside-back"]', gear: '.gfx-gear', minimap: '[data-testid="outside-minimap"]', route: '[data-testid="outside-route"]', speed: '[data-testid="outside-speed"]', card: '[data-testid="outside-card"]', padL: '.outside-pad-l', padR: '.outside-pad-r', ask: '#ask-pill-root, #ask-wrap' };
+  await p.evaluate(() => { const o = window.__outside, s = o.state; o.setWaypoint(0, 0, 1); s.x = -80; s.z = -29.5; s.h = -Math.PI / 2; s.vx = s.vz = 0; });
+  await p.locator('[data-testid="outside-open"]').waitFor({ timeout: 4000 }); await p.waitForTimeout(800); await shot('10-phone-route');
+  const sel = { back: '[data-testid="outside-back"]', gear: '.gfx-gear', minimap: '[data-testid="outside-minimap"]', route: '[data-testid="outside-route"]', speed: '[data-testid="outside-speed"]', found: '[data-testid="outside-found"]', card: '[data-testid="outside-open"]', padL: '.outside-pad-l', padR: '.outside-pad-r', ask: '#ask-pill-root, #ask-wrap' };
   const bx = {}; for (const [k, q] of Object.entries(sel)) { const l = p.locator(q).first(); if (await l.count() && await l.isVisible()) bx[k] = await l.boundingBox(); }
   const names = Object.keys(bx), hit = (a, c) => a.x < c.x + c.width && a.x + a.width > c.x && a.y < c.y + c.height && a.y + a.height > c.y, bad = [];
   for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) if (hit(bx[names[i]], bx[names[j]])) bad.push(names[i] + '/' + names[j]);
-  must(['card', 'speed', 'route', 'minimap', 'padL'].every((k) => bx[k]), '390 HUD pieces visible: ' + names.join(','));
+  must(['card', 'speed', 'found', 'minimap', 'padL'].every((k) => bx[k]), '390 HUD pieces visible: ' + names.join(','));
   must(!bad.length, '390 no HUD overlaps (' + names.length + ' boxes) ' + bad.join(' '));
   must(!bx.ask, '390 Ask pill hidden while outside on touch');
+  await p.locator('[data-testid="outside-open"]').tap(); await p.locator('[data-testid="outside-panel"]').waitFor({ timeout: 3000 }); await p.waitForTimeout(400); await shot('11-phone-panel');
+  must(/Full page/.test(await p.locator('[data-testid="outside-panel"]').textContent()), '390 tapping Open shows the project panel');
+  await p.locator('[data-testid="outside-panel-close"]').tap(); await p.waitForTimeout(300);
+  must(!(await p.locator('[data-testid="outside-panel"]').count()), '390 Close closes the panel');
   await p.evaluate(() => window.__outside.clearWaypoint());
 }
 
@@ -120,25 +152,23 @@ async function run(tag, { w, h, touch, quality }) {
   await p.locator('[data-testid="outside"]').waitFor({ timeout: 20000 });
   await p.waitForTimeout(3200);
   await shot('2-outside');
-  must(await p.locator('[data-testid="outside-drive"]').isVisible(), `${tag} Drive prompt visible`);
-  if (touch) await p.locator('[data-testid="outside-drive"]').tap(); else await p.keyboard.press('e');
+  must(await p.locator('[data-testid="outside-intro"]').isVisible(), `${tag} intro shows on arrival`);
+  must(/Find my 5 projects/.test(await p.locator('[data-testid="outside-intro"]').textContent()), `${tag} intro states the goal`);
+  await shot('2-intro');
+  must(!(await p.locator('[data-testid="outside-prompt"], [data-testid="outside-panel"], [data-testid="outside-open"]').count()), `${tag} no card or prompt after spawn without input`);
+  if (touch) await p.locator('[data-testid="outside-intro-start"]').tap(); else await p.keyboard.press('Enter');
+  await p.waitForTimeout(300);
+  must(!(await p.locator('[data-testid="outside-intro"]').count()), `${tag} intro dismisses`);
+  must(await p.evaluate(() => sessionStorage.getItem('v3:outside-intro') === '1'), `${tag} intro is remembered for the visit`);
   await p.waitForFunction(() => document.querySelector('[data-testid="outside"]')?.dataset.mode === 'drive', null, { timeout: 5000 });
   const x0 = await p.evaluate(() => window.__outside.state.x);
   if (touch) await p.locator('[aria-label="Go"]').dispatchEvent('pointerdown', { pointerId: 1, pointerType: 'touch' }); else await p.keyboard.down('ArrowUp');
-  // Drive for 3 s, watching for the first sign card on the way past.
-  let card = false;
-  for (let i = 0; i < 60 && !card; i++) {
-    await p.waitForTimeout(100);
-    if (!card && await p.locator('[data-testid="outside-card"]').isVisible()) {
-      card = true; await p.waitForTimeout(150); await shot('4-sign-card');
-      const href = await p.locator('[data-testid="outside-card"] a').getAttribute('href');
-      must(/^\/projects\/[a-z0-9-]+\/$/.test(href), `${tag} card link ${href}`);
-    }
-  }
+  must(/found 0\/5/i.test(await p.locator('[data-testid="outside-found"]').textContent()), `${tag} counter starts at 0/5`);
+  await p.waitForTimeout(3000);
+  must(!(await p.locator('[data-testid="outside-prompt"], [data-testid="outside-open"], [data-testid="outside-panel"]').count()), `${tag} nothing pops up while driving past signs`);
   const x1 = await p.evaluate(() => window.__outside.state.x);
   must(x1 - x0 > 8, `${tag} car moved forward ${(x1 - x0).toFixed(1)} m in 3 s`);
   await shot('3-driving');
-  must(card, `${tag} sign card shown`);
   if (touch) await p.locator('[aria-label="Go"]').dispatchEvent('pointerup', { pointerId: 1, pointerType: 'touch' }); else await p.keyboard.up('ArrowUp');
   // Minimap and HUD.
   const mm = p.locator('[data-testid="outside-minimap"]');
