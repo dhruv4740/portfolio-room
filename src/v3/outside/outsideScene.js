@@ -151,6 +151,7 @@ function buildCar() {
 export function createOutside({ canvas, level, signs, carColor, touch, onStunt, onNear, onMode, onSpeed, onRoute, onRide, onToast, onCarjack }) {
   let lv = level;
   const audio = createAudio();
+  const TEST = typeof window !== 'undefined' && window.__OUTSIDE_TEST__ === true; // only the walkthrough sets this; production never exposes the test hooks
   const high = lv === 'high', low = lv === 'low';
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !low, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, PR_CEIL[lv] || 1.1));
@@ -757,6 +758,24 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
   return {
     input,
     state: S,
+    ...(TEST ? {
+      // Test hooks (window.__OUTSIDE_TEST__ must be set before the page loads).
+      actorRef() { return actor; },
+      // True when a person standing at (x, z) would be inside a building, post or car.
+      blocked: (x, z) => !free(x, z),
+      hideTraffic(on) { veh.hideTraffic(on); },
+      // Puts a pedestrian ahead of the driven car so it will be hit.
+      rigPedHit(scared) { const i = peds ? peds.rigHit(S, !!scared) : -1; return i; },
+      // Hands the player their own car.
+      ownCar() { if (!onFoot) exitCar(); if (trans || !actor) return false; Object.assign(W, { x: veh.ownV.x - 3, z: veh.ownV.z - 1, sp: 0 }); trans = null; enterCar(veh.ownV); return true; },
+      // Puts every pedestrian between dmin and dmax metres of (x, z).
+      gatherPeds(x, z, dmin = 8, dmax = 40) { peds?.scatter({ x, z }, dmin, dmax); },
+      agePropsForTest(sec) { play.ageAll(sec); },
+      honkCount: () => veh.honkCount(),
+      carjackToast() { onCarjack?.(); },
+      trafficInfo() { return veh.traffic().map((v) => ({ x: v.x, z: v.z, h: v.h, v: v.v, blk: v.blk, nh: v.nh, why: v.why, id: v.id, next: v.next, a: v.a, b: v.b })); },
+      putTraffic(i, x, z, h) { const v = veh.traffic()[i]; return v ? veh.putTraffic(v, x, z, h) : false; },
+    } : {}),
     cam,
     // Drag to look round: dx, dy in pixels.
     look(dx, dy) { cam.idle = 0; if (onFoot) { cam.yaw -= dx * 0.006; cam.pitch = Math.max(-0.1, Math.min(1.1, cam.pitch + dy * 0.004)); } else { cam.off = Math.max(-3.2, Math.min(3.2, cam.off - dx * 0.006)); cam.poff = Math.max(-0.5, Math.min(1, cam.poff + dy * 0.004)); } },
@@ -780,19 +799,9 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     landmarkInfo() { return lm.info; },
     propInfo() { return play.info(); },
     playStats() { return { impact: S.impact, bestAir, lastAir, props: play.count, knocked: play.knockedCount() }; },
-    agePropsForTest(sec) { play.ageAll(sec); },
     ride() { return { onFoot, hint, busy: !!trans, driven: driven ? driven.role : null, ready: !!actor, error: loadErr }; },
-    actorRef() { return actor; },
-    // Test hook: true when a person standing at (x, z) would be inside a building, post or car.
-    blocked: (x, z) => !free(x, z),
     charInfo() { return { ready: !!actor, error: loadErr, player: actor ? { x: W.x, z: W.z, h: W.h, sp: W.sp, visible: actor.holder.visible, clip: actor.clip, id: actor.id } : null, peds: peds ? peds.info() : [], clips: cast ? Object.fromEntries(Object.entries(cast.clips).map(([g, m]) => [g, [...m.keys()]])) : {}, chars: cast ? [...cast.chars.keys()] : [] }; },
     vehicleInfo() { return veh.info(); },
-    hideTraffic(on) { veh.hideTraffic(on); },
-    // Test hooks. The first puts a pedestrian ahead of the driven car so it will be hit; the second hands the player their own car.
-    rigPedHit(scared) { const i = peds ? peds.rigHit(S, !!scared) : -1; return i; },
-    ownCar() { if (!onFoot) exitCar(); if (trans || !actor) return false; Object.assign(W, { x: veh.ownV.x - 3, z: veh.ownV.z - 1, sp: 0 }); trans = null; enterCar(veh.ownV); return true; },
-    // Test hook: puts every pedestrian within `r` metres of (x, z).
-    gatherPeds(x, z, dmin = 8, dmax = 40) { peds?.scatter({ x, z }, dmin, dmax); },
     setCarColor: paintCar,
     carColor() { return '#' + C.body.color.getHexString(); },
     lampAt(n) { const q = lampPos[n]; return q ? { x: q[0], z: q[1] } : null; },
