@@ -12,8 +12,8 @@ const lampsBy = {}, perTier = [];
 // Draw calls measured before the character round, per run. Each tier may add at most 25.
 const BASE_CALLS = { '1440': 92, '390': 87, high: 93, medium: 92, low: 81 }, CAP_ADD = 25;
 // Measured on this machine (GPU args) before the sound and skid round: draw calls and 4x-CPU frame ms per tier. Each tier may add at most 10 %.
-// Re-measured at P1 (e7662e8) on this machine for the pedestrian and traffic round: the P2 numbers must stay within 10 % of these.
-const BEFORE = { high: { calls: 95, msX4: 33.88, ms: 16.67 }, medium: { calls: 95, msX4: 31.51, ms: 16.66 }, low: { calls: 83, msX4: 21.05, ms: 16.66 } };
+// Re-measured at P2 (1c61a20) for the look round: msX4 33.75 / 32.13 / 21.50; calls 95 / 95 / 83. P3 must stay within 10 % of these.
+const BEFORE = { high: { calls: 95, msX4: 33.75, ms: 16.67 }, medium: { calls: 95, msX4: 32.13, ms: 16.66 }, low: { calls: 83, msX4: 21.50, ms: 16.66 } };
 // Only the walkthrough sets this; the scene exposes its test hooks (hideTraffic, rigPedHit, ownCar, ...) only when it is true.
 const TEST_FLAG = () => { window.__OUTSIDE_TEST__ = true; };
 const FX_CAP = { high: [400, 60], medium: [200, 30], low: [0, 0] };

@@ -675,12 +675,12 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     car.position.set(S.x, S.y, S.z); car.rotation.y = S.h;
     if (actor) { actor.holder.position.set(W.x, W.y, W.z); actor.holder.rotation.y = W.h; }
     { const sp0 = Math.hypot(S.vx, S.vz), want0 = S.air ? -Math.atan2(S.vy, Math.max(sp0, 6)) * 0.7 : (S.y > 0.05 && S.y < RAMP_TOP && !S.air ? -Math.atan(RAMP_SLOPE) : 0); pitch += (want0 - pitch) * Math.min(1, dt * 10); car.rotation.x = pitch; }
-    const spd = Math.hypot(S.vx, S.vz), vf = S.vx * Math.sin(S.h) + S.vz * Math.cos(S.h), braking = mode === 'drive' && input.brake && vf > 0.5;
+    const spd = Math.hypot(S.vx, S.vz), vf = S.vx * Math.sin(S.h) + S.vz * Math.cos(S.h), braking = mode === 'drive' && input.brake && vf > 0.5, lit = braking || (mode === 'drive' && vf < -0.5); // brake or reverse lights
     spin += vf * dt / 0.36; C.spin.forEach((w) => { w.rotation.x = spin; });
     C.steer.forEach((p) => { p.rotation.y = S.steer * 0.45; });
     roll += (-S.steer * Math.min(1, spd / 14) * 0.05 - roll) * Math.min(1, dt * 6); C.rig.rotation.z = roll;
     C.rig.rotation.x += ((braking ? 0.025 : 0) - C.rig.rotation.x) * Math.min(1, dt * 8);
-    C.tail.color.copy(braking ? tailOn : tailOff); rear.material.opacity = braking ? 0.6 : 0.18;
+    C.tail.color.copy(lit ? tailOn : tailOff); rear.material.opacity = lit ? 0.6 : 0.18;
     carU.value.set(F.x, 0, F.z);
     audio.update({ sp: spd, top: CAR_TOP, throttle: input.go ? 1 : 0, slip: S.vx * -Math.cos(S.h) + S.vz * Math.sin(S.h), hb: !!input.hb, inCar: !onFoot, live: mode === 'drive' && !paused });
     if (onFoot && mode === 'drive' && !paused) audio.foot(actor, W.sp > 0.3);

@@ -48,6 +48,13 @@ export function createVehicles({ scene, level, C, parked, own, r, collide, onHon
   const bodyMesh = new THREE.InstancedMesh(baked.body, glow(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.3), cap);
   const trimMesh = new THREE.InstancedMesh(baked.trim, glow(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 0.25), cap);
   for (const m of [bodyMesh, trimMesh]) { m.frustumCulled = false; m.count = 0; scene.add(m); }
+  // Light pools on the road, one additive textured quad per moving car (two draw calls for all cars): a warm pool ahead, a red glow behind that brightens on the brakes.
+  const poolTex = (rgb, w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'), g = x.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+    g.addColorStop(0, `rgba(${rgb},1)`); g.addColorStop(0.4, `rgba(${rgb},0.3)`); g.addColorStop(1, `rgba(${rgb},0)`); x.setTransform(1, 0, 0, h / w, 0, 0); x.fillStyle = g; x.fillRect(0, 0, w, w); return new THREE.CanvasTexture(c); };
+  const padMat = (rgb, w, h) => new THREE.MeshBasicMaterial({ map: poolTex(rgb, w, h), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+  const headPool = new THREE.InstancedMesh(new THREE.PlaneGeometry(4.4, 12).rotateX(-Math.PI / 2).translate(0, 0, 8.5), padMat('255,236,190', 64, 128), cap);
+  const tailPool = new THREE.InstancedMesh(new THREE.PlaneGeometry(4, 4).rotateX(-Math.PI / 2).translate(0, 0, -2.8), padMat('255,60,30', 64, 64), cap);
+  for (const m of [headPool, tailPool]) { m.frustumCulled = false; m.count = 0; m.renderOrder = 2; scene.add(m); }
   const list = [], o = new THREE.Object3D(), col = new THREE.Color();
   const add = (role, x, z, h, color) => { const v = { role, x, z, h, y: 0, color, driven: false, v: 0, a: -1, b: -1, next: -1, wait: 0, ghost: 0, jacked: false, vx: 0, vz: 0, stun: 0, blk: 0, honked: false, nh: 0, id: list.length }; list.push(v); return v; };
   const ownV = add('own', own.x, own.z, own.h, own.color);
@@ -93,7 +100,7 @@ export function createVehicles({ scene, level, C, parked, own, r, collide, onHon
       if (hold) { const lim = Math.sqrt(Math.max(0, dn - 8) * 12); if (lim < vObs) { vObs = lim; byCar = hold === 2; v.why = 100 + hold; } }
     }
     const vt = Math.min(8.5 * (1 - 0.55 * Math.min(1, Math.abs(dh))), vObs);
-    v.v += Math.max(-10 * dt, Math.min(3.5 * dt, vt - v.v));
+    const pv = v.v; v.v += Math.max(-10 * dt, Math.min(3.5 * dt, vt - v.v)); v.brk = v.v < 0.6 || v.v < pv - 0.02;
     if (v.v < 0.2 && vObs < 1 && byCar) { if ((v.wait += dt) > 20) { v.ghost = 3; v.wait = 0; } } else v.wait = 0;
     // Blocked for more than 2 s: one honk, if the player is within 25 m.
     if (v.v < 0.3 && vObs < 1.2) { if ((v.blk += dt) > 2 && !v.honked && pref && Math.hypot(v.x - pref.x, v.z - pref.z) < 25) { v.honked = true; honks++; v.nh++; onHonk?.(v); } } else if (v.v > 1) { v.blk = 0; v.honked = false; }
@@ -136,7 +143,14 @@ export function createVehicles({ scene, level, C, parked, own, r, collide, onHon
         const ref = drv || walker, cand = list.filter((v) => v.role === 'parked' && !v.driven && Math.hypot(v.x - ref.x, v.z - ref.z) > 60).sort((p, q) => Math.hypot(q.x - ref.x, q.z - ref.z) - Math.hypot(p.x - ref.x, p.z - ref.z))[0];
         if (cand && place(cand, { x: ref.x, z: ref.z, d: 60 })) { cand.v = 5; pending--; } respawnT = 3;
       }
-      let n = 0;
+      let n = 0, m = 0;
+      for (const v of list) {
+        if (v.role === 'traffic' && !off && !v.driven && !v.jacked) {
+          o.position.set(v.x, v.y + 0.07, v.z); o.rotation.set(0, v.h, 0); o.scale.setScalar(1); o.updateMatrix(); headPool.setMatrixAt(m, o.matrix); tailPool.setMatrixAt(m, o.matrix);
+          headPool.setColorAt(m, col.setScalar(0.8)); tailPool.setColorAt(m, col.setScalar(v.brk || v.stun > 0 ? 1.8 : 0.6)); m++;
+        }
+      }
+      headPool.count = tailPool.count = m; headPool.instanceMatrix.needsUpdate = tailPool.instanceMatrix.needsUpdate = true; headPool.instanceColor && (headPool.instanceColor.needsUpdate = tailPool.instanceColor.needsUpdate = true);
       for (const v of list) {
         if (v.driven || (off && v.role === 'traffic')) { o.position.set(0, -50, 0); o.scale.setScalar(0.0001); } else { v.y = v.role === 'traffic' ? rampHeight(v.x, v.z) : 0; o.position.set(v.x, v.y, v.z); o.scale.setScalar(1); }
         o.rotation.set(0, v.h, 0); o.updateMatrix(); bodyMesh.setMatrixAt(n, o.matrix); trimMesh.setMatrixAt(n, o.matrix); n++;
@@ -179,6 +193,6 @@ export function createVehicles({ scene, level, C, parked, own, r, collide, onHon
       return hit;
     },
     info() { return list.map((v) => ({ role: v.role, x: v.x, z: v.z, h: v.h, v: v.v, driven: v.driven, jacked: v.jacked, color: v.color })); },
-    dispose() { for (const m of [bodyMesh, trimMesh]) { m.geometry.dispose(); m.material.dispose(); m.dispose(); } },
+    dispose() { for (const m of [bodyMesh, trimMesh, headPool, tailPool]) { m.geometry.dispose(); m.material.map?.dispose(); m.material.dispose(); m.dispose(); } },
   };
 }
