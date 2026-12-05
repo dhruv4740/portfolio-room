@@ -148,7 +148,7 @@ function buildCar() {
   return { car, rig, spin, steer, tail, body };
 }
 
-export function createOutside({ canvas, level, signs, carColor, touch, onStunt, onNear, onMode, onSpeed, onRoute, onRide, onToast }) {
+export function createOutside({ canvas, level, signs, carColor, touch, onStunt, onNear, onMode, onSpeed, onRoute, onRide, onToast, onCarjack }) {
   let lv = level;
   const audio = createAudio();
   const high = lv === 'high', low = lv === 'low';
@@ -595,7 +595,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     peds?.update(dt, F, onFoot ? null : S, veh.moving());
   }
   function enterCar(v) {
-    if (v.role === 'traffic') veh.jack(v);
+    if (v.role === 'traffic') { veh.jack(v); onCarjack?.(); }
     Object.assign(S, { x: v.x, z: v.z, h: v.h, vx: 0, vz: 0, steer: 0, y: 0, vy: 0, air: false });
     v.driven = true; if (v.role !== 'own') veh.park(v); v.driven = true; driven = v;
     C.body.color.set(v.color); C.body.emissive.set(v.color).multiplyScalar(0.45);

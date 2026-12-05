@@ -73,7 +73,7 @@ export default function Outside({ onExit }) {
   const touch = useMemo(TOUCH, []);
   const [speed, setSpeed] = useState(0);
   const [route, setRoute] = useState(null);
-  const [toast, setToast] = useState(null);
+  const [toast, setToast] = useState(null), [taken, setTaken] = useState(0), takenT = useRef(0);
   const [ride, setRide] = useState({ onFoot: true, hint: null });
   const [mapOpen, setMapOpen] = useState(false);
   const [intro, setIntro] = useState(() => !introSeen());
@@ -101,6 +101,10 @@ export default function Outside({ onExit }) {
     toastT.current = setTimeout(() => setToast(null), 2500);
   }, []);
 
+  // Carjack: a short bottom-centre note that fades.
+  const onCarjack = useCallback(() => { clearTimeout(takenT.current); setTaken(Date.now()); takenT.current = setTimeout(() => setTaken(0), 1900); }, []);
+  useEffect(() => () => clearTimeout(takenT.current), []);
+
   useEffect(() => {
     const sync = () => setLevel(levelNow());
     window.addEventListener('v3:graphics', sync);
@@ -124,10 +128,10 @@ export default function Outside({ onExit }) {
 
   // One scene per quality level, so Low really has fewer lamps and lights.
   useEffect(() => {
-    const scene = createOutside({ canvas: canvas.current, level, signs, carColor: CAR_COLORS[colorIdx.current][1], onStunt, onNear: onNear, touch, onMode: setMode, onSpeed: setSpeed, onRoute: setRoute, onRide: setRide, onToast: showToast });
+    const scene = createOutside({ canvas: canvas.current, level, signs, carColor: CAR_COLORS[colorIdx.current][1], onStunt, onNear: onNear, touch, onMode: setMode, onSpeed: setSpeed, onRoute: setRoute, onRide: setRide, onToast: showToast, onCarjack });
     api.current = scene; window.__outside = scene;
     return () => { scene.dispose(); if (window.__outside === scene) window.__outside = null; api.current = null; };
-  }, [level, signs, showToast, onNear, onStunt, touch]);
+  }, [level, signs, showToast, onNear, onStunt, onCarjack, touch]);
 
   useEffect(() => { api.current?.setPaused(mapOpen || !!panel || intro || askOpen || rotate); }, [mapOpen, panel, intro, askOpen, level, rotate]);
   useEffect(() => {
@@ -288,7 +292,8 @@ export default function Outside({ onExit }) {
           {route && <p className="outside-route" data-testid="outside-route">{route.name ? `${route.name}, ` : ''}{route.remaining} m</p>}
           {route?.turn && <p className="outside-turn" data-testid="outside-turn"><TurnIcon type={route.turn.type} />{turnText(route.turn)}</p>}
           <p className="outside-found" data-testid="outside-found">Projects found {found}/{DISTRICTS.length}</p>
-          {!ride.onFoot && <p className="outside-speed" data-testid="outside-speed"><b>{speed}</b> km/h</p>}
+          {!ride.onFoot && <p className="outside-speed" data-testid="outside-speed"><b>{speed}</b><i>km/h</i></p>}
+          {taken > 0 && <p key={taken} className="outside-taken" data-testid="outside-taken" aria-live="polite">Car taken</p>}
           <div className="outside-toasts" aria-live="polite">
             {toast && <p key={toast.id} className="outside-toast" data-testid="outside-toast">{toast.text}</p>}
           </div>
@@ -331,7 +336,7 @@ export default function Outside({ onExit }) {
       {ride.hint && !panel && mode === 'drive' && !mapOpen && !intro && (
         touch
           ? <button type="button" className={`btn btn-primary outside-carbtn${ride.onFoot ? ' foot' : ''}`} data-testid="outside-car" onClick={() => api.current?.carAction()}>{CAR_BTN[ride.hint]}</button>
-          : <p className="outside-carkey" data-testid="outside-car"><kbd>F</kbd>{CAR_KEY[ride.hint]}</p>
+          : <p className={`outside-carkey${near && !panel ? ' stack' : ''}`} data-testid="outside-car"><kbd>F</kbd>{CAR_KEY[ride.hint]}</p>
       )}
       {near && !panel && mode === 'drive' && !mapOpen && !intro && (
         <div className="outside-prompt" data-testid="outside-prompt" aria-live="polite">
@@ -396,7 +401,9 @@ body[data-outside] .escape-link { display:none !important; }
 .outside-card-line { margin:0 0 10px; font:400 14px/1.45 system-ui, sans-serif; }
 .outside-found { position:absolute; top:62px; left:12px; margin:0; padding:6px 14px; border-radius:999px; font-size:13px; background:rgba(13,16,17,.75); border:1px solid #555b59; font-variant-numeric:tabular-nums; }
 .outside-prompt { position:absolute; left:50%; bottom:max(28px, env(safe-area-inset-bottom)); transform:translateX(-50%); z-index:2; }
-.outside-carkey { position:absolute; left:50%; bottom:max(76px, calc(env(safe-area-inset-bottom) + 58px)); transform:translateX(-50%); z-index:2; margin:0; padding:7px 16px; border-radius:999px; font-size:14px; background:rgba(13,16,17,.85); border:1px solid #555b59; white-space:nowrap; }
+.outside-carkey { position:absolute; left:50%; bottom:max(28px, env(safe-area-inset-bottom)); transform:translateX(-50%); z-index:2; margin:0; padding:7px 16px; border-radius:999px; font-size:14px; background:rgba(13,16,17,.85); border:1px solid #555b59; white-space:nowrap; }
+.outside-carkey.stack { bottom:max(76px, calc(env(safe-area-inset-bottom) + 58px)); }
+.outside-taken { position:absolute; left:50%; bottom:max(132px, calc(env(safe-area-inset-bottom) + 114px)); transform:translateX(-50%); z-index:2; margin:0; padding:7px 18px; border-radius:999px; font-size:14px; background:rgba(13,16,17,.85); border:1px solid #FF5F1F; white-space:nowrap; pointer-events:none; }
 .outside-carbtn { position:absolute; right:14px; bottom:252px; z-index:2; touch-action:none; }
 .outside-prompt p { margin:0; padding:9px 18px; border-radius:999px; font-size:14px; background:rgba(13,16,17,.85); border:1px solid #FF5F1F; white-space:nowrap; }
 kbd { display:inline-block; min-width:22px; padding:1px 6px; margin-right:3px; border:1px solid #777; border-radius:6px; font:600 12px/18px system-ui, sans-serif; text-align:center; background:rgba(255,255,255,.08); }
@@ -417,8 +424,9 @@ kbd { display:inline-block; min-width:22px; padding:1px 6px; margin-right:3px; b
 .outside-route { position:absolute; top:238px; right:12px; max-width:240px; margin:0; padding:6px 12px; border-radius:999px; font-size:13px; background:rgba(13,16,17,.8); border:1px solid #FF5F1F; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .outside-turn { position:absolute; top:274px; right:12px; margin:0; padding:6px 12px; border-radius:999px; font-size:13px; display:flex; align-items:center; gap:6px; background:rgba(13,16,17,.8); border:1px solid #FF5F1F; white-space:nowrap; }
 .outside-turn-i { color:#FF5F1F; flex:none; }
-.outside-speed { position:absolute; left:20px; bottom:max(24px, env(safe-area-inset-bottom)); margin:0; padding:6px 14px; border-radius:16px; font-size:13px; background:rgba(13,16,17,.7); }
-.outside-speed b { font-size:26px; font-variant-numeric:tabular-nums; margin-right:4px; }
+.outside-speed { position:absolute; left:20px; bottom:max(24px, env(safe-area-inset-bottom)); margin:0; padding:6px 14px 7px; border-radius:12px; display:flex; align-items:baseline; gap:6px; background:rgba(13,16,17,.72); border-left:3px solid #FF5F1F; }
+.outside-speed b { font:600 30px/1 system-ui, sans-serif; font-variant-numeric:tabular-nums; min-width:2.2ch; text-align:right; }
+.outside-speed i { font:600 11px/1 system-ui, sans-serif; font-style:normal; letter-spacing:.12em; text-transform:uppercase; color:#aab0ae; }
 .outside-toasts { position:absolute; left:50%; top:64px; transform:translateX(-50%); display:grid; gap:8px; justify-items:center; pointer-events:none; }
 .outside-toast { margin:0; padding:8px 18px; border-radius:999px; font-size:15px; background:rgba(13,16,17,.85); border:1px solid #FF5F1F; white-space:nowrap; max-width:calc(100vw - 32px); overflow:hidden; text-overflow:ellipsis; }
 .outside-map { position:absolute; inset:0; z-index:5; display:grid; place-items:center; padding:16px; background:rgba(5,8,16,.82); overflow:auto; }
@@ -437,8 +445,9 @@ kbd { display:inline-block; min-width:22px; padding:1px 6px; margin-right:3px; b
   .outside-back { top:10px; left:10px; }
   .outside-mute { top:12px; }
   .outside-mini { top:58px; right:10px; width:108px; height:108px; }
-  .outside-speed { left:auto; right:10px; bottom:auto; top:252px; padding:4px 10px; font-size:12px; }
+  .outside-speed { left:auto; right:10px; bottom:auto; top:252px; padding:4px 10px; }
   .outside-speed b { font-size:20px; }
+  .outside-taken { bottom:max(190px, calc(env(safe-area-inset-bottom) + 170px)); }
   .outside-turn { top:209px; right:10px; font-size:12px; }
   .outside-route { top:172px; right:10px; max-width:190px; font-size:12px; }
   .outside-toasts { top:266px; }
@@ -459,8 +468,9 @@ kbd { display:inline-block; min-width:22px; padding:1px 6px; margin-right:3px; b
   .outside-mini { top:62px; right:10px; width:96px; height:96px; }
   .outside-route { top:62px; right:116px; max-width:200px; font-size:12px; }
   .outside-turn { top:98px; right:116px; font-size:12px; }
-  .outside-speed { left:50%; right:auto; transform:translateX(-50%); top:auto; bottom:10px; padding:2px 10px; font-size:12px; }
+  .outside-speed { left:50%; right:auto; transform:translateX(-50%); top:auto; bottom:10px; padding:2px 10px; }
   .outside-speed b { font-size:20px; }
+  .outside-taken { bottom:112px; }
   .outside-toasts { top:10px; }
   .outside-prompt { left:50%; right:auto; transform:translateX(-50%); top:auto; bottom:62px; }
   .outside-prompt .btn { width:auto; min-height:44px; height:44px; padding:0 14px; font-size:13px; }
@@ -477,8 +487,10 @@ kbd { display:inline-block; min-width:22px; padding:1px 6px; margin-right:3px; b
   .outside-root { animation:outside-in .28s ease-out both; }
   .outside-canvas { animation:outside-reveal .9s ease-out both; }
   .outside-toast { animation:outside-toast 2.5s ease both; }
+  .outside-taken { animation:outside-taken 1.9s ease both; }
 }
 @keyframes outside-toast { 0% { opacity:0; transform:translateY(-6px); } 10%,75% { opacity:1; transform:none; } 100% { opacity:0; } }
+@keyframes outside-taken { 0% { opacity:0; transform:translate(-50%, 6px); } 12%,70% { opacity:1; transform:translate(-50%, 0); } 100% { opacity:0; transform:translate(-50%, 0); } }
 @keyframes outside-in { from { opacity:0; } to { opacity:1; } }
 @keyframes outside-reveal { 0%,30% { opacity:0; } 100% { opacity:1; } }
 `;
