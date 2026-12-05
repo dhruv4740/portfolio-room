@@ -116,6 +116,13 @@ export function createPeds({ scene, cast, level, collide, r }) {
       Object.assign(car, { x: X - 7, z: Z, h: Math.PI / 2, vx: 9, vz: 0, steer: 0, y: 0, vy: 0, air: false });
       return i;
     },
+    // Test hook: puts pedestrian i on the kerb loop nearest (x, z), walking (or running) in direction dir.
+    stage(i, x, z, dir, run) {
+      const p = peds[i]; if (!p) return false;
+      p.lp = LOOPS.reduce((m, n) => (Math.hypot(m.cx - x, m.cz - z) < Math.hypot(n.cx - x, n.cz - z) ? m : n)); p.u = nearestU(p.lp, x, z);
+      const q = onLoop(p.lp, p.u), t = onLoop(p.lp, p.u + dir);
+      Object.assign(p, { x: q.x, z: q.z, dir, state: 'walk', scare: run ? 600 : 0, noScare: true, cool: 0, vx: 0, vz: 0, h: Math.atan2(t.x - q.x, t.z - q.z) }); p.a.busy = 0; p.a.holder.visible = true; return true;
+    },
     info() { return peds.map((p) => ({ x: p.x, z: p.z, state: p.state, clip: p.a.clip, id: p.a.id, visible: p.a.holder.visible, jack: p.jack, scare: p.scare, spd: p.spd })); },
     dispose() { peds.forEach((p) => { scene.remove(p.a.holder); p.a.dispose(); }); },
   };
