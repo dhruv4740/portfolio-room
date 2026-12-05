@@ -385,7 +385,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
   }
 
   const C = buildCar(), car = C.car; scene.add(car);
-  const veh = createVehicles({ collide: (v) => collide(v, 1.1, 1, 1), scene, level: lv, C, parked: parkedSpots, own: { ...OWN, color: carColor || '#f6e3b0' }, r: rand(41) });
+  const veh = createVehicles({ collide: (v) => collide(v, 1.1, 1, 1), scene, level: lv, C, parked: parkedSpots, own: { ...OWN, color: carColor || '#f6e3b0' }, r: rand(41), onHonk: () => audio.horn() });
   let driven = null; // the vehicle the player is driving (null on foot)
   car.visible = false; // the detailed car is drawn only while it is driven; every parked car is an instance
   const paintCar = (hex) => { C.body.color.set(hex); C.body.emissive.set(hex).multiplyScalar(0.45); veh.setColor(driven || veh.ownV, hex); if (!driven || driven === veh.ownV) lm.setCarColor(hex); };
@@ -592,7 +592,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     }
     if (onFoot) simFoot(dt); else { sim(dt); play.update(dt, S, () => audio.clunk()); }
     veh.step(dt, onFoot ? null : S, onFoot ? W : null);
-    peds?.update(dt, F, onFoot ? null : S);
+    peds?.update(dt, F, onFoot ? null : S, veh.moving());
   }
   function enterCar(v) {
     if (v.role === 'traffic') veh.jack(v);
@@ -789,7 +789,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     vehicleInfo() { return veh.info(); },
     hideTraffic(on) { veh.hideTraffic(on); },
     // Test hooks. The first puts a pedestrian ahead of the driven car so it will be hit; the second hands the player their own car.
-    rigPedHit() { const i = peds ? peds.rigHit(S) : -1; return i; },
+    rigPedHit(scared) { const i = peds ? peds.rigHit(S, !!scared) : -1; return i; },
     ownCar() { if (!onFoot) exitCar(); if (trans || !actor) return false; Object.assign(W, { x: veh.ownV.x - 3, z: veh.ownV.z - 1, sp: 0 }); trans = null; enterCar(veh.ownV); return true; },
     // Test hook: puts every pedestrian within `r` metres of (x, z).
     gatherPeds(x, z, dmin = 8, dmax = 40) { peds?.scatter({ x, z }, dmin, dmax); },

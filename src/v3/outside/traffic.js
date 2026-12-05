@@ -43,13 +43,13 @@ function bakeCar(car, bodyMat) {
   return { body: mergeGeometries(body, false), trim: mergeGeometries(trim, false) };
 }
 
-export function createVehicles({ scene, level, C, parked, own, r, collide }) {
+export function createVehicles({ scene, level, C, parked, own, r, collide, onHonk }) {
   const baked = bakeCar(C.car, C.body), cap = 1 + parked.length + CAP[level].traffic;
   const bodyMesh = new THREE.InstancedMesh(baked.body, glow(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.3), cap);
   const trimMesh = new THREE.InstancedMesh(baked.trim, glow(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 0.25), cap);
   for (const m of [bodyMesh, trimMesh]) { m.frustumCulled = false; m.count = 0; scene.add(m); }
   const list = [], o = new THREE.Object3D(), col = new THREE.Color();
-  const add = (role, x, z, h, color) => { const v = { role, x, z, h, y: 0, color, driven: false, v: 0, a: -1, b: -1, next: -1, wait: 0, ghost: 0, jacked: false, vx: 0, vz: 0, stun: 0 }; list.push(v); return v; };
+  const add = (role, x, z, h, color) => { const v = { role, x, z, h, y: 0, color, driven: false, v: 0, a: -1, b: -1, next: -1, wait: 0, ghost: 0, jacked: false, vx: 0, vz: 0, stun: 0, blk: 0, honked: false, nh: 0, id: list.length }; list.push(v); return v; };
   const ownV = add('own', own.x, own.z, own.h, own.color);
   parked.forEach((p) => add('parked', p.x, p.z, p.h, pick(r, TINTS)));
   const place = (v, far) => { // put a traffic car on a random road stretch, away from junctions and from `far` (x, z, min distance)
@@ -58,31 +58,45 @@ export function createVehicles({ scene, level, C, parked, own, r, collide }) {
       const sg = seg(a, b), s = 14 + r() * (sg.len - 28), [x, z] = lanePt(sg, s, LANE);
       if (far && Math.hypot(x - far.x, z - far.z) < far.d) continue;
       if (list.some((q) => q !== v && q.role === 'traffic' && Math.hypot(x - q.x, z - q.z) < 12)) continue;
-      Object.assign(v, { role: 'traffic', x, z, h: Math.atan2(sg.dx, sg.dz), a, b, next: -1, v: 0, wait: 0, ghost: 0, jacked: false, driven: false, vx: 0, vz: 0, stun: 0 }); return true;
+      Object.assign(v, { role: 'traffic', x, z, h: Math.atan2(sg.dx, sg.dz), a, b, next: -1, v: 0, wait: 0, blk: 0, honked: false, ghost: 0, jacked: false, driven: false, vx: 0, vz: 0, stun: 0 }); return true;
     }
     return false;
   };
   for (let i = 0; i < CAP[level].traffic; i++) { const v = add('traffic', 0, 0, 0, pick(r, TINTS)); place(v, { x: own.x, z: own.z, d: 40 }); v.v = 5; }
   list.forEach((v, i) => { bodyMesh.setColorAt(i, col.set(v.color)); }); bodyMesh.instanceColor.needsUpdate = true;
-  let off = false, pending = 0, respawnT = 0, colorKey = list.map((v) => v.color).join();
+  let off = false, honks = 0, pref = null, pending = 0, respawnT = 0, colorKey = list.map((v) => v.color).join();
   const sg = (v) => seg(v.a, v.b);
 
   function stepTraffic(v, dt, ob) {
     const g = sg(v); let s = (v.x - g.ax) * g.dx + (v.z - g.az) * g.dz;
     if (v.next < 0 && s > g.len - 16) { const opts = nb[v.b].filter((n) => n !== v.a); v.next = opts.length ? pick(r, opts) : v.a; }
-    if (s > g.len && v.next >= 0) { v.a = v.b; v.b = v.next; v.next = -1; return stepTraffic(v, dt, ob); }
+    // Onto the next road once past the junction centre (a right turn never gets past it along the old road, so also switch once the car is beside it and ahead on the new one).
+    if (v.next >= 0) { const g2 = seg(v.b, v.next); if (s > g.len || (s > g.len - 3 && (v.x - g2.ax) * g2.dx + (v.z - g2.az) * g2.dz > 0)) { v.a = v.b; v.b = v.next; v.next = -1; return stepTraffic(v, dt, ob); } }
     const L = 5 + v.v * 0.5, ts = s + L; let tx, tz;
     if (ts <= g.len || v.next < 0) [tx, tz] = lanePt(g, ts, LANE); else [tx, tz] = lanePt(seg(v.b, v.next), ts - g.len, LANE);
     const dh = wrap(Math.atan2(tx - v.x, tz - v.z) - v.h); v.h += Math.max(-2.2, Math.min(2.2, dh * 4)) * dt;
-    const fx = Math.sin(v.h), fz = Math.cos(v.h); let vObs = 99, byCar = false;
-    for (const q of ob) {
+    const fx = Math.sin(v.h), fz = Math.cos(v.h); let vObs = 99, byCar = false; v.why = 0;
+    for (const q of ob) { // the car, person or player ahead in this lane: stop `gap` metres short of it (car length plus clearance)
       if (q === v || (q.cardrv && v.ghost > 0)) continue;
       const rx = q.x - v.x, rz = q.z - v.z, df = rx * fx + rz * fz, dl = rx * -fz + rz * fx;
-      if (df > 0 && df < 16 && Math.abs(dl) < q.w) { const lim = Math.sqrt(Math.max(0, df - 3.4) * 12); if (lim < vObs) { vObs = lim; byCar = !!q.cardrv; } }
+      if (df > 0 && df < 20 && Math.abs(dl) < q.w) { const lim = Math.sqrt(Math.max(0, df - q.gap) * 12); if (lim < vObs) { vObs = lim; byCar = !!q.cardrv; v.why = q.cardrv ? 10 + q.ref.id : 2; } }
+    }
+    // Junctions: wait on the stop line (8 m short of the centre) while something is in the box, or a car on another arm is nearer the centre.
+    const dn = g.len - s;
+    if (dn > 7.5 && dn < 24 && v.ghost <= 0) {
+      const [nx, nz] = NODES[v.b]; let hold = 0;
+      for (const q of ob) {
+        if (q.ref === v) continue;
+        if (Math.abs(q.x - nx) < 7 && Math.abs(q.z - nz) < 7) hold = Math.max(hold, q.ref ? 2 : 1);
+        else if (q.ref && q.ref.b === v.b && q.ref.a !== v.a) { const g2 = seg(q.ref.a, q.ref.b), d2 = g2.len - ((q.x - g2.ax) * g2.dx + (q.z - g2.az) * g2.dz); if (d2 < 24 && (d2 < dn - 0.5 || (d2 <= dn + 0.5 && q.ref.id < v.id))) hold = Math.max(hold, 2); }
+      }
+      if (hold) { const lim = Math.sqrt(Math.max(0, dn - 8) * 12); if (lim < vObs) { vObs = lim; byCar = hold === 2; v.why = 100 + hold; } }
     }
     const vt = Math.min(8.5 * (1 - 0.55 * Math.min(1, Math.abs(dh))), vObs);
     v.v += Math.max(-10 * dt, Math.min(3.5 * dt, vt - v.v));
-    if (v.v < 0.2 && vObs < 1 && byCar) { if ((v.wait += dt) > 4) { v.ghost = 3; v.wait = 0; } } else v.wait = 0;
+    if (v.v < 0.2 && vObs < 1 && byCar) { if ((v.wait += dt) > 20) { v.ghost = 3; v.wait = 0; } } else v.wait = 0;
+    // Blocked for more than 2 s: one honk, if the player is within 25 m.
+    if (v.v < 0.3 && vObs < 1.2) { if ((v.blk += dt) > 2 && !v.honked && pref && Math.hypot(v.x - pref.x, v.z - pref.z) < 25) { v.honked = true; honks++; v.nh++; onHonk?.(v); } } else if (v.v > 1) { v.blk = 0; v.honked = false; }
     if (v.ghost > 0) v.ghost -= dt;
     v.x += fx * v.v * dt; v.z += fz * v.v * dt;
   }
@@ -91,14 +105,25 @@ export function createVehicles({ scene, level, C, parked, own, r, collide }) {
     list, ownV,
     // Test hook: traffic cars vanish and stop mattering, so scripted drives are not blocked by them.
     hideTraffic(on) { off = !!on; },
+    honkCount: () => honks,
+    moving: () => (off ? [] : list.filter((v) => v.role === 'traffic')), // traffic that exists, for pedestrians
+    // Test hook: puts traffic car v on the right-hand lane at (x, z) heading h (a road direction), stopped. False if that is not a lane point.
+    putTraffic(v, x, z, h) {
+      for (const [p, q] of EDGES) for (const [a, b] of [[p, q], [q, p]]) {
+        const g = seg(a, b); if (Math.abs(wrap(Math.atan2(g.dx, g.dz) - h)) > 0.1) continue;
+        const s = (x - g.ax) * g.dx + (z - g.az) * g.dz, off = -(x - g.ax) * g.dz + (z - g.az) * g.dx;
+        if (s > 0 && s < g.len && Math.abs(off - LANE) < 0.6) { Object.assign(v, { x, z, h, a, b, next: -1, v: 0, wait: 0, ghost: 0, blk: 0, honked: false, stun: 0, vx: 0, vz: 0 }); return true; }
+      }
+      return false;
+    },
     traffic: () => list.filter((v) => v.role === 'traffic'),
     nearest(x, z, rad) { let best = null, bd = rad; for (const v of list) { if (v.driven || v.jacked || (off && v.role === 'traffic')) continue; const d = Math.hypot(v.x - x, v.z - z); if (d < bd) { bd = d; best = v; } } return best; },
     setColor(v, hex) { v.color = hex; },
     // Traffic AI and the instance matrices. `drv` is the driven car's state (or null), `walker` the player on foot (or null).
     step(dt, drv, walker) {
-      const ob = [];
-      for (const v of list) if (v.role === 'traffic' && !off) ob.push({ x: v.x, z: v.z, w: 2.0, cardrv: true, ref: v });
-      if (drv) ob.push({ x: drv.x + Math.sin(drv.h) * 0.8, z: drv.z + Math.cos(drv.h) * 0.8, w: 2.3 }); else if (walker) ob.push({ x: walker.x, z: walker.z, w: 1.9 });
+      const ob = []; pref = drv || walker;
+      for (const v of list) if (v.role === 'traffic' && !off) ob.push({ x: v.x, z: v.z, w: 2.0, gap: 6.4, cardrv: true, ref: v });
+      if (drv) ob.push({ x: drv.x + Math.sin(drv.h) * 0.8, z: drv.z + Math.cos(drv.h) * 0.8, w: 2.3, gap: 5.6 }); else if (walker) ob.push({ x: walker.x, z: walker.z, w: 1.9, gap: 3.4 });
       for (const v of list) if (v.role === 'traffic' && !off && !v.driven && !v.jacked && !(v.stun > 0)) { const me = ob.find((q) => q.ref === v); stepTraffic(v, dt, ob.filter((q) => q !== me)); }
       for (const v of list) { // cars the player has shoved slide on and settle; a hit traffic car waits a moment before driving on
         if (v.stun > 0) v.stun -= dt;
