@@ -488,7 +488,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
           const sp = Math.hypot(st.vx, st.vz) || 1, e = Math.min(0.15 * -vn, 0.6), keep = 1 - 0.35 * (-vn / sp);
           st.vx = (st.vx - vn * n[0]) * keep + e * n[0]; st.vz = (st.vz - vn * n[1]) * keep + e * n[1]; hit = Math.max(hit, -vn);
           if (b.maxX - b.minX < 2 && b.maxZ - b.minZ < 2) { // a pole or post: a glancing or head-on hit rolls off to the nearer side instead of sticking
-            const tx = -n[1], tz = n[0], sd = Math.sign((st.x - (b.minX + b.maxX) / 2) * tx + (st.z - (b.minZ + b.maxZ) / 2) * tz) || 1, vt = (st.vx * tx + st.vz * tz) * sd, want = Math.min(2.4, 1.6 + 0.1 * -vn);
+            const tx = -n[1], tz = n[0], vt0 = st.vx * tx + st.vz * tz, sd = Math.abs(vt0) > 0.3 ? Math.sign(vt0) : Math.sign((st.x - (b.minX + b.maxX) / 2) * tx + (st.z - (b.minZ + b.maxZ) / 2) * tz) || 1, vt = vt0 * sd, want = Math.min(2.4, 1.6 + 0.1 * -vn);
             if (vt < want) { st.vx += (want - vt) * tx * sd; st.vz += (want - vt) * tz * sd; }
           }
           if (st.h !== undefined && Math.hypot(st.vx, st.vz) > 1.5) st.h += wrap(Math.atan2(st.vx, st.vz) - st.h) * 0.3; // a glancing hit swings the nose along the wall
@@ -798,7 +798,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     lampAt(n) { const q = lampPos[n]; return q ? { x: q[0], z: q[1] } : null; },
     pathAt(s) { return route ? pointAt(route.pts, s) : null },
     // Average frame time while driving, for the walkthrough script.
-    stats() { return { rms, frames, ms, avgMs: frames ? ms / frames : 0, level: lv, pixelRatio: renderer.getPixelRatio(), lights: lights.length, lamps: lampPos.length, calls: renderer.info.render.calls, peds: peds ? peds.peds.length : 0, traffic: veh.traffic().length, parked: veh.list.filter((v) => v.role === 'parked').length, tris: renderer.info.render.triangles, beams: low ? 0 : DISTRICTS.length }; },
+    stats() { return { fov: camera.fov, rms, frames, ms, avgMs: frames ? ms / frames : 0, level: lv, pixelRatio: renderer.getPixelRatio(), lights: lights.length, lamps: lampPos.length, calls: renderer.info.render.calls, peds: peds ? peds.peds.length : 0, traffic: veh.traffic().length, parked: veh.list.filter((v) => v.role === 'parked').length, tris: renderer.info.render.triangles, beams: low ? 0 : DISTRICTS.length }; },
     setPixelRatio(l) { lv = l; renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, PR_CEIL[l] || 1.1)); resize(); },
     dispose() {
       disposed = true; audio.dispose(); skidMat.dispose(); smokeMat.dispose(); smokeTex.dispose(); cancelAnimationFrame(raf); window.removeEventListener('resize', resize);
