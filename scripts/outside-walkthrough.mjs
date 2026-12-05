@@ -11,6 +11,9 @@ const b = await chromium.launch({ channel: 'chromium', args: process.env.GPU ? A
 const lampsBy = {}, perTier = [];
 // Draw calls measured before the character round, per run. Each tier may add at most 25.
 const BASE_CALLS = { '1440': 92, '390': 87, high: 93, medium: 92, low: 81 }, CAP_ADD = 25;
+// Measured on this machine (GPU args) before the sound and skid round: draw calls and 4x-CPU frame ms per tier. Each tier may add at most 10 %.
+const BEFORE = { high: { calls: 95, msX4: 40.16, ms: 16.66 }, medium: { calls: 95, msX4: 32.25, ms: 16.67 }, low: { calls: 83, msX4: 21.14, ms: 16.66 } };
+const FX_CAP = { high: [400, 60], medium: [200, 30], low: [0, 0] };
 const PED_MIN = { high: 10, medium: 6, low: 3 };
 let failed = 0;
 const must = (ok, msg) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${msg}`); if (!ok) failed++; };
@@ -123,6 +126,20 @@ async function features(p, tag, shot) {
   await p.evaluate(() => window.__outside.clearWaypoint()); await p.waitForTimeout(300);
   const nd2 = await p.evaluate(() => window.__outside.navDebug()); must(nd2.chevrons === 0 && !nd2.pin && !(await p.locator('[data-testid="outside-turn"]').count()), `${tag} chevrons, pin and turn prompt gone after clear`);
 }
+// Skid marks and smoke: laid while sliding, capped per tier, none on Low; draw calls stay within +10 % while they are on screen.
+async function fxChecks(p, tag, quality) {
+  const r = await p.evaluate(async () => {
+    const o = window.__outside, s = o.state, sl = (m) => new Promise((q) => setTimeout(q, m)), i = o.input;
+    if (o.ride().onFoot) o.ownCar(); o.hideTraffic(true); await sl(300);
+    Object.assign(s, { x: -100, z: 29.5, h: Math.PI / 2, vx: 12, vz: 0 }); i.go = 1; await sl(1000); i.hb = 1; i.left = 1; await sl(1300);
+    const out = { fx: o.fxInfo(), calls: o.stats().calls, tris: o.stats().tris }; i.go = 0; i.hb = 0; i.left = 0; o.hideTraffic(false); return out;
+  });
+  const [mc, pc] = FX_CAP[quality], B0 = BEFORE[quality];
+  must(r.fx.marks === mc && r.fx.puffs === pc, `${tag} caps: ${r.fx.marks} marks and ${r.fx.puffs} smoke puffs (expected ${mc}/${pc})`);
+  if (quality === 'low') must(r.fx.marksLaid === 0 && r.fx.puffsLive === 0, `${tag} Low lays no marks and no smoke`);
+  else must(r.fx.marksLaid > 4 && r.fx.marksLaid <= mc && r.fx.puffsLive > 3 && r.fx.puffsLive <= pc, `${tag} handbrake slide lays ${r.fx.marksLaid} marks (cap ${mc}) and ${r.fx.puffsLive} smoke puffs (cap ${pc})`);
+  must(r.calls <= Math.floor(B0.calls * 1.1), `${tag} draw calls while sliding with marks and smoke: ${r.calls} (before ${B0.calls}, limit ${Math.floor(B0.calls * 1.1)})`);
+}
 // Walls: steering and throttle held into a building side must slide along it, a lamp pole must not hold the car, and reverse must free it within 1 s.
 async function wallChecks(p, tag) {
   const r = await p.evaluate(async () => {
@@ -151,18 +168,18 @@ async function phoneMap(p, shot) {
   await p.locator('[data-testid="outside-map-close"]').tap(); await p.waitForTimeout(500);
   must(!(await p.locator('[data-testid="outside-map"]').count()), '390 map closes');
   { await p.waitForTimeout(600); await shot('9-phone-routed');
-    const q2 = { route: '[data-testid="outside-route"]', turn: '[data-testid="outside-turn"]', speed: '[data-testid="outside-speed"]', mini: '[data-testid="outside-minimap"]', back: '[data-testid="outside-back"]', found: '[data-testid="outside-found"]', gear: '.gfx-gear', carbtn: '.outside-carbtn', padL: '.outside-pad-l', padR: '.outside-pad-r' }, bb = {};
+    const q2 = { route: '[data-testid="outside-route"]', turn: '[data-testid="outside-turn"]', speed: '[data-testid="outside-speed"]', mini: '[data-testid="outside-minimap"]', back: '[data-testid="outside-back"]', mute: '[data-testid="outside-mute"]', found: '[data-testid="outside-found"]', gear: '.gfx-gear', carbtn: '.outside-carbtn', padL: '.outside-pad-l', padR: '.outside-pad-r' }, bb = {};
     for (const [k, q] of Object.entries(q2)) { const l = p.locator(q).first(); if (await l.count() && await l.isVisible()) bb[k] = await l.boundingBox(); }
     const nm = Object.keys(bb), bad2 = []; for (let i = 0; i < nm.length; i++) for (let j = i + 1; j < nm.length; j++) { const a = bb[nm[i]], c = bb[nm[j]]; if (a.x < c.x + c.width && a.x + a.width > c.x && a.y < c.y + c.height && a.y + a.height > c.y) bad2.push(nm[i] + '/' + nm[j]); }
     must(bb.route && bb.turn && bb.speed && !bad2.length, '390 no HUD overlaps while routed (' + nm.join(',') + ') ' + bad2.join(' '));
     const cb = await chevBad(p); must(cb.bad === 0, `390 no chevron behind the car or under the camera on the phone route (${cb.n} drawn)`); }
   await p.evaluate(() => { const o = window.__outside, s = o.state; o.setWaypoint(0, 0, 1); s.x = -80; s.z = -29.5; s.h = -Math.PI / 2; s.vx = s.vz = 0; });
   await p.locator('[data-testid="outside-open"]').waitFor({ timeout: 4000 }); await p.waitForTimeout(800); await shot('10-phone-route');
-  const sel = { back: '[data-testid="outside-back"]', gear: '.gfx-gear', minimap: '[data-testid="outside-minimap"]', route: '[data-testid="outside-route"]', speed: '[data-testid="outside-speed"]', found: '[data-testid="outside-found"]', card: '[data-testid="outside-open"]', carbtn: '.outside-carbtn', padL: '.outside-pad-l', padR: '.outside-pad-r', ask: '#ask-pill-root, #ask-wrap' };
+  const sel = { back: '[data-testid="outside-back"]', mute: '[data-testid="outside-mute"]', gear: '.gfx-gear', minimap: '[data-testid="outside-minimap"]', route: '[data-testid="outside-route"]', speed: '[data-testid="outside-speed"]', found: '[data-testid="outside-found"]', card: '[data-testid="outside-open"]', carbtn: '.outside-carbtn', padL: '.outside-pad-l', padR: '.outside-pad-r', ask: '#ask-pill-root, #ask-wrap' };
   const bx = {}; for (const [k, q] of Object.entries(sel)) { const l = p.locator(q).first(); if (await l.count() && await l.isVisible()) bx[k] = await l.boundingBox(); }
   const names = Object.keys(bx), hit = (a, c) => a.x < c.x + c.width && a.x + a.width > c.x && a.y < c.y + c.height && a.y + a.height > c.y, bad = [];
   for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) if (hit(bx[names[i]], bx[names[j]])) bad.push(names[i] + '/' + names[j]);
-  must(['card', 'speed', 'found', 'minimap', 'padL'].every((k) => bx[k]), '390 HUD pieces visible: ' + names.join(','));
+  must(['card', 'speed', 'found', 'minimap', 'padL', 'mute', 'gear'].every((k) => bx[k]), '390 HUD pieces visible: ' + names.join(','));
   must(!bad.length, '390 no HUD overlaps (' + names.length + ' boxes) ' + bad.join(' '));
   must(!bx.ask, '390 Ask pill hidden while outside on touch');
   await p.locator('[data-testid="outside-open"]').tap(); await p.locator('[data-testid="outside-panel"]').waitFor({ timeout: 3000 }); await p.waitForTimeout(400); await shot('11-phone-panel');
@@ -493,8 +510,8 @@ async function landscape(tag, w, h) {
   await p.locator('[data-testid="outside-intro-start"]').tap(); await p.waitForTimeout(300);
   await p.waitForFunction(() => { const r = window.__outside.ride(); return r.ready || r.error; }, null, { timeout: 30000 });
   await p.evaluate(() => window.__outside.hideTraffic(true));
-  const SEL = { back: '[data-testid="outside-back"]', gear: '.gfx-gear', minimap: '[data-testid="outside-minimap"]', route: '[data-testid="outside-route"]', turn: '[data-testid="outside-turn"]', found: '[data-testid="outside-found"]', speed: '[data-testid="outside-speed"]', toast: '[data-testid="outside-toast"]', open: '[data-testid="outside-open"]', carbtn: '.outside-carbtn', stick: '[data-testid="outside-stick"]', padL: '.outside-pad-l', padR: '.outside-pad-r', hb: '[data-testid="outside-hb"]', ask: '#ask-pill-root, #ask-wrap' };
-  const BTN = ['back', 'gear', 'minimap', 'open', 'carbtn', 'stick', 'hb'];
+  const SEL = { back: '[data-testid="outside-back"]', mute: '[data-testid="outside-mute"]', gear: '.gfx-gear', minimap: '[data-testid="outside-minimap"]', route: '[data-testid="outside-route"]', turn: '[data-testid="outside-turn"]', found: '[data-testid="outside-found"]', speed: '[data-testid="outside-speed"]', toast: '[data-testid="outside-toast"]', open: '[data-testid="outside-open"]', carbtn: '.outside-carbtn', stick: '[data-testid="outside-stick"]', padL: '.outside-pad-l', padR: '.outside-pad-r', hb: '[data-testid="outside-hb"]', ask: '#ask-pill-root, #ask-wrap' };
+  const BTN = ['back', 'mute', 'gear', 'minimap', 'open', 'carbtn', 'stick', 'hb'];
   const audit = async (what) => {
     const bx = {}; for (const [k, q] of Object.entries(SEL)) { const l = p.locator(q).first(); if (await l.count() && await l.isVisible()) bx[k] = await l.boundingBox(); }
     const names = Object.keys(bx), bad = [], hit = (a, c) => a.x < c.x + c.width && a.x + a.width > c.x && a.y < c.y + c.height && a.y + a.height > c.y;
@@ -521,10 +538,49 @@ async function landscape(tag, w, h) {
   must(!errors.length, `${tag} no page errors ${errors.slice(0, 2)}`);
   await ctx.close();
 }
+// Sound: nothing on the home page, mute works from the key and the button, is remembered across a reload, and the context is closed when leaving.
+const AC_HOOK = () => { const AC = window.AudioContext; window.__ac = []; if (AC) window.AudioContext = class extends AC { constructor(...a) { super(...a); this.__out = !!document.querySelector('[data-testid="outside"]'); window.__ac.push(this); } }; };
+async function homeAudio() {
+  const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }), p = await ctx.newPage(); await p.addInitScript(AC_HOOK);
+  await p.goto(`${BASE}/`); await p.waitForTimeout(3000);
+  must(await p.evaluate(() => window.__ac.length === 0 && !document.querySelector('canvas.outside-canvas')), 'home page creates no AudioContext at all');
+  await ctx.close();
+}
+async function toRoom(p) {
+  await p.goto(`${BASE}/room/#/`);
+  await p.locator('[data-testid="room-overview"]').waitFor({ timeout: 90000 });
+  await p.waitForFunction(() => document.querySelector('.workspace-stage')?.dataset.roomRevealed === '1', null, { timeout: 90000 });
+  await p.waitForTimeout(2500);
+  await p.locator('[data-launchpad-action="explore-room"]').click();
+  await p.waitForFunction(() => document.querySelector('.scan-root')?.dataset.seated === 'true', null, { timeout: 15000 });
+  await p.waitForTimeout(2500);
+}
+async function stepOut(p) {
+  await p.locator('.workspace-marker[data-object="outside"]').evaluate((el) => el.click());
+  await p.locator('[data-testid="outside"]').waitFor({ timeout: 20000 }); await p.waitForTimeout(3200);
+  const intro = p.locator('[data-testid="outside-intro"]');
+  if (await intro.count()) await p.keyboard.press('Enter'); else await p.locator('[data-testid="outside-drive"]').click();
+  await p.waitForFunction(() => document.querySelector('[data-testid="outside"]')?.dataset.mode === 'drive', null, { timeout: 5000 });
+  await p.waitForFunction(() => window.__outside?.audio.debug().state === 'running', null, { timeout: 5000 });
+}
+async function muteChecks(p, tag) {
+  const mg = () => p.evaluate(() => window.__outside.audio.debug().master), pressed = () => p.locator('[data-testid="outside-mute"]').getAttribute('aria-pressed'), ls = () => p.evaluate(() => localStorage.getItem('v3:outside-muted'));
+  await stepOut(p);
+  must((await mg()) > 0.3 && (await pressed()) === 'false', `${tag} sound starts on (master ${(await mg()).toFixed(2)})`);
+  await p.keyboard.press('n'); await p.waitForTimeout(400);
+  must((await mg()) === 0 && (await pressed()) === 'true' && (await ls()) === '1', `${tag} N mutes: master gain ${await mg()}, saved ${await ls()}`);
+  await p.reload(); await toRoom(p); await stepOut(p);
+  must((await mg()) === 0 && (await pressed()) === 'true', `${tag} mute survives a reload (master gain ${await mg()}, button pressed ${await pressed()})`);
+  await p.locator('[data-testid="outside-mute"]').click(); await p.waitForTimeout(400);
+  must((await mg()) > 0.3 && (await ls()) === '0' && (await pressed()) === 'false', `${tag} the mute button turns sound back on (master ${(await mg()).toFixed(2)})`);
+  await p.locator('[data-testid="outside-mute"]').click(); await p.waitForTimeout(400); must((await mg()) === 0 && (await ls()) === '1', `${tag} the mute button mutes (master ${await mg()})`);
+  await p.keyboard.press('n'); await p.waitForTimeout(300);
+}
 async function run(tag, { w, h, touch, quality }) {
   const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: touch ? 2 : 1, hasTouch: touch, isMobile: touch });
   const p = await ctx.newPage(); const errors = [], charReq = []; p.on('pageerror', (e) => errors.push(e.message)); p.on('request', (r) => { if (r.url().includes('/outside/chars/')) charReq.push(r.url()); });
   await p.addInitScript((q) => { try { localStorage.setItem('v3:surface-override', 'scan'); localStorage.setItem('v3:seen-intro', '1'); sessionStorage.setItem('v3:arrival-seen', '1'); if (q) localStorage.setItem('v3:quality', q); } catch {} }, quality || null);
+  await p.addInitScript(AC_HOOK);
   await p.addInitScript(() => { // count draw calls per canvas, to prove the room stops rendering while outside
     window.__draws = { room: 0, outside: 0 };
     for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) for (const C of [WebGL2RenderingContext, WebGLRenderingContext]) {
@@ -543,6 +599,7 @@ async function run(tag, { w, h, touch, quality }) {
   await p.waitForTimeout(2500);
   await shot('1-seated');
   must(charReq.length === 0, `${tag} no character files requested on the home page or in the room`);
+  must(await p.evaluate(() => window.__ac.filter((c) => c.__out).length === 0), `${tag} the city creates no AudioContext while we are still in the room (the room's own foley context is separate: ${await p.evaluate(() => window.__ac.length)})`);
   const marker = await p.locator('.workspace-marker[data-object="outside"]').evaluate((el) => ({ vis: getComputedStyle(el).visibility, text: el.textContent }));
   must(/Step outside/.test(marker.text), `${tag} Step outside marker exists (${marker.vis})`);
   await p.locator('.workspace-marker[data-object="outside"]').evaluate((el) => el.click());
@@ -563,6 +620,7 @@ async function run(tag, { w, h, touch, quality }) {
   must(!(await p.locator('[data-testid="outside-intro"]').count()), `${tag} intro dismisses`);
   must(await p.evaluate(() => sessionStorage.getItem('v3:outside-intro') === '1'), `${tag} intro is remembered for the visit`);
   await p.waitForFunction(() => document.querySelector('[data-testid="outside"]')?.dataset.mode === 'drive', null, { timeout: 5000 });
+  must(await p.evaluate(() => (() => { const o = window.__ac.filter((c) => c.__out); return o.length === 1 && o[0].state === 'running'; })() && window.__outside.audio.debug().state === 'running'), `${tag} AudioContext is running after the Step out gesture`);
   await footChecks(p, tag, touch, quality, shot, charReq);
   const x0 = await p.evaluate(() => window.__outside.state.x);
   if (touch) await p.locator('[aria-label="Go"]').dispatchEvent('pointerdown', { pointerId: 1, pointerType: 'touch' }); else await p.keyboard.down('ArrowUp');
@@ -589,9 +647,13 @@ async function run(tag, { w, h, touch, quality }) {
   await shot('3-driving');
   // Frame time and draw calls: a straight run along an open road, unthrottled and at 4x CPU slowdown.
   const flat = () => p.evaluate(() => { const s = window.__outside.state; s.x = -100; s.z = 29.5; s.h = Math.PI / 2; s.vx = s.vz = 0; });
-  await flat(); await p.waitForTimeout(300);
+  await flat(); await p.waitForTimeout(600);
+  const eIdle = await p.evaluate(() => window.__outside.audio.debug().engine);
   if (!touch) await p.keyboard.down('ArrowUp'); else await p.locator('[aria-label="Go"]').dispatchEvent('pointerdown', { pointerId: 2, pointerType: 'touch' });
   const stA = await p.evaluate(() => window.__outside.stats()); await p.waitForTimeout(2500); const stB = await p.evaluate(() => window.__outside.stats());
+  const eFast = await p.evaluate(() => window.__outside.audio.debug().engine);
+  must(eFast > eIdle + 0.06, `${tag} engine gain rises with speed and throttle (${eIdle.toFixed(3)} stopped, ${eFast.toFixed(3)} at ${Math.hypot(...(await p.evaluate(() => [window.__outside.state.vx, window.__outside.state.vz]))).toFixed(1)} m/s)`);
+  must(stB.fov > 62 && stB.fov <= 66.05, `${tag} speed FOV kick is eased and at most 6 degrees (fov ${stB.fov.toFixed(2)})`);
   const cdp = await ctx.newCDPSession(p); await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
   const d0 = await p.evaluate(() => ({ ...window.__draws })), st0 = await p.evaluate(() => window.__outside.stats());
   await p.waitForTimeout(4000);
@@ -604,9 +666,11 @@ async function run(tag, { w, h, touch, quality }) {
   const f1 = (st1.ms - st0.ms) / (st1.frames - st0.frames), f0 = (stB.ms - stA.ms) / (stB.frames - stA.frames);
   console.log(`INFO ${tag} level=${st1.level} pr=${st1.pixelRatio} lamps=${st1.lamps} lights=${st1.lights} beams=${st1.beams} renderer.info.render.calls=${st1.calls} tris=${st1.tris} avgFrameMs=${f0.toFixed(2)} avgFrameMs(cpu x4)=${f1.toFixed(2)} frames=${st1.frames - st0.frames} renderCallMs=${((st1.rms - st0.rms) / (st1.frames - st0.frames)).toFixed(2)}`);
   perTier.push({ tag, level: st1.level, calls: st1.calls, ms: f0, msX4: f1 });
+  if (quality) { const B0 = BEFORE[quality]; must(st1.calls <= Math.floor(B0.calls * 1.1), `${tag} draw calls ${st1.calls} within 110% of before (${B0.calls} -> limit ${Math.floor(B0.calls * 1.1)})`); must(f0 <= B0.ms * 1.1 && f1 <= B0.msX4 * 1.1, `${tag} mean frame time ${f0.toFixed(2)} ms (before ${B0.ms}), at 4x CPU ${f1.toFixed(2)} ms (before ${B0.msX4}), each within 110%`); }
   if (!touch && quality) lampsBy[quality] = st1.lamps;
   must(st1.calls > 0 && st1.calls <= BASE_CALLS[tag] + CAP_ADD, `${tag} draw calls per frame ${st1.calls} (limit ${BASE_CALLS[tag] + CAP_ADD})`);
   if (!touch) await features(p, tag, shot);
+  if (!touch && quality) await fxChecks(p, tag, quality);
   if (!touch) await wallChecks(p, tag);
   if (touch) await phoneMap(p, shot);
   if (quality === 'low') must(st1.lights === 0 && st1.beams === 0, `${tag} Low has no dynamic lights or beams`);
@@ -623,9 +687,12 @@ async function run(tag, { w, h, touch, quality }) {
   await p.waitForTimeout(1500);
   must(await seated(), `${tag} back in the room, seated`);
   await shot('5-back');
+  must(await p.evaluate(() => (() => { const o = window.__ac.filter((c) => c.__out); return o.length >= 1 && o.every((c) => c.state === 'closed'); })()), `${tag} leaving the city closes its AudioContext (${await p.evaluate(() => window.__ac.filter((c) => c.__out).map((c) => c.state).join(','))})`);
+  if (!touch && !quality) await muteChecks(p, tag);
   must(!errors.length, `${tag} no page errors ${errors.slice(0, 2)}`);
   await ctx.close();
 }
+if (!process.env.ONLY || process.env.ONLY.split(',').includes('1440')) await homeAudio();
 if (!process.env.ONLY || process.env.ONLY.split(',').includes('1440')) await run('1440', { w: 1440, h: 900 });
 if (!process.env.ONLY || process.env.ONLY.split(',').includes('390')) await run('390', { w: 390, h: 844, touch: true });
 if (!process.env.ONLY || process.env.ONLY.split(',').includes('high')) await run('high', { w: 1440, h: 900, quality: 'high' });
