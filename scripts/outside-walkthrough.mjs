@@ -369,10 +369,14 @@ async function footChecks(p, tag, touch, quality, shot, charReq) {
   const f0 = await p.locator('[data-testid="outside-found"]').textContent(); console.log('INFO found at start', f0);
   // Walk speed 1.6 m/s and run 4.5 m/s, each within 10 %, measured over 1.5 s after a 0.6 s ramp.
   const speedOf = async (fy, shiftKey) => { if (shiftKey) await p.keyboard.down('Shift'); await key(true, fy); await p.waitForTimeout(600); const a = await pos(), t0 = Date.now(); await p.waitForTimeout(1500); const b = await pos(), clip = (await cinfo(p)).player.clip; const v = Math.hypot(b.x - a.x, b.z - a.z) / ((Date.now() - t0) / 1000); await key(false); if (shiftKey) await p.keyboard.up('Shift'); return { v, clip }; };
+  const au = () => p.evaluate(() => window.__outside.audio.debug()), a0 = await au();
   const wk = await speedOf(0.45, false);
+  const a1 = await au();
+  must(a1.steps - a0.steps >= 2 && a1.stepVol > 0 && a1.stepVol < 0.15, `${tag} walking plays footsteps timed to the clip (${a1.steps - a0.steps} steps in ~2 s, volume ${a1.stepVol})`);
   must(Math.abs(wk.v - 1.6) < 0.16 && wk.clip === 'Walk', `${tag} walk speed ${wk.v.toFixed(2)} m/s, target 1.6 +-10 % (clip ${wk.clip})`);
   await put(-100, 29.5, Math.PI / 2);
   const rn = await speedOf(1, true);
+  const a2 = await au(); must(a2.steps - a1.steps >= 3 && a2.stepVol > a1.stepVol, `${tag} running plays more and louder footsteps (${a2.steps - a1.steps} steps, volume ${a2.stepVol} vs walk ${a1.stepVol})`);
   must(Math.abs(rn.v - 4.5) < 0.45 && rn.clip === 'Run', `${tag} ${touch ? 'pushing the stick fully' : 'Shift'} runs at ${rn.v.toFixed(2)} m/s, target 4.5 +-10 % (clip ${rn.clip})`);
   await p.waitForTimeout(700); must((await cinfo(p)).player.clip === 'Idle', `${tag} stopping blends back to Idle`);
   // Feet do not slide: the clip rate times the clip's own foot speed (1.25 and 3.06 m/s) matches the ground speed.

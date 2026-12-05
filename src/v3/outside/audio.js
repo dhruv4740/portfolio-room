@@ -6,7 +6,7 @@ export const isMuted = () => { try { return localStorage.getItem(KEY) === '1'; }
 
 export function createAudio() {
   let ctx = null, master = null, eng = null, squeal = null, nbuf = null, muted = isMuted(), dead = false;
-  const dbg = { engine: 0, squeal: 0, thuds: 0, steps: 0, doors: 0 };
+  const dbg = { engine: 0, squeal: 0, thuds: 0, steps: 0, doors: 0, stepVol: 0 };
   let lastThud = 0, lastN = -1;
   const g = () => (ctx ? ctx.currentTime : 0);
 
@@ -91,7 +91,7 @@ export function createAudio() {
       const a = actor?.act?.[actor.clip]; if (!a || !moving || (actor.clip !== 'Walk' && actor.clip !== 'Run')) { lastN = -1; return; }
       const dur = a.getClip().duration, n = Math.floor((a.time / dur) * 2);
       if (lastN !== -1 && n !== lastN) {
-        const run = actor.clip === 'Run', v = run ? 0.22 : 0.09; dbg.steps++;
+        const run = actor.clip === 'Run', v = run ? 0.22 : 0.09; dbg.steps++; dbg.stepVol = v;
         burst(run ? 0.07 : 0.06, 700 + Math.random() * 500, 1.2, v, 'lowpass', 0.4); tone(run ? 120 : 100, 60, 0.06, v * 0.5);
       }
       lastN = n;
