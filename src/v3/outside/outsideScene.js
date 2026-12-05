@@ -187,7 +187,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
   // Ground, one wet road surface for the whole grid, intersections, kerbs, lane dashes and crossings.
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), new THREE.MeshLambertMaterial({ color: PAL.ground }));
   ground.rotation.x = -Math.PI / 2; scene.add(ground);
-  const roadMat = low ? new THREE.MeshLambertMaterial({ color: '#141b2b' }) : new THREE.MeshStandardMaterial({ color: '#171f30', roughness: high ? 0.25 : 0.4, metalness: 0.15 });
+  const roadMat = low ? new THREE.MeshLambertMaterial({ color: '#141b2b' }) : new THREE.MeshStandardMaterial({ color: '#171f30', roughness: high ? 0.18 : 0.3, metalness: 0.2 });
   const road = new THREE.Mesh(flat(2 * XE, 2 * ZE), roadMat); road.position.y = 0.02; scene.add(road);
   const dim = [];
   for (const [x, z] of NODES) dim.push([x, 0.03, z, 1, 1, 1, 0]);
@@ -292,7 +292,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
   const poleMat = new THREE.MeshLambertMaterial({ color: '#1d2740' });
   inst(new THREE.CylinderGeometry(0.1, 0.14, 6, 6), poleMat, lampPos.map(([x, z]) => [x, 3, z]));
   inst(new THREE.SphereGeometry(0.4, 8, 6), new THREE.MeshBasicMaterial({ color: PAL.lamp }), lampPos.map(([x, z]) => [x, 6.2, z]));
-  inst(flat(13, 13), new THREE.MeshBasicMaterial({ map: radialTex('255,154,77'), transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending }), lampPos.map(([x, z]) => [x, 0.05, z]));
+  inst(flat(low ? 13 : 16, low ? 13 : 16), new THREE.MeshBasicMaterial({ map: radialTex('255,154,77'), transparent: true, opacity: low ? 0.4 : 0.5, depthWrite: false, blending: THREE.AdditiveBlending }), lampPos.map(([x, z]) => [x, 0.05, z]));
   // High only: faint streaks of lamp light on the wet road, pointing at the camera, plus real lights near the car.
   let streaks = null, beamMatRef = null; const lights = [];
   if (high) {
