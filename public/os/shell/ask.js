@@ -105,15 +105,25 @@ export function mountAsk(el) {
   intro(); showChips(4); shown = 0;
 
   let widget = null, busy = false, seq = 0;
-  getConfig().then(async (c) => {
+  // Resolves once the widget is rendered (or there is none to render), so no question can go out before it exists.
+  const ready = getConfig().then(async (c) => {
     if (!c.turnstileSiteKey) return;
     const t = await loadTurnstile(); if (!t) return;
     widget = t.render(ts, { sitekey: c.turnstileSiteKey, appearance: 'interaction-only', theme: 'dark', 'before-interactive-callback': () => { note.hidden = false; }, 'after-interactive-callback': () => { note.hidden = true; }, callback: () => { note.hidden = true; } });
-  });
-  const token = async () => {
-    if (widget == null) return '';
-    for (let i = 0; i < 40; i++) { const v = window.turnstile.getResponse(widget); if (v) return v; await new Promise((r) => setTimeout(r, 200)); }
-    return '';
+  }).catch(() => {});
+  // A fresh token for each question: wait for the widget, wait up to 15 s for a solved challenge, then reset it because tokens are single-use.
+  const token = async (onWait) => {
+    const slow = setTimeout(() => onWait && onWait(), 400);
+    try {
+      await ready;
+      if (widget == null) return '';
+      for (let i = 0; i < 75; i++) {
+        const v = window.turnstile.getResponse(widget);
+        if (v) { window.turnstile.reset(widget); return v; }
+        await new Promise((r) => setTimeout(r, 200));
+      }
+      return '';
+    } finally { clearTimeout(slow); }
   };
   const state = (d) => el.dispatchEvent(new CustomEvent('ask-state', { detail: d, bubbles: true }));
   const appear = (node, delay = 0) => { if (!reduced()) node.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 340, delay, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' }); };
@@ -181,7 +191,7 @@ export function mountAsk(el) {
     state('thinking');
     let d;
     try {
-      const r = await fetch('/api/ask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ q, token: await token() }) });
+      const r = await fetch('/api/ask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ q, token: await token(() => { if (mine === seq) a.innerHTML = '<span class="ask-shim">One moment</span>'; }) }) });
       d = await r.json();
     } catch { d = { failed: true }; }
     if (isHero && !reduced()) { const wait = 250 - (performance.now() - t0); if (wait > 0) await new Promise((r) => setTimeout(r, wait)); }
@@ -201,7 +211,7 @@ export function mountAsk(el) {
       units.forEach((n, i) => { if (!isHero) appear(n, i * 60); else if (!reduced()) n.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 180, delay: i * 40, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' }); });
       meta.appendChild(Object.assign(document.createElement('span'), { textContent: d.provider === 'canned' || d.provider === 'gate' ? 'Saved answer' : 'Live AI answer' }));
       if (d.source && d.href) meta.appendChild(sourceLink(d.source, d.href));
-      if (d.note) meta.appendChild(Object.assign(document.createElement('span'), { textContent: d.note }));
+      if (d.note) meta.appendChild(Object.assign(document.createElement('span'), { textContent: 'Quick answer' }));
       meta.appendChild(copyBtn(d.answer));
       live.textContent = d.answer;
       if (isHero) { if (!reduced()) meta.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, delay: units.length * 40, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' }); }
@@ -210,7 +220,6 @@ export function mountAsk(el) {
     }
     a.appendChild(meta);
     if (!readerMoved) scrollTo(qb.offsetTop - 4);
-    if (widget != null) window.turnstile.reset(widget);
     if (d.failed || d.error) state('idle');
     busy = false; go.disabled = false;
     // Hero panel on a phone: the answer gets the room, so the suggestions stay hidden once there is an answer.

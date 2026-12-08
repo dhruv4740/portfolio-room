@@ -142,3 +142,15 @@ globalThis.fetch = realFetch;
   console.log('ok   ten recruiter questions (canned path)');
 }
 console.log('ask tests passed');
+
+// Saved answers: say what Blink is, never show jargon, never the old internal name.
+await t('canned answers are self-explanatory', async () => {
+  const qs = ['Why hire Dhruv?', 'What did he build at Blink?', 'Tell me about his experience', 'What are his hackathon wins?', 'What are his proof points?', 'What is he looking for?', 'Tell me about FocusLock', 'Tell me about Fact or Cap', 'What is his education?', 'What are the Blink tools?', 'What is his strongest area?', 'What are his skills?', 'Tell me about Dhruv'];
+  for (const q of qs) {
+    const text = cannedAnswer(q).answer;
+    if (/\bBlink\b/.test(text.replace(/Blinkit/g, ''))) assert.match(text, /Blink\.new, a YC-backed startup|Blink\.new \(YC\)/, `Blink without context: ${q}`);
+    assert.doesNotMatch(text, /verification failed|CrisisWatch|gmail|—/i, q);
+  }
+  const why = cannedAnswer('Why hire Dhruv?').answer;
+  assert.match(why, /YC-backed/); assert.match(why, /Firestore/); assert.match(why, /firewall/); assert.match(why, /Top 5 finalist in its problem statement/);
+});

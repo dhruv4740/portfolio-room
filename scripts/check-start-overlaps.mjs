@@ -7,7 +7,7 @@ const BASE = process.env.BASE || 'http://localhost:5191';
 const OUT = process.argv[2] || 'shots'; const TAG = process.argv[3] || 'start';
 fs.mkdirSync(OUT, { recursive: true });
 const sizes = [[1440, 900], [1366, 768], [1024, 640], [800, 600], [390, 844], [375, 812]];
-const HUD = ['.launchpad h1', '.launchpad-line', '.launchpad-actions > *', '.launchpad-pending', '.tour-welcome', '.tour-caption', '.tour-end',
+const HUD = ['.launchpad h1', '.launchpad-line', '.launchpad-choices > *', '.launchpad-resume', '.launchpad-pending', '.tour-welcome', '.tour-caption', '.tour-end',
   '#ask-wrap', '.seat-exit', '.gfx-gear', '.gfx-panel', '.scan-hint', '.link-card', '.escape-link', '.room-load', '.arrival-cue', '.scan-head .scan-id', '.scan-head nav',
   '.workspace-marker', '.workspace-stage[data-type-hint="1"]::before'];
 const collect = () => {
