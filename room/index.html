@@ -71,6 +71,7 @@
       #front-door .fd-inner { width: min(520px, 100%); }
       #front-door .fd-name { font-size: clamp(2.2rem, 7vw, 3.4rem); font-weight: 500; letter-spacing: -0.03em; line-height: 1.05; margin: 0; }
       #front-door .fd-tag { margin: 14px 0 0; font-size: 1.1rem; line-height: 1.4; color: #bdbdc4; }
+      #front-door .fd-about { margin: 12px 0 0; font-size: .92rem; line-height: 1.5; color: #c4c4cc; text-shadow: 0 1px 10px rgba(0,0,0,.9), 0 0 2px rgba(0,0,0,.8); }
       #front-door .fd-load { margin-top: 36px; font: 500 12px/1 "JetBrains Mono", ui-monospace, monospace; letter-spacing: .14em; text-transform: uppercase; color: #9C9CA4; display: flex; justify-content: space-between; }
       #front-door .fd-track { height: 2px; background: #1d2122; margin-top: 10px; overflow: hidden; }
       #front-door .fd-fill { display: block; height: 100%; background: #FF5F1F; transform-origin: left; transform: scaleX(.03); }
@@ -87,8 +88,9 @@
   <body>
     <div id="front-door" role="region" aria-label="Welcome">
       <div class="fd-inner">
-        <p class="fd-name">Dhruv Kothari</p>
+        <h1 class="fd-name">Dhruv Kothari</h1>
         <p class="fd-tag">Software engineer. Everything on this desk works.</p>
+        <p class="fd-about">A 3D model of my desk, built with Three.js. Sit down and the monitor and phone run live demos of my projects. You can also step outside and drive a small city to find each project. It runs on a laptop without a gaming graphics card, and phones get a lighter version.</p>
         <div class="fd-choices">
           <a class="btn btn-primary" href="/">Quick view</a>
           <button type="button" class="btn btn-secondary" id="fd-room">Enter the 3D room</button>

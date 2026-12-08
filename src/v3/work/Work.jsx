@@ -1163,7 +1163,7 @@ export default function Work() {
 
             <h2 className="w-label" id="contact"><span>Contact</span></h2>
             <p className="w-contact">
-              Open to remote software engineering and growth engineering internships from December 2026. Email{' '}
+              Open now to remote software engineering and growth engineering internships. Email{' '}
               <a href={`mailto:${contact.email}`}>{contact.email}</a>.
             </p>
             <p className="w-foot">{footText}</p>
