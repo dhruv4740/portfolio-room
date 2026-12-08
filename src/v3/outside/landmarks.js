@@ -2,7 +2,7 @@
 // Low-poly and procedural. Static parts are baked into a few merged meshes by the scene; only a handful of moving parts stay separate.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { DISTRICTS, PLACES } from './city.js';
+import { DISTRICTS, PLACES, B } from './city.js';
 
 const ROWS = DISTRICTS.length + PLACES.length;
 const lam = (color, emissive) => new THREE.MeshLambertMaterial({ color, emissive: emissive || '#000000' });
@@ -13,7 +13,7 @@ function atlas(names) {
   names.forEach((name, i) => {
     const y = i * 128, land = i < DISTRICTS.length;
     x.fillStyle = '#101b34'; x.fillRect(0, y, 1024, 128);
-    x.strokeStyle = land ? '#ffb067' : '#46d6c9'; x.lineWidth = 8; x.strokeRect(6, y + 6, 1012, 116);
+    x.strokeStyle = land ? DISTRICTS[i].accent : '#46d6c9'; x.lineWidth = 8; x.strokeRect(6, y + 6, 1012, 116);
     x.fillStyle = '#e8dcc0'; x.textAlign = 'center'; x.textBaseline = 'middle'; let sz = 76; x.font = `700 ${sz}px sans-serif`;
     while (x.measureText(name).width > 940 && sz > 30) { sz -= 4; x.font = `700 ${sz}px sans-serif`; }
     x.fillText(name, 512, y + 68);
@@ -44,7 +44,9 @@ export function buildLandmarks({ bake, scene, colliders, signs, low }) {
     add(geo.box(w + 0.4, h + 0.4, 0.2), M.slate, x, y, z - 0.12); add(g3, atlasMat, x, y, z);
   };
   // Axis-aligned collider for a box given in the group's local frame (the group is turned by a multiple of 90 degrees).
+  let S = 1; // scale of the landmark being built; collider extents follow it
   const coll = (cx, cz, rot, lx, lz, hx, hz) => {
+    lx *= S; lz *= S; hx *= S; hz *= S;
     const wx = cx + lx * Math.cos(rot) + lz * Math.sin(rot), wz = cz - lx * Math.sin(rot) + lz * Math.cos(rot), sw = Math.abs(Math.sin(rot)) > 0.5;
     const ex = sw ? hz : hx, ez = sw ? hx : hz;
     colliders.push({ minX: wx - ex, maxX: wx + ex, minZ: wz - ez, maxZ: wz + ez });
@@ -65,7 +67,8 @@ export function buildLandmarks({ bake, scene, colliders, signs, low }) {
     for (const y of [7.4, 9.9]) for (const z of [-2.5, 2.5]) for (const s of [-1, 1]) add(geo.box(0.1, 1.4, 2.2), blinkWin, s * 7.05, y, z);
     add(geo.box(3, 3.2, 0.2), M.dark, -3.5, 1.6, 4.55); add(geo.box(3.6, 3.8, 0.1), M.warm, -3.5, 1.9, 4.5);
     add(geo.box(14.6, 0.5, 9.6), M.metal, 0, 13.25, 0);
-    [2, 3.5, 5, 7].forEach((h, i) => add(geo.box(1.4, h, 1), M.accent, -3 + i * 2, 13.5 + h / 2, 0));
+    [2, 3.5, 5, 7].forEach((h, i) => add(geo.box(1.4, h, 1), D.acc, -3 + i * 2, 13.5 + h / 2, 0));
+    add(geo.box(14.6, 0.35, 9.6), D.acc, 0, 10.7, 0); add(geo.box(15, 0.5, 0.6), D.acc, 0, 0.3, 4.8);
     label(f.add, D.k, 8, 1.6, 2.2, 4.4, 4.62);
     coll(D.cx, D.cz, D.rot, 0, 0, 7.2, 4.7);
   };
@@ -73,9 +76,9 @@ export function buildLandmarks({ bake, scene, colliders, signs, low }) {
   L[1] = (f, D) => {
     const { add, addA } = f;
     add(geo.box(9, 4, 9), M.stone, 0, 2, 0); add(geo.box(6, 16, 6), M.stone, 0, 12, 0);
-    for (const y of [9, 17]) add(geo.box(7, 0.5, 7), M.cream, 0, y, 0);
+    for (const y of [9, 17]) add(geo.box(7, 0.5, 7), D.acc, 0, y, 0);
     add(geo.box(7.4, 6, 7.4), M.slate, 0, 23, 0);
-    const roof = new THREE.ConeGeometry(5.4, 6, 4); roof.rotateY(Math.PI / 4); add(roof, M.brick, 0, 29, 0);
+    const roof = new THREE.ConeGeometry(5.4, 6, 4); roof.rotateY(Math.PI / 4); add(roof, D.acc, 0, 29, 0);
     add(geo.box(0.3, 3, 0.3), M.metal, 0, 33, 0);
     const faces = [[0, 3.75, 0], [Math.PI, -3.75, 0], [Math.PI / 2, 0, 3.75], [-Math.PI / 2, 0, -3.75]];
     const disc = new THREE.CircleGeometry(2.6, 20);
@@ -103,7 +106,7 @@ export function buildLandmarks({ bake, scene, colliders, signs, low }) {
     add(geo.box(15, 0.8, 10), M.stone, 0, 0.4, 0); add(geo.box(12, 8, 6), M.cream, 0, 4.8, -1.5);
     const col = new THREE.CylinderGeometry(0.55, 0.55, 7, 8);
     for (let i = 0; i < 6; i++) add(col, M.cream, -5 + i * 2, 4.3, 3.4);
-    add(geo.box(13.4, 1.2, 2.8), M.stone, 0, 8.4, 2.6);
+    add(geo.box(13.4, 1.2, 2.8), D.acc, 0, 8.4, 2.6);
     const ped = new THREE.CylinderGeometry(7.5, 7.5, 2.6, 3); ped.rotateX(-Math.PI / 2); ped.scale(1, 0.32, 1); add(ped, M.stone, 0, 11, 2.6);
     add(geo.box(0.3, 3.4, 0.3), M.metal, 0, 11.7, -1.5);
     const coin = new THREE.CylinderGeometry(1.8, 1.8, 0.4, 20); coin.rotateZ(Math.PI / 2);
@@ -115,11 +118,11 @@ export function buildLandmarks({ bake, scene, colliders, signs, low }) {
   // 3 DarkSentinel: a security tower with a turning scanner and a red beacon.
   L[3] = (f, D) => {
     const { add } = f;
-    add(new THREE.CylinderGeometry(3.2, 4, 18, 8), M.slate, 0, 9, 0); add(new THREE.CylinderGeometry(5, 4, 2.2, 8), M.metal, 0, 19, 0);
+    add(new THREE.CylinderGeometry(3.2, 4, 18, 8), M.slate, 0, 9, 0); add(new THREE.CylinderGeometry(5, 4, 2.2, 8), D.acc, 0, 19, 0);
     add(new THREE.CylinderGeometry(4.2, 4.2, 1.8, 8), beacon, 0, 21, 0); add(new THREE.CylinderGeometry(3.6, 4.4, 0.8, 8), M.metal, 0, 22.3, 0);
     add(geo.box(5, 3.5, 3), M.metal, 0, 1.75, 5.2); add(geo.box(1.6, 2.4, 0.1), M.warm, 0, 1.3, 6.75);
     const shield = new THREE.Shape(); shield.moveTo(-1.5, 1.8); shield.lineTo(1.5, 1.8); shield.lineTo(1.5, 0); shield.quadraticCurveTo(1.2, -1.4, 0, -2.1); shield.quadraticCurveTo(-1.2, -1.4, -1.5, 0); shield.closePath();
-    add(new THREE.ShapeGeometry(shield), M.accent, 0, 2.4 + 2.2, 6.78);
+    add(new THREE.ShapeGeometry(shield), D.acc, 0, 2.4 + 2.2, 6.78);
     for (const x of [-3.6, 3.6]) add(geo.box(0.3, 5.5, 0.3), M.metal, x, 2.75, 6.2);
     label(f.add, D.k, 7.4, 1.5, 0, 6.6, 6.35);
     const arm = geo.box(5.6, 0.3, 0.5); const dish = geo.box(0.4, 1.6, 2); dish.translate(2.7, 0.5, 0);
@@ -136,11 +139,11 @@ export function buildLandmarks({ bake, scene, colliders, signs, low }) {
   L[4] = (f, D) => {
     const { add } = f;
     add(geo.box(14, 5, 9), M.teal, 0, 2.5, 0); add(geo.box(14.6, 0.4, 9.6), M.metal, 0, 5.2, 0);
-    for (let i = 0; i < 7; i++) add(geo.box(2, 0.18, 3.2), i % 2 ? M.cream : M.brick, -6 + i * 2, 3.3, 6.1, 0.45, 0, 0);
+    for (let i = 0; i < 7; i++) add(geo.box(2, 0.18, 3.2), i % 2 ? M.cream : D.acc, -6 + i * 2, 3.3, 6.1, 0.45, 0, 0);
     add(geo.box(3, 2.6, 0.2), M.dark, 3.5, 1.3, 4.55); add(geo.box(3, 2.4, 0.1), M.warm, -3.8, 1.5, 4.55);
     for (const [x, z] of [[-5.5, 5.3], [-4.3, 5.4], [5.2, 5.3], [6.1, 5.2]]) add(geo.box(0.9, 0.7, 0.9), x < 0 ? M.brick : M.wicker, x, 0.35, z);
     const basket = new THREE.CylinderGeometry(3, 2.2, 2.2, 12); add(basket, M.wicker, 0, 6.5, 0);
-    const handle = new THREE.TorusGeometry(2.7, 0.22, 6, 16, Math.PI); add(handle, M.metal, 0, 7.5, 0, 0, 0, 0);
+    const handle = new THREE.TorusGeometry(2.7, 0.22, 6, 16, Math.PI); add(handle, D.acc, 0, 7.5, 0, 0, 0, 0);
     for (const [x, z, m] of [[-1, 0.4, M.red], [0.9, -0.5, M.cream], [0.2, 1.2, M.brick]]) add(new THREE.SphereGeometry(0.9, 8, 6), m, x, 7.7, z);
     label(f.add, D.k, 8, 1.4, 0, 4.3, 4.62);
     coll(D.cx, D.cz, D.rot, 0, 0.5, 7.2, 5.2);
@@ -204,10 +207,15 @@ export function buildLandmarks({ bake, scene, colliders, signs, low }) {
   };
 
   // The landmark stands off to one side and a little behind the billboard, so the billboard never hides it from the road.
+  // Each is scaled up (SCALE) so it rises over the surrounding blocks and reads from 100 m or more; the side offset keeps it inside its block.
+  const SCALE = [1.9, 1.7, 2.0, 1.8, 2.2], HALF_W = [7.3, 4.7, 7.6, 4.7, 7.3];
   DISTRICTS.forEach((D, k) => {
-    const wx = D.cx + 10 * Math.cos(D.rot) - 3 * Math.sin(D.rot), wz = D.cz - 10 * Math.sin(D.rot) - 3 * Math.cos(D.rot);
-    const f = frame(wx, wz, D.rot); L[k](f, { ...D, cx: wx, cz: wz }); bake(f.g); info.landmarks.push({ k, name: signs[k]?.title || '', x: wx, z: wz });
+    S = SCALE[k]; const off = Math.min(10, B / 2 - 2.5 - HALF_W[k] * S), dz = -5;
+    const wx = D.cx + off * Math.cos(D.rot) + dz * Math.sin(D.rot), wz = D.cz - off * Math.sin(D.rot) + dz * Math.cos(D.rot);
+    const f = frame(wx, wz, D.rot); f.g.scale.setScalar(S); f.ga.scale.setScalar(S);
+    L[k](f, { ...D, cx: wx, cz: wz, acc: pal(D.accent, true) }); bake(f.g); info.landmarks.push({ k, name: signs[k]?.title || '', x: wx, z: wz, r: HALF_W[k] * S + 4 });
   });
+  S = 1;
   PLACES.forEach((p, i) => {
     const f = frame(p.px, p.pz, p.rot); P[p.id](f, p, DISTRICTS.length + i); bake(f.g); info.places.push({ id: p.id, name: p.name, x: p.px, z: p.pz });
   });

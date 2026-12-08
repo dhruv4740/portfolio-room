@@ -103,11 +103,30 @@ function building(w, floors, d, wallMat) {
   const grp = new THREE.Group(), m = new THREE.Mesh(g, wallMat); m.position.y = h / 2; grp.add(m); grp.userData.h = h; return grp;
 }
 
-function signTexture(title, level) {
+// Paints a geometry one flat colour (vertex colours), so shapes of different colours can share one material and one draw call.
+function vcol(g, hex, k = 1) {
+  const c = new THREE.Color(hex).multiplyScalar(k), n = g.attributes.position.count, a = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3);
+  g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g;
+}
+// Paint on a plaza floor: a pattern per district, in local plaza coordinates (x along the road, z towards it), centred on (0, 14.5). Returns flat geometries.
+function plazaPattern(k) {
+  const out = [], fl = (g) => g.rotateX(-Math.PI / 2), C = 14.5;
+  const bar = (w, d, x, z, ry = 0) => { const g = fl(new THREE.PlaneGeometry(w, d)); g.rotateY(ry); g.translate(x, 0, z); out.push(g); };
+  const ring = (r0, r1, x = 0, z = C, t0 = 0, tl = Math.PI * 2) => { const g = fl(new THREE.RingGeometry(r0, r1, 40, 1, t0, tl)); g.translate(x, 0, z); out.push(g); };
+  if (k === 0) { [3, 5, 7.2, 9.4, 11.8].forEach((h, i) => bar(2.4, h, -8.8 + i * 4.4, 20 - h / 2)); bar(21, 0.6, 0, 20.6); }
+  if (k === 1) { ring(6.2, 7, 0, C); for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; bar(0.5, i % 3 ? 0.9 : 1.6, Math.sin(a) * 5.4, C - Math.cos(a) * 5.4, -a); } bar(0.55, 4.8, 0, C - 2.4); bar(0.7, 3.2, 1.4, C - 0.9, -0.9); ring(0, 0.8); }
+  if (k === 2) { ring(6.2, 7); ring(4.1, 4.6); for (const dz of [-1.7, 0, 1.7]) bar(5.2, 0.7, 0, C + dz); bar(0.7, 5.6, 0, C); }
+  if (k === 3) { for (const r of [2.2, 4.6, 7]) ring(r, r + 0.5); ring(0, 7.2, 0, C, 0.3, 0.7); bar(15, 0.4, 0, C); bar(0.4, 15, 0, C); }
+  if (k === 4) { for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) if ((i + j) % 2 === 0) bar(3.2, 3.2, -4.8 + i * 3.2, C - 4.8 + j * 3.2); bar(14, 0.5, 0, C - 6.6); bar(14, 0.5, 0, C + 6.6); }
+  return out;
+}
+
+function signTexture(title, level, col = PAL.lamp) {
   const c = cv(1024, 512), x = c.getContext('2d');
   x.fillStyle = '#101b34'; x.fillRect(0, 0, 1024, 512);
-  x.strokeStyle = PAL.lamp; x.lineWidth = 14; x.strokeRect(18, 18, 988, 476);
-  x.fillStyle = PAL.lamp; x.font = '600 52px sans-serif'; x.textAlign = 'center'; x.fillText(level, 512, 130);
+  x.strokeStyle = col; x.lineWidth = 14; x.strokeRect(18, 18, 988, 476);
+  x.fillStyle = col; x.font = '600 52px sans-serif'; x.textAlign = 'center'; x.fillText(level, 512, 130);
   x.fillStyle = PAL.cream; let size = 150; x.font = `700 ${size}px sans-serif`;
   while (x.measureText(title).width > 900 && size > 56) { size -= 6; x.font = `700 ${size}px sans-serif`; }
   x.fillText(title, 512, 330);
@@ -219,10 +238,12 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
   inst(unit, new THREE.MeshLambertMaterial({ color: PAL.kerb }), rims);
   // District plazas: open lots with a warm floor, an accent ring and corner pylons.
   inst(flat(B, B), new THREE.MeshLambertMaterial({ color: '#2b2020' }), plaza.map((b) => [b.cx, 0.035, b.cz, 1, 1, 1, 0]));
-  inst(new THREE.RingGeometry(7.5, 8.5, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: ACCENT }), plaza.map((b) => [b.cx, 0.045, b.cz, 1, 1, 1, 0]));
+  // Each plaza is painted in its district colour (instance colours, so still one draw call per kind).
+  const dOf = (b) => DISTRICTS.find((D) => D.cx === b.cx && D.cz === b.cz), tint = (m, cols) => { const c = new THREE.Color(); cols.forEach((h, n) => m.setColorAt(n, c.set(h))); m.instanceColor.needsUpdate = true; return m; };
+  tint(inst(new THREE.RingGeometry(7.5, 8.5, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffffff' }), plaza.map((b) => [b.cx, 0.045, b.cz, 1, 1, 1, 0])), plaza.map((b) => dOf(b).accent));
   inst(flat(44, 44), new THREE.MeshBasicMaterial({ map: radialTex('255,95,31'), transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending }), plaza.map((b) => [b.cx, 0.05, b.cz, 1, 1, 1, 0]));
   for (const b of plaza) for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const px = b.cx + sx * (B / 2 - 3), pz = b.cz + sz * (B / 2 - 3); colliders.push({ minX: px - 0.3, maxX: px + 0.3, minZ: pz - 0.3, maxZ: pz + 0.3 }); }
-  inst(unit, new THREE.MeshBasicMaterial({ color: ACCENT }), plaza.flatMap((b) => [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sz]) => [b.cx + sx * (B / 2 - 3), 2, b.cz + sz * (B / 2 - 3), 0.4, 4, 0.4, 0])));
+  tint(inst(unit, new THREE.MeshBasicMaterial({ color: '#ffffff' }), plaza.flatMap((b) => [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sz]) => [b.cx + sx * (B / 2 - 3), 2, b.cz + sz * (B / 2 - 3), 0.4, 4, 0.4, 0]))), plaza.flatMap((b) => [0, 1, 2, 3].map(() => dOf(b).accent)));
 
   // Buildings: facade textures with small framed windows, ground-floor shopfronts, parapets, balconies. All baked into one mesh per material.
   const buckets = new Map();
@@ -230,6 +251,19 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     g.updateMatrixWorld(true);
     g.traverse((o) => { if (!o.isMesh) return; const ge = o.geometry.clone(); ge.applyMatrix4(o.matrixWorld); const a = buckets.get(o.material) || []; a.push(ge); buckets.set(o.material, a); });
   };
+  // Painted plaza patterns and street furniture in each district colour: all merged, two draw calls in total.
+  const paintMat = new THREE.MeshBasicMaterial({ vertexColors: true }), trimMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+  const paintGeos = DISTRICTS.flatMap((D) => plazaPattern(D.k).map((g) => { vcol(g, D.accent, 0.7); g.rotateY(D.rot); g.translate(D.cx, 0, D.cz); return g.translate(0, 0.07, 0); }));
+  const paintMesh = new THREE.Mesh(mergeGeometries(paintGeos), paintMat); paintMesh.renderOrder = 1; scene.add(paintMesh);
+  for (const D of DISTRICTS) {
+    const g = new THREE.Group(); g.position.set(D.cx, 0, D.cz); g.rotation.y = D.rot;
+    const piece = (geo, x, y, z, k = 0.65) => { const m = new THREE.Mesh(vcol(geo, D.accent, k), trimMat); m.position.set(x, y, z); g.add(m); };
+    const wcol = (lx, lz, hx, hz) => { const wx = D.cx + lx * Math.cos(D.rot) + lz * Math.sin(D.rot), wz = D.cz - lx * Math.sin(D.rot) + lz * Math.cos(D.rot), sw = Math.abs(Math.sin(D.rot)) > 0.5; colliders.push({ minX: wx - (sw ? hz : hx), maxX: wx + (sw ? hz : hx), minZ: wz - (sw ? hx : hz), maxZ: wz + (sw ? hx : hz) }); };
+    for (const x of [-15, -10, 10, 15]) { piece(new THREE.BoxGeometry(2.6, 1, 1.4), x, 0.5, 19.6); piece(new THREE.BoxGeometry(2.2, 0.25, 1), x, 1.12, 19.6, 0.85); wcol(x, 19.6, 1.3, 0.7); }
+    for (const x of [-12.5, 12.5]) { piece(new THREE.BoxGeometry(0.2, 8, 0.2), x, 4, 21.8, 0.5); piece(new THREE.BoxGeometry(1.2, 2.2, 0.08), x + 0.7, 6.9, 21.8, 0.85); wcol(x, 21.8, 0.35, 0.35); }
+    bake(g);
+  }
+  const districtNear = (x, z) => { let best = null, bd = 60; for (const D of DISTRICTS) { const d = Math.hypot(x - D.cx, z - D.cz); if (d < bd) { bd = d; best = D; } } return best; };
   const cell = low ? 64 : 96, aniso = low ? 1 : 4;
   const wallMats = WALLS.map((_, i) => { const t = facadeTextures(i, 11 + i * 12, cell, aniso); return new THREE.MeshLambertMaterial({ map: t.map, emissiveMap: t.emissiveMap, emissive: '#ffffff', emissiveIntensity: low ? 0.85 : 1 }); });
   const shopMats = [0, 1, 2].map((i) => new THREE.MeshBasicMaterial({ map: shopTexture(i), color: '#d8d8d8' }));
@@ -254,6 +288,11 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
         const fl = 2 + Math.floor(r() * (floors - 3)), c = Math.floor(r() * cols), x = -w / 2 + (c + 0.5) * (w / cols), y = fl * 3.4 + 0.95;
         add(bx.slab, railMat, x, y, d / 2 + 0.45); add(bx.rail, railMat, x, y + 0.33, d / 2 + 0.88);
       }
+    }
+    const DN = districtNear(cx, cz); // buildings around a district get a trim stripe over the shopfront and a roof cap in its colour
+    if (DN) {
+      const tm = (geo, x, y, z, k) => { const m = new THREE.Mesh(vcol(geo, DN.accent, k), trimMat); m.position.set(x, y, z); g.add(m); };
+      tm(new THREE.BoxGeometry(w * 0.96, 0.3, 0.14), 0, 4.3, d / 2 + 0.1, 0.65); tm(new THREE.BoxGeometry(w + 0.5, 0.35, 0.35), 0, h + 0.62, d / 2 + 0.3, 0.75);
     }
     bake(g);
   };
@@ -286,6 +325,11 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     const t = ((k + 0.5) / per - 0.5) * B, e = B / 2 + 0.8;
     lampPos.push([b.cx + t, b.cz - e], [b.cx - t, b.cz + e], [b.cx - e, b.cz + t], [b.cx + e, b.cz - t]);
   }
+  // A lamp must not stand in front of a billboard (its head would poke through the frame from the road): slide it sideways along the kerb, clear of the board.
+  for (const D of DISTRICTS) for (const q of lampPos) {
+    const dx = q[0] - D.sx, dz = q[1] - D.sz, lat = dx * Math.cos(D.rot) - dz * Math.sin(D.rot), dep = dx * Math.sin(D.rot) + dz * Math.cos(D.rot);
+    if (Math.abs(lat) < 8 && Math.abs(dep) < 4) { const s = (lat < 0 ? -1 : 1) * (9.5 - Math.abs(lat)); q[0] += s * Math.cos(D.rot); q[1] -= s * Math.sin(D.rot); }
+  }
   // No lamp head close to the spawn camera: up close it fills the corner as an orange blob.
   for (let n = lampPos.length - 1; n >= 0; n--) if (Math.hypot(lampPos[n][0] + 17, lampPos[n][1] - (ZE - 0.6)) < 19) lampPos.splice(n, 1);
   for (const [x, z] of lampPos) colliders.push({ minX: x - 0.25, maxX: x + 0.25, minZ: z - 0.25, maxZ: z + 0.25 });
@@ -294,28 +338,28 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
   inst(new THREE.SphereGeometry(0.4, 8, 6), new THREE.MeshBasicMaterial({ color: PAL.lamp }), lampPos.map(([x, z]) => [x, 6.2, z]));
   inst(flat(low ? 13 : 16, low ? 13 : 16), new THREE.MeshBasicMaterial({ map: radialTex('255,154,77'), transparent: true, opacity: low ? 0.4 : 0.5, depthWrite: false, blending: THREE.AdditiveBlending }), lampPos.map(([x, z]) => [x, 0.05, z]));
   // High only: faint streaks of lamp light on the wet road, pointing at the camera, plus real lights near the car.
-  let streaks = null, beamMatRef = null; const lights = [];
+  let streaks = null; const beamMats = []; const lights = [], nearD = [0, 0, 0, 0], nearI = [0, 0, 0, 0], strk = { x: 1e9, z: 1e9, dirty: true };
   if (high) {
     streaks = inst(flat(1.6, 13), new THREE.MeshBasicMaterial({ map: radialTex('255,170,100'), transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending }), lampPos.map(([x, z]) => [x, 0.06, z]));
     for (let n = 0; n < 4; n++) { const l = new THREE.PointLight('#ff9a4d', 90, 22, 2); l.position.set(0, 6, 0); scene.add(l); lights.push(l); }
   }
 
   // One billboard per district, on posts at the plaza edge facing the road. Medium and High add a tall soft light beam you can see from far away.
-  const signPos = [], frameMat = new THREE.MeshBasicMaterial({ color: '#ffb067' });
+  const signPos = [], frameMat = new THREE.MeshBasicMaterial({ vertexColors: true });
   signs.slice(0, DISTRICTS.length).forEach((s, n) => {
     const D = DISTRICTS[n], g = new THREE.Group(); g.position.set(D.sx, 0, D.sz); g.rotation.y = D.rot;
     const mesh = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m; };
     const post = new THREE.BoxGeometry(0.3, 5.5, 0.3);
     for (const lx of [-4, 4]) colliders.push({ minX: D.sx + lx * Math.cos(D.rot) - 0.35, maxX: D.sx + lx * Math.cos(D.rot) + 0.35, minZ: D.sz - lx * Math.sin(D.rot) - 0.35, maxZ: D.sz - lx * Math.sin(D.rot) + 0.35 });
     mesh(post, poleMat, -4, 2.75, 0); mesh(post, poleMat, 4, 2.75, 0); mesh(new THREE.BoxGeometry(10.4, 5.4, 0.3), poleMat, 0, 6.2, 0);
-    mesh(new THREE.PlaneGeometry(10, 5), new THREE.MeshBasicMaterial({ map: signTexture(s.title, s.level) }), 0, 6.2, 0.2);
-    for (const [w, h, x, y] of [[10.6, 0.14, 0, 8.95], [10.6, 0.14, 0, 3.45], [0.14, 5.5, -5.3, 6.2], [0.14, 5.5, 5.3, 6.2]]) mesh(new THREE.BoxGeometry(w, h, 0.12), frameMat, x, y, 0.3);
-    for (const x of [-3.5, 0, 3.5]) mesh(new THREE.BoxGeometry(0.5, 0.2, 0.3), frameMat, x, 9.3, 0.7);
+    mesh(new THREE.PlaneGeometry(10, 5), new THREE.MeshBasicMaterial({ map: signTexture(s.title, s.level, D.accent) }), 0, 6.2, 0.2);
+    for (const [w, h, x, y] of [[10.6, 0.14, 0, 8.95], [10.6, 0.14, 0, 3.45], [0.14, 5.5, -5.3, 6.2], [0.14, 5.5, 5.3, 6.2]]) mesh(vcol(new THREE.BoxGeometry(w, h, 0.12), D.accent), frameMat, x, y, 0.3);
+    for (const x of [-3.5, 0, 3.5]) mesh(vcol(new THREE.BoxGeometry(0.5, 0.2, 0.3), D.accent), frameMat, x, 9.3, 0.7);
     bake(g);
     signPos.push({ sign: s, k: n, x: D.sx + Math.sin(D.rot) * 2, z: D.sz + Math.cos(D.rot) * 2 });
   });
   const lm = buildLandmarks({ bake, scene, colliders, signs, low });
-  const avoid = [[-10, ZE - 2.2, 8], ...lm.info.landmarks.map((l) => [l.x, l.z, 12]), ...DISTRICTS.map((D) => [D.sx, D.sz, 8]), ...DISTRICTS.flatMap((D) => [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => [D.cx + a * (B / 2 - 3), D.cz + b * (B / 2 - 3), 3]))];
+  const avoid = [[-10, ZE - 2.2, 8], ...lm.info.landmarks.map((l) => [l.x, l.z, l.r || 12]), ...DISTRICTS.map((D) => [D.sx, D.sz, 8]), ...DISTRICTS.flatMap((D) => [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => [D.cx + a * (B / 2 - 3), D.cz + b * (B / 2 - 3), 3]))];
   const OWN = { x: -10, z: ZE - 2.2, h: Math.PI / 2 };
   const parkedSpots = pickParked(lv, lampPos, rand(31), OWN);
   avoid.push(...parkedSpots.map((q) => [q.x, q.z, 3.2]));
@@ -323,10 +367,10 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
   for (const [mat, geos] of buckets) { const mg = mergeGeometries(geos, false); if (mg) scene.add(new THREE.Mesh(mg, mat)); geos.forEach((q) => q.dispose()); }
   if (!low) {
     const bc = document.createElement('canvas'); bc.width = 8; bc.height = 128; const bctx = bc.getContext('2d'), bg = bctx.createLinearGradient(0, 0, 0, 128);
-    bg.addColorStop(0, 'rgba(255,110,50,0)'); bg.addColorStop(0.35, 'rgba(255,110,50,0.05)'); bg.addColorStop(0.7, 'rgba(255,120,60,0.16)'); bg.addColorStop(1, 'rgba(255,150,80,0.38)'); bctx.fillStyle = bg; bctx.fillRect(0, 0, 8, 128);
-    const beamMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(bc), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
-    beamMatRef = beamMat; const beamGeo = new THREE.CylinderGeometry(3.2, 3.8, 60, 20, 1, true);
-    for (const D of DISTRICTS.slice(0, signPos.length)) { const m = new THREE.Mesh(beamGeo, beamMat); m.position.set(D.cx, 30, D.cz); scene.add(m); }
+    bg.addColorStop(0, 'rgba(255,255,255,0)'); bg.addColorStop(0.35, 'rgba(255,255,255,0.05)'); bg.addColorStop(0.7, 'rgba(255,255,255,0.16)'); bg.addColorStop(1, 'rgba(255,255,255,0.38)'); bctx.fillStyle = bg; bctx.fillRect(0, 0, 8, 128);
+    const beamTex = new THREE.CanvasTexture(bc), beamMat = (col) => new THREE.MeshBasicMaterial({ color: col, map: beamTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
+    const beamGeo = new THREE.CylinderGeometry(3.2, 3.8, 60, 20, 1, true);
+    for (const D of DISTRICTS.slice(0, signPos.length)) { const bm = beamMat(D.accent); beamMats.push(bm); const m = new THREE.Mesh(beamGeo, bm); m.position.set(D.cx, 30, D.cz); scene.add(m); }
   }
 
   // Waypoint marker and the route ribbon (a glowing accent strip on the road surface).
@@ -736,20 +780,31 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     shake *= Math.exp(-dt * 6); if (shake < 0.005) shake = 0;
     camera.position.set(camPos.x + (Math.random() - 0.5) * shake, camPos.y + (Math.random() - 0.5) * shake, camPos.z + (Math.random() - 0.5) * shake); camera.lookAt(camLook); sky.position.copy(camPos);
     lm.update(now); if (wp && route) updateChevrons(nearestOnPath(route.pts, F.x, F.z).along);
-    if (beamMatRef) { // up close the additive beam would blow out the view, so it thins out near the camera
+    if (beamMats.length) { // up close the additive beam would blow out the view, so it thins out near the camera
       let dn = 1e9; for (const D of DISTRICTS) dn = Math.min(dn, Math.hypot(camPos.x - D.cx, camPos.z - D.cz));
-      beamMatRef.opacity = 0.12 + 0.88 * Math.min(1, Math.max(0, (dn - 6) / 30));
+      const o = 0.12 + 0.88 * Math.min(1, Math.max(0, (dn - 6) / 30)); for (const bm of beamMats) bm.opacity = o;
     }
     if (high) {
-      if (tick % 4 === 0) {
-        const near4 = lampPos.map(([x, z]) => [(x - F.x) ** 2 + (z - F.z) ** 2, x, z]).sort((a, b) => a[0] - b[0]);
-        lights.forEach((l, n) => l.position.set(near4[n][1], 6, near4[n][2]));
+      if (tick % 4 === 0) { // the four lamps nearest the car get real lights (a top-4 scan, no allocation)
+        for (let n = 0; n < 4; n++) nearD[n] = Infinity;
+        for (let n = 0; n < lampPos.length; n++) {
+          const lp = lampPos[n], d = (lp[0] - F.x) ** 2 + (lp[1] - F.z) ** 2;
+          if (d >= nearD[3]) continue;
+          let k = 3; while (k > 0 && nearD[k - 1] > d) { nearD[k] = nearD[k - 1]; nearI[k] = nearI[k - 1]; k--; }
+          nearD[k] = d; nearI[k] = n;
+        }
+        lights.forEach((l, n) => { const lp = lampPos[nearI[n]]; if (lp) l.position.set(lp[0], 6, lp[1]); });
       }
-      lampPos.forEach(([lx, lz], n) => {
-        const dx = camPos.x - lx, dz = camPos.z - lz, d = Math.hypot(dx, dz) || 1;
-        dummy.position.set(lx + dx / d * 5.5, 0.06, lz + dz / d * 5.5); dummy.rotation.set(0, Math.atan2(dx, dz), 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); streaks.setMatrixAt(n, dummy.matrix);
-      });
-      streaks.instanceMatrix.needsUpdate = true;
+      // The light streaks only need turning towards the camera when it has moved a little, and only for lamps in view range.
+      if (Math.abs(camPos.x - strk.x) + Math.abs(camPos.z - strk.z) > 0.6 || strk.dirty) {
+        strk.x = camPos.x; strk.z = camPos.z; strk.dirty = false;
+        for (let n = 0; n < lampPos.length; n++) {
+          const lx = lampPos[n][0], lz = lampPos[n][1], dx = camPos.x - lx, dz = camPos.z - lz, d2 = dx * dx + dz * dz;
+          if (d2 > 14400) { dummy.scale.set(0, 0, 0); dummy.position.set(lx, -5, lz); } else { const d = Math.sqrt(d2) || 1; dummy.position.set(lx + dx / d * 5.5, 0.06, lz + dz / d * 5.5); dummy.rotation.set(0, Math.atan2(dx, dz), 0); dummy.scale.set(1, 1, 1); }
+          dummy.updateMatrix(); streaks.setMatrixAt(n, dummy.matrix);
+        }
+        streaks.instanceMatrix.needsUpdate = true;
+      }
     }
     const r0 = performance.now(); renderer.render(scene, camera); if (mode === 'drive' && !paused) rms += performance.now() - r0;
   }

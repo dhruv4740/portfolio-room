@@ -10,6 +10,8 @@ export const XE = 124, ZE = 94.5; // outer road edges
 const FRONT = { S: [0, 1], N: [0, -1], E: [1, 0], W: [-1, 0] };
 const ROT = { S: 0, N: Math.PI, E: Math.PI / 2, W: -Math.PI / 2 };
 
+// Accent colour of each district, in sign order: it tints the billboard, plaza paint, light beam, landmark trim and nearby awnings.
+export const DISTRICT_COLORS = ['#ff7a1a', '#a77bff', '#3ddc84', '#ff4560', '#3fb6ff'];
 // One district per project sign, in sign order. The plot is a whole block left open as a plaza.
 export const DISTRICTS = [
   { bi: 2, bj: 2, front: 'S' },
@@ -19,7 +21,7 @@ export const DISTRICTS = [
   { bi: 0, bj: 2, front: 'E' },
 ].map((d, k) => {
   const cx = BX[d.bi], cz = BZ[d.bj], [fx, fz] = FRONT[d.front];
-  return { ...d, k, cx, cz, rot: ROT[d.front], sx: cx + fx * (B / 2 - 1.2), sz: cz + fz * (B / 2 - 1.2), tx: cx + fx * (B / 2 + R / 2), tz: cz + fz * (B / 2 + R / 2) };
+  return { ...d, k, accent: DISTRICT_COLORS[k], cx, cz, rot: ROT[d.front], sx: cx + fx * (B / 2 - 1.2), sz: cz + fz * (B / 2 - 1.2), tx: cx + fx * (B / 2 + R / 2), tz: cz + fz * (B / 2 + R / 2) };
 });
 
 // Places that are not projects. Each has a building at the road edge of a free block and a stop point on the road in front of it.
