@@ -13,7 +13,7 @@ import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createServer } from 'vite';
-import { projectEntries, projectPage, homeJsonLd, roomJsonLd, sitemap, robots, llmsTxt, llmsFull } from './seo-pages.mjs';
+import { projectEntries, projectPage, homeJsonLd, roomJsonLd, resumeJsonLd, sitemap, robots, llmsTxt, llmsFull } from './seo-pages.mjs';
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const link = (href, label) => `<a href="${esc(href)}">${esc(label)}</a>`;
@@ -63,7 +63,7 @@ function workHtml(c, site, root) {
   const group = (title, ids) => `<h2>${title}</h2>${pick(ids).map((p) => projectBlock(p, c, site)).join('')}`;
   const blink = c.experience[0];
   return `<div id="ssr-seo" class="ssr-work" hidden>`
-    + `<main><h1>${esc(identity.name)}</h1><p>${esc(identity.headline)}</p><p>${esc(identity.now)}</p><p>${esc(identity.role)} · ${esc(identity.location)}</p>`
+    + `<main><h2>${esc(identity.name)}</h2><p>${esc(identity.headline)}</p><p>${esc(identity.now)}</p><p>${esc(identity.role)} · ${esc(identity.location)}</p>`
     + `<p>${[link('/resume/', 'Résumé'), link(contact.resume, 'Résumé (PDF)'), link(contact.github, contact.githubLabel), link(contact.linkedin, 'LinkedIn'), link('/room/', '3D room (laptop)')].join(' · ')}</p>`
     + `<h2>Proof</h2>${list(c.proofPoints.map((p) => `<b>${esc(p.value)}</b> ${esc(p.text)}`))}`
     + group('Featured', c.featuredProjectIds)
@@ -136,7 +136,7 @@ export default function crawlableHtml() {
         out = out.replace('<div id="root"></div>', () => `<div id="root"${prerendered ? ' data-prerendered' : ''}>${prerendered}</div>${workHtml(c, site, root)}`);
       }
       else if (path === '/room/index.html') out = out.replace('<!--ROOM_JSONLD-->', () => `<script type="application/ld+json">${roomJsonLd(c, site, projectEntries(c, root))}</script>`);
-      else if (path === '/resume/index.html') out = out.replace('<!--RESUME_TEXT-->', () => resumeHtml(c, site));
+      else if (path === '/resume/index.html') out = out.replace('<!--RESUME_TEXT-->', () => resumeHtml(c, site)).replace('</head>', () => `<script type="application/ld+json">${resumeJsonLd(c, site)}</script></head>`);
       return out;
     },
     async generateBundle() {

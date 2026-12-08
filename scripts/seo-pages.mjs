@@ -21,10 +21,13 @@ const HOOKS = {
   hexfence: 'lookalike address guard',
   portfolio3d: 'live demo room',
   blackout: 'keeps OLED black for audio',
+  crisiswatch: 'AI claim checker',
+  fraud: 'fraud detection for small shops',
+  cellbook: 'Excel-style spreadsheet app',
 };
 
 // First one or two sentences of the answer summary that fit a search snippet.
-function snippet(text, max = 200) {
+function snippet(text, max = 165) {
   const parts = String(text || '').split(/(?<=\.)\s+/);
   let out = '';
   for (const p of parts) { const next = out ? `${out} ${p}` : p; if (next.length > max) break; out = next; }
@@ -201,6 +204,15 @@ export function homeJsonLd(c, site, entries) {
     { '@type': 'ProfilePage', '@id': `${site}/#profile`, url: `${site}/`, name: `${identity.name}, ${identity.role.toLowerCase()}`, mainEntity: { '@id': `${site}/#person` } },
     { '@type': 'FAQPage', '@id': `${site}/#faq`, url: `${site}/`, mainEntity: c.faq.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) },
     { '@type': 'ItemList', name: 'Projects', itemListElement: entries.map((e, i) => ({ '@type': 'ListItem', position: i + 1, name: e.name, url: `${site}/projects/${e.slug}/` })) },
+  ] });
+}
+
+export function resumeJsonLd(c, site) {
+  const { identity, contact, education } = c;
+  return JSON.stringify({ '@context': 'https://schema.org', '@graph': [
+    { '@type': 'ProfilePage', '@id': `${site}/resume/#webpage`, url: `${site}/resume/`, name: `${identity.name}, résumé`, isPartOf: { '@id': `${site}/#website` }, mainEntity: { '@id': `${site}/#person` }, breadcrumb: { '@id': `${site}/resume/#breadcrumb` } },
+    { '@type': 'Person', '@id': `${site}/#person`, name: identity.name, url: `${site}/`, jobTitle: 'Software engineer', email: contact.email, sameAs: [contact.github, contact.linkedin], alumniOf: { '@type': 'CollegeOrUniversity', name: education.school } },
+    { '@type': 'BreadcrumbList', '@id': `${site}/resume/#breadcrumb`, itemListElement: [{ '@type': 'ListItem', position: 1, name: 'Home', item: `${site}/` }, { '@type': 'ListItem', position: 2, name: 'Résumé', item: `${site}/resume/` }] },
   ] });
 }
 
