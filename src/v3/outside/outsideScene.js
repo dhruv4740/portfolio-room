@@ -286,6 +286,11 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     const t = ((k + 0.5) / per - 0.5) * B, e = B / 2 + 0.8;
     lampPos.push([b.cx + t, b.cz - e], [b.cx - t, b.cz + e], [b.cx - e, b.cz + t], [b.cx + e, b.cz - t]);
   }
+  // A lamp must not stand in front of a billboard (its head would poke through the frame from the road): slide it sideways along the kerb, clear of the board.
+  for (const D of DISTRICTS) for (const q of lampPos) {
+    const dx = q[0] - D.sx, dz = q[1] - D.sz, lat = dx * Math.cos(D.rot) - dz * Math.sin(D.rot), dep = dx * Math.sin(D.rot) + dz * Math.cos(D.rot);
+    if (Math.abs(lat) < 8 && Math.abs(dep) < 4) { const s = (lat < 0 ? -1 : 1) * (9.5 - Math.abs(lat)); q[0] += s * Math.cos(D.rot); q[1] -= s * Math.sin(D.rot); }
+  }
   // No lamp head close to the spawn camera: up close it fills the corner as an orange blob.
   for (let n = lampPos.length - 1; n >= 0; n--) if (Math.hypot(lampPos[n][0] + 17, lampPos[n][1] - (ZE - 0.6)) < 19) lampPos.splice(n, 1);
   for (const [x, z] of lampPos) colliders.push({ minX: x - 0.25, maxX: x + 0.25, minZ: z - 0.25, maxZ: z + 0.25 });
@@ -294,7 +299,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
   inst(new THREE.SphereGeometry(0.4, 8, 6), new THREE.MeshBasicMaterial({ color: PAL.lamp }), lampPos.map(([x, z]) => [x, 6.2, z]));
   inst(flat(low ? 13 : 16, low ? 13 : 16), new THREE.MeshBasicMaterial({ map: radialTex('255,154,77'), transparent: true, opacity: low ? 0.4 : 0.5, depthWrite: false, blending: THREE.AdditiveBlending }), lampPos.map(([x, z]) => [x, 0.05, z]));
   // High only: faint streaks of lamp light on the wet road, pointing at the camera, plus real lights near the car.
-  let streaks = null, beamMatRef = null; const lights = [];
+  let streaks = null, beamMatRef = null; const lights = [], nearD = [0, 0, 0, 0], nearI = [0, 0, 0, 0], strk = { x: 1e9, z: 1e9, dirty: true };
   if (high) {
     streaks = inst(flat(1.6, 13), new THREE.MeshBasicMaterial({ map: radialTex('255,170,100'), transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending }), lampPos.map(([x, z]) => [x, 0.06, z]));
     for (let n = 0; n < 4; n++) { const l = new THREE.PointLight('#ff9a4d', 90, 22, 2); l.position.set(0, 6, 0); scene.add(l); lights.push(l); }
@@ -741,15 +746,26 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
       beamMatRef.opacity = 0.12 + 0.88 * Math.min(1, Math.max(0, (dn - 6) / 30));
     }
     if (high) {
-      if (tick % 4 === 0) {
-        const near4 = lampPos.map(([x, z]) => [(x - F.x) ** 2 + (z - F.z) ** 2, x, z]).sort((a, b) => a[0] - b[0]);
-        lights.forEach((l, n) => l.position.set(near4[n][1], 6, near4[n][2]));
+      if (tick % 4 === 0) { // the four lamps nearest the car get real lights (a top-4 scan, no allocation)
+        for (let n = 0; n < 4; n++) nearD[n] = Infinity;
+        for (let n = 0; n < lampPos.length; n++) {
+          const lp = lampPos[n], d = (lp[0] - F.x) ** 2 + (lp[1] - F.z) ** 2;
+          if (d >= nearD[3]) continue;
+          let k = 3; while (k > 0 && nearD[k - 1] > d) { nearD[k] = nearD[k - 1]; nearI[k] = nearI[k - 1]; k--; }
+          nearD[k] = d; nearI[k] = n;
+        }
+        lights.forEach((l, n) => { const lp = lampPos[nearI[n]]; if (lp) l.position.set(lp[0], 6, lp[1]); });
       }
-      lampPos.forEach(([lx, lz], n) => {
-        const dx = camPos.x - lx, dz = camPos.z - lz, d = Math.hypot(dx, dz) || 1;
-        dummy.position.set(lx + dx / d * 5.5, 0.06, lz + dz / d * 5.5); dummy.rotation.set(0, Math.atan2(dx, dz), 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); streaks.setMatrixAt(n, dummy.matrix);
-      });
-      streaks.instanceMatrix.needsUpdate = true;
+      // The light streaks only need turning towards the camera when it has moved a little, and only for lamps in view range.
+      if (Math.abs(camPos.x - strk.x) + Math.abs(camPos.z - strk.z) > 0.6 || strk.dirty) {
+        strk.x = camPos.x; strk.z = camPos.z; strk.dirty = false;
+        for (let n = 0; n < lampPos.length; n++) {
+          const lx = lampPos[n][0], lz = lampPos[n][1], dx = camPos.x - lx, dz = camPos.z - lz, d2 = dx * dx + dz * dz;
+          if (d2 > 14400) { dummy.scale.set(0, 0, 0); dummy.position.set(lx, -5, lz); } else { const d = Math.sqrt(d2) || 1; dummy.position.set(lx + dx / d * 5.5, 0.06, lz + dz / d * 5.5); dummy.rotation.set(0, Math.atan2(dx, dz), 0); dummy.scale.set(1, 1, 1); }
+          dummy.updateMatrix(); streaks.setMatrixAt(n, dummy.matrix);
+        }
+        streaks.instanceMatrix.needsUpdate = true;
+      }
     }
     const r0 = performance.now(); renderer.render(scene, camera); if (mode === 'drive' && !paused) rms += performance.now() - r0;
   }

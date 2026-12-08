@@ -3,6 +3,7 @@
 //   BASE=http://localhost:4173 node scripts/outside-walkthrough.mjs [outDir]
 import { chromium } from 'playwright';
 import fs from 'fs';
+import { DISTRICTS } from '../src/v3/outside/city.js';
 const BASE = process.env.BASE || 'http://localhost:4173';
 const OUT = process.argv[2] || 'C:/dev/projects/portfolio-room-worktrees/pf-outside-city/shots/city-r1b';
 fs.mkdirSync(OUT, { recursive: true });
@@ -97,7 +98,7 @@ async function features(p, tag, shot) {
   await p.waitForTimeout(300);
   must(!(await p.locator('[data-testid="outside-panel"]').count()) && await p.locator('[data-testid="outside"]').getAttribute('data-mode') === 'drive', `${tag} ${touch ? 'Close' : 'Esc'} closes the panel and stays outside`);
   if (!touch) { await p.keyboard.press('e'); await p.locator('[data-testid="outside-panel"]').waitFor({ timeout: 2000 }); await p.keyboard.press('e'); await p.waitForTimeout(250); must(!(await p.locator('[data-testid="outside-panel"]').count()), `${tag} E closes the panel too`); }
-  { const lamp = await p.evaluate(async () => { const o = window.__outside, s = o.state, sl = (m) => new Promise((r) => setTimeout(r, m)); let L = null; for (let n = 0; n < 300 && !L; n++) { const q = o.lampAt(n); if (!q) break; const zr = [-88.5, -29.5, 29.5, 88.5].find((z) => Math.abs(q.z - z) < 8), xs = [-118, -59, 0, 59, 118]; if (zr != null && q.x > -80 && q.x < 80 && xs.every((x) => Math.abs(q.x - x) > 18)) L = q; } if (!L) return null;
+  { const lamp = await p.evaluate(async () => { const o = window.__outside, s = o.state, sl = (m) => new Promise((r) => setTimeout(r, m)); let L = null; for (let n = 0; n < 300 && !L; n++) { const q = o.lampAt(n); if (!q) break; const zr = [-88.5, -29.5, 29.5, 88.5].find((z) => Math.abs(q.z - z) < 8), xs = [-118, -59, 0, 59, 118]; if (zr != null && q.x > -80 && q.x < 80 && xs.every((x) => Math.abs(q.x - x) > 18) && window.__DIST.every(([cx, cz]) => Math.abs(q.x - cx) > 34 || Math.abs(q.z - cz) > 29)) L = q; } if (!L) return null;
       Object.assign(s, { x: L.x - 12, z: L.z, h: Math.PI / 2, vx: 0, vz: 0 }); o.input.go = 1; await sl(2500); o.input.go = 0; return { dx: s.x - L.x, dz: s.z - L.z, v: Math.hypot(s.vx, s.vz) }; });
     must(lamp && lamp.dx < 0 && Math.hypot(lamp.dx, lamp.dz) > 0.9 && lamp.v < 6, `${tag} a street lamp pole stops the car (${lamp && lamp.dx.toFixed(1)}, ${lamp && lamp.dz.toFixed(1)}, speed ${lamp && lamp.v.toFixed(1)})`); }
   // Collision: a billboard post stops the car.
@@ -452,7 +453,7 @@ async function footChecks(p, tag, touch, quality, shot, charReq) {
   must(Math.abs(ya - Math.PI / 2) < 0.05 && Math.abs(yb - Math.PI / 2) > 0.3, `${tag} the camera holds for ~2 s after input, then eases round behind the player (yaw ${ya.toFixed(2)} at 1.5 s, ${yb.toFixed(2)} at 4 s)`);
   await shot('foot');
   // Collision with a lamp pole, the same collider the car hits.
-  const hit = await p.evaluate(async () => { const o = window.__outside, sl = (m) => new Promise((r) => setTimeout(r, m)); let L = null; for (let n = 0; n < 300 && !L; n++) { const q = o.lampAt(n); if (!q) break; const zr = [-88.5, -29.5, 29.5, 88.5].find((z) => Math.abs(q.z - z) < 8), xs = [-118, -59, 0, 59, 118]; if (zr != null && q.x > -80 && q.x < 80 && xs.every((x) => Math.abs(q.x - x) > 18)) L = q; } if (!L) return null;
+  const hit = await p.evaluate(async () => { const o = window.__outside, sl = (m) => new Promise((r) => setTimeout(r, m)); let L = null; for (let n = 0; n < 300 && !L; n++) { const q = o.lampAt(n); if (!q) break; const zr = [-88.5, -29.5, 29.5, 88.5].find((z) => Math.abs(q.z - z) < 8), xs = [-118, -59, 0, 59, 118]; if (zr != null && q.x > -80 && q.x < 80 && xs.every((x) => Math.abs(q.x - x) > 18) && window.__DIST.every(([cx, cz]) => Math.abs(q.x - cx) > 34 || Math.abs(q.z - cz) > 29)) L = q; } if (!L) return null;
     const w = o.walker; Object.assign(w, { x: L.x - 5, z: L.z, h: Math.PI / 2, vx: 0, vz: 0, sp: 0 }); o.cam.yaw = Math.PI / 2; o.input.go = 1; await sl(4500); o.input.go = 0; return { dx: w.x - L.x, dz: w.z - L.z }; });
   must(hit && hit.dx < 0 && Math.hypot(hit.dx, hit.dz) > 0.38 && Math.hypot(hit.dx, hit.dz) < 1.6, `${tag} a lamp pole stops the character (${hit && hit.dx.toFixed(2)}, ${hit && hit.dz.toFixed(2)})`);
   const bld = await p.evaluate(async () => { const o = window.__outside, sl = (m) => new Promise((r) => setTimeout(r, m)), w = o.walker; Object.assign(w, { x: -40, z: 88, h: 0, vx: 0, vz: 0, sp: 0 }); o.cam.yaw = 0; o.input.go = 1; await sl(6000); o.input.go = 0; return w.z; });
@@ -648,6 +649,7 @@ async function run(tag, { w, h, touch, quality }) {
   await p.addInitScript((q) => { try { localStorage.setItem('v3:surface-override', 'scan'); localStorage.setItem('v3:seen-intro', '1'); sessionStorage.setItem('v3:arrival-seen', '1'); if (q) localStorage.setItem('v3:quality', q); } catch {} }, quality || null);
   await p.addInitScript(AC_HOOK);
   await p.addInitScript(TEST_FLAG);
+  await p.addInitScript((d) => { window.__DIST = d; }, DISTRICTS.map((d) => [d.cx, d.cz]));
   await p.addInitScript(() => { // count draw calls per canvas, to prove the room stops rendering while outside
     window.__draws = { room: 0, outside: 0 };
     for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) for (const C of [WebGL2RenderingContext, WebGLRenderingContext]) {
@@ -688,6 +690,11 @@ async function run(tag, { w, h, touch, quality }) {
   must(await p.evaluate(() => sessionStorage.getItem('v3:outside-intro') === '1'), `${tag} intro is remembered for the visit`);
   await p.waitForFunction(() => document.querySelector('[data-testid="outside"]')?.dataset.mode === 'drive', null, { timeout: 5000 });
   must(await p.evaluate(() => (() => { const o = window.__ac.filter((c) => c.__out); return o.length === 1 && o[0].state === 'running'; })() && window.__outside.audio.debug().state === 'running'), `${tag} AudioContext is running after the Step out gesture`);
+  { // no lamp stands in front of or inside any billboard (board: 10.6 m wide, y 3.4 to 9.4, at the plaza edge; a lamp head is 0.4 m wide at y 6.2)
+    const lamps = await p.evaluate(() => { const o = []; for (let i = 0; i < 400; i++) { const l = window.__outside.lampAt(i); if (!l) break; o.push(l); } return o; });
+    const bad = []; for (const D of DISTRICTS) for (const l of lamps) { const dx = l.x - D.sx, dz = l.z - D.sz, lat = dx * Math.cos(D.rot) - dz * Math.sin(D.rot), dep = dx * Math.sin(D.rot) + dz * Math.cos(D.rot); if (Math.abs(lat) < 5.3 + 1.5 && dep > -1 && dep < 4) bad.push(`d${D.k}@${lat.toFixed(1)},${dep.toFixed(1)}`); }
+    must(bad.length === 0, `${tag} no lamp stands in front of any of the 5 billboards (${lamps.length} lamps checked${bad.length ? ', bad ' + bad.join(' ') : ''})`);
+  }
   await footChecks(p, tag, touch, quality, shot, charReq);
   const x0 = await p.evaluate(() => window.__outside.state.x);
   if (touch) await p.locator('[aria-label="Go"]').dispatchEvent('pointerdown', { pointerId: 1, pointerType: 'touch' }); else await p.keyboard.down('ArrowUp');
