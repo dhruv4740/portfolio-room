@@ -25,7 +25,10 @@ historical only.
 The recruiter path (the work page at `/`, `/resume/`, the escape link on `/room/`) comes first and
 must stay light: no three.js, models or audio. The 3D room, phone apps and
 laptop apps are the memorable part, and small fun details stay small: one
-camera or animation beat each, no new subsystems. Photoreal graphics (GTA V or
+camera or animation beat each, no new subsystems. The one exception is the
+outside scene ("Step outside"): an approved open-city driving game (owner,
+2026-12-03). It lives in a lazy chunk (`src/v3/outside/`), so the work page and
+recruiter path stay light. Photoreal graphics (GTA V or
 RDR2 style realism) is not a goal. The room is set in Mumbai: the sky follows
 IST and the weather is live (never snow).
 

@@ -1,11 +1,17 @@
 // The night street below the room's window. Low-poly, procedural, no assets.
 // Loaded lazily from Outside.jsx, so none of this is in the room's startup bytes.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { buildLandmarks } from './landmarks.js';
+import { buildPlay } from './play.js';
+import { createAudio } from './audio.js';
+import { createVehicles, pickParked } from './traffic.js';
+import { B, XE, ZE, BLOCKS, DISTRICTS, PLACES, DESTS, rampHeight, NODES, EDGES, snap, findRoute, pathLen, nearestOnPath, pointAt, nextTurn } from './city.js';
 
 const PAL = { sky: '#0a1224', fog: '#0d1830', ground: '#10192b', road: '#1a2233', kerb: '#8f8a7a', cream: '#e8dcc0', lamp: '#ffb067', win: '#ffc27a', navy: '#16233f' };
-// Road ring between the inner block (I) and the outer wall (O), in metres.
-const IX = 34, IZ = 24, OX = 46, OZ = 36;
-const MID_X = (IX + OX) / 2, MID_Z = (IZ + OZ) / 2;
+const ACCENT = '#FF5F1F';
+const ND = DISTRICTS.length;
+const RAMP_TOP = 1.85, RAMP_SLOPE = 1.8 / 7;
 const CAR_R = 1.25;
 const PR_CEIL = { high: 1.25, medium: 1.1, low: 0.85 };
 const rand = (seed) => () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
@@ -139,16 +145,18 @@ function buildCar() {
   const head = new THREE.MeshBasicMaterial({ color: '#fff1c9' }), tail = new THREE.MeshBasicMaterial({ color: '#c4261a' });
   for (const x of [-0.55, 0.55]) { const h = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.15, 0.1), head); h.position.set(x, 0.64, 2.0); rig.add(h); }
   const bar = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.12, 0.1), tail); bar.position.set(0, 0.74, -2.0); rig.add(bar);
-  return { car, rig, spin, steer, tail };
+  return { car, rig, spin, steer, tail, body };
 }
 
-export function createOutside({ canvas, level, signs, onNear, onMode, onSpeed }) {
+export function createOutside({ canvas, level, signs, carColor, touch, onStunt, onNear, onMode, onSpeed, onRoute, onRide, onToast, onCarjack }) {
   let lv = level;
+  const audio = createAudio();
+  const TEST = typeof window !== 'undefined' && window.__OUTSIDE_TEST__ === true; // only the walkthrough sets this; production never exposes the test hooks
   const high = lv === 'high', low = lv === 'low';
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !low, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, PR_CEIL[lv] || 1.1));
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(PAL.fog); scene.fog = new THREE.FogExp2(PAL.fog, low ? 0.017 : 0.0125);
+  scene.background = new THREE.Color(PAL.fog); scene.fog = new THREE.FogExp2(PAL.fog, low ? 0.013 : 0.009);
   const camera = new THREE.PerspectiveCamera(60, 1, 0.5, 520);
   scene.add(new THREE.HemisphereLight('#6f86b8', '#1a2236', 1.1));
   const moon = new THREE.DirectionalLight('#9db4e6', 0.7); moon.position.set(-30, 50, -20); scene.add(moon);
@@ -168,116 +176,290 @@ export function createOutside({ canvas, level, signs, onNear, onMode, onSpeed })
     sky.add(new THREE.Points(sg, new THREE.PointsMaterial({ color: '#cfd8f2', size: 1.4, sizeAttenuation: false, fog: false })));
   }
 
-  // Ground, wet road ring, markings.
+  // Instanced helper: list of [x, y, z, sx, sy, sz, rotY]. Flat shapes are pre-rotated so rotY is a heading.
+  const inst = (geo, mat, list) => {
+    const m = new THREE.InstancedMesh(geo, mat, Math.max(1, list.length)), o = new THREE.Object3D();
+    list.forEach(([x, y, z, sx = 1, sy = 1, sz = 1, ry = 0], n) => { o.position.set(x, y, z); o.rotation.set(0, ry, 0); o.scale.set(sx, sy, sz); o.updateMatrix(); m.setMatrixAt(n, o.matrix); });
+    m.count = list.length; m.instanceMatrix.needsUpdate = true; scene.add(m); return m;
+  };
+  const flat = (w, d) => new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2);
+
+  // Ground, one wet road surface for the whole grid, intersections, kerbs, lane dashes and crossings.
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), new THREE.MeshLambertMaterial({ color: PAL.ground }));
   ground.rotation.x = -Math.PI / 2; scene.add(ground);
-  const roadMat = low ? new THREE.MeshLambertMaterial({ color: '#141b2b' }) : new THREE.MeshStandardMaterial({ color: '#171f30', roughness: high ? 0.25 : 0.4, metalness: 0.15 });
-  const strip = (w, d, x, z) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), roadMat); m.rotation.x = -Math.PI / 2; m.position.set(x, 0.02, z); scene.add(m); };
-  strip(2 * OX, OZ - IZ, 0, MID_Z); strip(2 * OX, OZ - IZ, 0, -MID_Z); strip(OX - IX, 2 * OZ, MID_X, 0); strip(OX - IX, 2 * OZ, -MID_X, 0);
-  const kerbMat = new THREE.MeshLambertMaterial({ color: PAL.kerb });
-  const kerb = (w, d, x, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.25, d), kerbMat); m.position.set(x, 0.12, z); scene.add(m); };
-  kerb(2 * IX + 1, 0.6, 0, IZ - 0.3); kerb(2 * IX + 1, 0.6, 0, -IZ + 0.3); kerb(0.6, 2 * IZ, IX - 0.3, 0); kerb(0.6, 2 * IZ, -IX + 0.3, 0);
-  kerb(2 * OX, 0.6, 0, OZ + 0.3); kerb(2 * OX, 0.6, 0, -OZ - 0.3); kerb(0.6, 2 * OZ, OX + 0.3, 0); kerb(0.6, 2 * OZ, -OX - 0.3, 0);
-  const dash = new THREE.InstancedMesh(new THREE.PlaneGeometry(3, 0.3), new THREE.MeshBasicMaterial({ color: '#8d8668' }), 64);
-  const dm = new THREE.Object3D(); let di = 0;
-  const put = (x, z, rot) => { if (di >= 64) return; dm.position.set(x, 0.03, z); dm.rotation.set(-Math.PI / 2, 0, rot); dm.updateMatrix(); dash.setMatrixAt(di++, dm.matrix); };
-  for (let x = -OX + 4; x < OX - 3; x += 7) { put(x, MID_Z, 0); put(x, -MID_Z, 0); }
-  for (let z = -IZ + 3; z < IZ - 2; z += 7) { put(MID_X, z, Math.PI / 2); put(-MID_X, z, Math.PI / 2); }
-  dash.count = di; scene.add(dash);
+  const roadMat = low ? new THREE.MeshLambertMaterial({ color: '#141b2b' }) : new THREE.MeshStandardMaterial({ color: '#171f30', roughness: high ? 0.18 : 0.3, metalness: 0.2 });
+  const road = new THREE.Mesh(flat(2 * XE, 2 * ZE), roadMat); road.position.y = 0.02; scene.add(road);
+  const dim = [];
+  for (const [x, z] of NODES) dim.push([x, 0.03, z, 1, 1, 1, 0]);
+  inst(flat(12, 12), new THREE.MeshBasicMaterial({ color: '#1d2639' }), dim);
+  const dashes = [];
+  for (const [n, m] of EDGES) {
+    const [ax, az] = NODES[n], [bx, bz] = NODES[m], hor = az === bz;
+    for (let t = 10; t < 49 - 2; t += 7) dashes.push(hor ? [ax + t + 1.5, 0.04, az, 1, 1, 1, 0] : [ax, 0.04, az + t + 1.5, 1, 1, 1, Math.PI / 2]);
+  }
+  inst(flat(3, 0.3), new THREE.MeshBasicMaterial({ color: '#8d8668' }), dashes);
+  if (!low) {
+    const zebra = [];
+    NODES.forEach(([x, z]) => {
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const ex = x + dx * 59, ez = z + dz * 59; if (Math.abs(ex) > XE - 5 || Math.abs(ez) > ZE - 5) continue;
+        for (let k = -3; k <= 3; k++) zebra.push(dx ? [x + dx * 8, 0.04, z + k * 1.4, 1, 1, 1, 0] : [x + k * 1.4, 0.04, z + dz * 8, 1, 1, 1, Math.PI / 2]);
+      }
+    });
+    inst(flat(3, 0.6), new THREE.MeshBasicMaterial({ color: '#7d7860' }), zebra);
+  }
+  const colliders = [], bpad = [], rims = [], plaza = [];
+  for (const b of BLOCKS) {
+    if (b.plaza) { plaza.push(b); continue; }
+    bpad.push([b.cx, 0.125, b.cz, B, 0.25, B, 0]);
+    rims.push([b.cx, 0.14, b.cz - B / 2 + 0.3, B, 0.28, 0.6, 0], [b.cx, 0.14, b.cz + B / 2 - 0.3, B, 0.28, 0.6, 0], [b.cx - B / 2 + 0.3, 0.14, b.cz, 0.6, 0.28, B - 1.2, 0], [b.cx + B / 2 - 0.3, 0.14, b.cz, 0.6, 0.28, B - 1.2, 0]);
+  }
+  const unit = new THREE.BoxGeometry(1, 1, 1);
+  inst(unit, new THREE.MeshLambertMaterial({ color: '#262c3c' }), bpad);
+  inst(unit, new THREE.MeshLambertMaterial({ color: PAL.kerb }), rims);
+  // District plazas: open lots with a warm floor, an accent ring and corner pylons.
+  inst(flat(B, B), new THREE.MeshLambertMaterial({ color: '#2b2020' }), plaza.map((b) => [b.cx, 0.035, b.cz, 1, 1, 1, 0]));
+  inst(new THREE.RingGeometry(7.5, 8.5, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: ACCENT }), plaza.map((b) => [b.cx, 0.045, b.cz, 1, 1, 1, 0]));
+  inst(flat(44, 44), new THREE.MeshBasicMaterial({ map: radialTex('255,95,31'), transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending }), plaza.map((b) => [b.cx, 0.05, b.cz, 1, 1, 1, 0]));
+  for (const b of plaza) for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const px = b.cx + sx * (B / 2 - 3), pz = b.cz + sz * (B / 2 - 3); colliders.push({ minX: px - 0.3, maxX: px + 0.3, minZ: pz - 0.3, maxZ: pz + 0.3 }); }
+  inst(unit, new THREE.MeshBasicMaterial({ color: ACCENT }), plaza.flatMap((b) => [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sz]) => [b.cx + sx * (B / 2 - 3), 2, b.cz + sz * (B / 2 - 3), 0.4, 4, 0.4, 0])));
 
-  // Buildings: facade textures with small framed windows, ground-floor shopfronts, parapets, balconies.
+  // Buildings: facade textures with small framed windows, ground-floor shopfronts, parapets, balconies. All baked into one mesh per material.
+  const buckets = new Map();
+  const bake = (g) => {
+    g.updateMatrixWorld(true);
+    g.traverse((o) => { if (!o.isMesh) return; const ge = o.geometry.clone(); ge.applyMatrix4(o.matrixWorld); const a = buckets.get(o.material) || []; a.push(ge); buckets.set(o.material, a); });
+  };
   const cell = low ? 64 : 96, aniso = low ? 1 : 4;
   const wallMats = WALLS.map((_, i) => { const t = facadeTextures(i, 11 + i * 12, cell, aniso); return new THREE.MeshLambertMaterial({ map: t.map, emissiveMap: t.emissiveMap, emissive: '#ffffff', emissiveIntensity: low ? 0.85 : 1 }); });
   const shopMats = [0, 1, 2].map((i) => new THREE.MeshBasicMaterial({ map: shopTexture(i), color: '#d8d8d8' }));
   const signTex = signStripTextures(), signMats = signTex.map((t) => new THREE.MeshBasicMaterial({ map: t, color: '#e0e0e0' })), signOff = signTex.map((t) => new THREE.MeshBasicMaterial({ map: t, color: '#2c3140' }));
   const roofMat = new THREE.MeshLambertMaterial({ color: '#0f1626' }), railMat = new THREE.MeshLambertMaterial({ color: '#242d44' });
   const bx = { par: new THREE.BoxGeometry(1, 0.6, 1), unit: new THREE.BoxGeometry(2, 1.2, 2), tank: new THREE.CylinderGeometry(1.2, 1.2, 2.2, 8), slab: new THREE.BoxGeometry(1.9, 0.12, 0.9), rail: new THREE.BoxGeometry(1.9, 0.55, 0.06), strip: new THREE.BoxGeometry(3.6, 0.5, 0.16) };
-  const r = rand(5); let bi = 0; const colliders = [];
+  const r = rand(5); let bi = 0;
   // (cx, cz) centre, rot = direction the road-facing front looks (front normal = (sin rot, cos rot)), w along the front.
   const place = (cx, cz, rot, w, floors, d, style) => {
     const k = bi++, g = building(w, floors, d, wallMats[style % wallMats.length]), h = g.userData.h;
-    g.position.set(cx, 0, cz); g.rotation.y = rot; scene.add(g);
+    g.position.set(cx, 0, cz); g.rotation.y = rot;
     const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m; };
     const par = add(bx.par, roofMat, 0, h + 0.3, 0); par.scale.set(w + 0.5, 1, d + 0.5);
     const sh = new THREE.Mesh(new THREE.PlaneGeometry(w, 3.4), shopMats[k % 3]); const u = sh.geometry.attributes.uv, n = Math.max(1, Math.round(w / 6));
     for (let i = 0; i < u.count; i++) u.setX(i, u.getX(i) * n); sh.position.set(0, 1.7, d / 2 + 0.03); g.add(sh);
     const wi = (k * 5 + (r() * 6 | 0)) % 6; add(bx.strip, r() < 0.3 ? signOff[wi] : signMats[wi], (r() - 0.5) * Math.max(0, w - 5), 3.7, d / 2 + 0.1);
-    if (low) return;
-    if (r() < 0.6) add(bx.unit, roofMat, (r() - 0.5) * (w - 4), h + 1.2, (r() - 0.5) * (d - 4));
-    if (r() < 0.3) add(bx.tank, roofMat, (r() - 0.5) * (w - 4), h + 1.7, (r() - 0.5) * (d - 4));
-    const cols = Math.max(1, Math.round(w / 3));
-    if (floors >= 5) for (let b = 0; b < 3; b++) {
-      const fl = 2 + Math.floor(r() * (floors - 3)), c = Math.floor(r() * cols), x = -w / 2 + (c + 0.5) * (w / cols), y = fl * 3.4 + 0.95;
-      add(bx.slab, railMat, x, y, d / 2 + 0.45); add(bx.rail, railMat, x, y + 0.33, d / 2 + 0.88);
+    if (!low) {
+      if (r() < 0.6) add(bx.unit, roofMat, (r() - 0.5) * (w - 4), h + 1.2, (r() - 0.5) * (d - 4));
+      if (r() < 0.3) add(bx.tank, roofMat, (r() - 0.5) * (w - 4), h + 1.7, (r() - 0.5) * (d - 4));
+      const cols = Math.max(1, Math.round(w / 3));
+      if (floors >= 5) for (let b = 0; b < 3; b++) {
+        const fl = 2 + Math.floor(r() * (floors - 3)), c = Math.floor(r() * cols), x = -w / 2 + (c + 0.5) * (w / cols), y = fl * 3.4 + 0.95;
+        add(bx.slab, railMat, x, y, d / 2 + 0.45); add(bx.rail, railMat, x, y + 0.33, d / 2 + 0.88);
+      }
     }
+    bake(g);
   };
   const flo = (lo, hi) => lo + Math.floor(r() * (hi - lo + 1));
-  // Inner block: rows flush to the inner kerb, facing the road, plus a core.
-  let x = -IX, i = 0;
-  while (x < IX - 8) { const w = Math.min(IX - x, 12 + 3 * flo(0, 3)); place(x + w / 2, IZ - 6, 0, w, flo(4, 9), 12, i++); x += w; }
-  x = -IX; while (x < IX - 8) { const w = Math.min(IX - x, 12 + 3 * flo(0, 3)); place(x + w / 2, -IZ + 6, Math.PI, w, flo(4, 9), 12, i++); x += w; }
-  place(IX - 6, 0, Math.PI / 2, 24, flo(5, 9), 12, i++); place(-IX + 6, 0, -Math.PI / 2, 24, flo(5, 9), 12, i++);
-  place(0, 0, 0, 44, 10, 24, i++);
-  colliders.push({ minX: -IX, maxX: IX, minZ: -IZ, maxZ: IZ });
-  // Outer ring walls the street in, facing the centre. The tall one on the south side is the room's own building.
-  for (let ox = -OX - 6; ox < OX + 8; ox += 14) {
-    place(ox, OZ + 9, Math.PI, 12, flo(4, 10) + (Math.abs(ox) < 8 ? 7 : 0), 14, i++); place(ox, -OZ - 9, 0, 12, flo(4, 10), 14, i++);
+  let i = 0;
+  // Each block: rows flush to the kerb on all four sides, facing the road, plus a core. District blocks stay open.
+  for (const b of BLOCKS) {
+    if (b.plaza) continue;
+    const x0 = b.cx - B / 2, z0 = b.cz - B / 2;
+    const row = (zc, rot, xa, xb) => { let x = xa; while (x < xb - 8) { let w = 12 + 3 * flo(0, 3); if (xb - x - w < 8) w = xb - x; place(x + w / 2, zc, rot, w, flo(4, 9), 12, i++); x += w; } };
+    for (const [zc, rot, side] of [[z0 + 6, Math.PI, 'N'], [z0 + B - 6, 0, 'S']]) {
+      if (b.place && b.place.front === side) { row(zc, rot, x0, b.cx - 7); row(zc, rot, b.cx + 7, x0 + B); } // the place's own building fills the 14 m gap
+      else row(zc, rot, x0, x0 + B);
+    }
+    place(x0 + 6, b.cz, -Math.PI / 2, B - 24, flo(5, 9), 12, i++); place(x0 + B - 6, b.cz, Math.PI / 2, B - 24, flo(5, 9), 12, i++);
+    place(b.cx, b.cz, 0, B - 24, flo(6, 11), B - 24, i++);
+    colliders.push({ minX: x0, maxX: x0 + B, minZ: z0, maxZ: z0 + B });
   }
-  for (let oz = -OZ + 2; oz < OZ; oz += 14) { place(OX + 9, oz, -Math.PI / 2, 12, flo(4, 10), 14, i++); place(-OX - 9, oz, Math.PI / 2, 12, flo(4, 10), 14, i++); }
-  colliders.push({ minX: -OX - 40, maxX: OX + 40, minZ: OZ, maxZ: OZ + 40 }, { minX: -OX - 40, maxX: OX + 40, minZ: -OZ - 40, maxZ: -OZ },
-    { minX: OX, maxX: OX + 40, minZ: -OZ - 40, maxZ: OZ + 40 }, { minX: -OX - 40, maxX: -OX, minZ: -OZ - 40, maxZ: OZ + 40 });
+  // Outer ring walls the city in, facing the centre. The tall one on the south side is the room's own building.
+  for (let ox = -136; ox < XE + 14; ox += 14) {
+    place(ox, ZE + 9, Math.PI, 12, flo(4, 10) + (Math.abs(ox) < 8 ? 7 : 0), 14, i++); place(ox, -ZE - 9, 0, 12, flo(4, 10), 14, i++);
+  }
+  for (let oz = -ZE + 7; oz < ZE; oz += 14) { place(XE + 9, oz, -Math.PI / 2, 12, flo(4, 10), 14, i++); place(-XE - 9, oz, Math.PI / 2, 12, flo(4, 10), 14, i++); }
+  colliders.push({ minX: -XE - 40, maxX: XE + 40, minZ: ZE, maxZ: ZE + 40 }, { minX: -XE - 40, maxX: XE + 40, minZ: -ZE - 40, maxZ: -ZE },
+    { minX: XE, maxX: XE + 40, minZ: -ZE - 40, maxZ: ZE + 40 }, { minX: -XE - 40, maxX: -XE, minZ: -ZE - 40, maxZ: ZE + 40 });
 
-  // Street lamps along the inner kerb (half as many on Low), each with a soft radial pool on the road.
-  const lampPos = [], step = low ? 40 : 20;
-  for (let lx = -IX + 8; lx < IX - 4; lx += step) lampPos.push([lx, IZ + 0.8], [lx + step / 2, -IZ - 0.8]);
-  for (let lz = -IZ + 8; lz < IZ - 4; lz += step) lampPos.push([IX + 0.8, lz], [-IX - 0.8, lz]);
+  // Street lamps along every block edge (a third as many on Low), each with a soft radial pool on the road.
+  const lampPos = [], per = low ? 1 : 3;
+  for (const b of BLOCKS) for (let k = 0; k < per; k++) {
+    const t = ((k + 0.5) / per - 0.5) * B, e = B / 2 + 0.8;
+    lampPos.push([b.cx + t, b.cz - e], [b.cx - t, b.cz + e], [b.cx - e, b.cz + t], [b.cx + e, b.cz - t]);
+  }
   // No lamp head close to the spawn camera: up close it fills the corner as an orange blob.
-  for (let n = lampPos.length - 1; n >= 0; n--) if (Math.hypot(lampPos[n][0] + 17, lampPos[n][1] - (OZ - 0.6)) < 19) lampPos.splice(n, 1);
-  const pole = new THREE.CylinderGeometry(0.1, 0.14, 6, 6), poleMat = new THREE.MeshLambertMaterial({ color: '#1d2740' });
-  const head = new THREE.SphereGeometry(0.4, 8, 6), headMat = new THREE.MeshBasicMaterial({ color: PAL.lamp });
-  const poolMat = new THREE.MeshBasicMaterial({ map: radialTex('255,154,77'), transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending });
-  const pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(13, 13), poolMat, lampPos.length), pm = new THREE.Object3D();
-  lampPos.forEach(([lx, lz], n) => {
-    const p = new THREE.Mesh(pole, poleMat); p.position.set(lx, 3, lz); scene.add(p);
-    const h = new THREE.Mesh(head, headMat); h.position.set(lx, 6.2, lz); scene.add(h);
-    pm.position.set(lx, 0.05, lz); pm.rotation.set(-Math.PI / 2, 0, 0); pm.updateMatrix(); pools.setMatrixAt(n, pm.matrix);
-  });
-  scene.add(pools);
+  for (let n = lampPos.length - 1; n >= 0; n--) if (Math.hypot(lampPos[n][0] + 17, lampPos[n][1] - (ZE - 0.6)) < 19) lampPos.splice(n, 1);
+  for (const [x, z] of lampPos) colliders.push({ minX: x - 0.25, maxX: x + 0.25, minZ: z - 0.25, maxZ: z + 0.25 });
+  const poleMat = new THREE.MeshLambertMaterial({ color: '#1d2740' });
+  inst(new THREE.CylinderGeometry(0.1, 0.14, 6, 6), poleMat, lampPos.map(([x, z]) => [x, 3, z]));
+  inst(new THREE.SphereGeometry(0.4, 8, 6), new THREE.MeshBasicMaterial({ color: PAL.lamp }), lampPos.map(([x, z]) => [x, 6.2, z]));
+  inst(flat(low ? 13 : 16, low ? 13 : 16), new THREE.MeshBasicMaterial({ map: radialTex('255,154,77'), transparent: true, opacity: low ? 0.4 : 0.5, depthWrite: false, blending: THREE.AdditiveBlending }), lampPos.map(([x, z]) => [x, 0.05, z]));
   // High only: faint streaks of lamp light on the wet road, pointing at the camera, plus real lights near the car.
-  const streaks = [], lights = [];
+  let streaks = null, beamMatRef = null; const lights = [];
   if (high) {
-    const sm = new THREE.MeshBasicMaterial({ map: radialTex('255,170,100'), transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending });
-    const sg = new THREE.PlaneGeometry(1.6, 13); sg.rotateX(-Math.PI / 2);
-    for (const [lx, lz] of lampPos) { const m = new THREE.Mesh(sg, sm); m.position.set(lx, 0.06, lz); m.userData.b = [lx, lz]; scene.add(m); streaks.push(m); }
+    streaks = inst(flat(1.6, 13), new THREE.MeshBasicMaterial({ map: radialTex('255,170,100'), transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending }), lampPos.map(([x, z]) => [x, 0.06, z]));
     for (let n = 0; n < 4; n++) { const l = new THREE.PointLight('#ff9a4d', 90, 22, 2); l.position.set(0, 6, 0); scene.add(l); lights.push(l); }
   }
 
-  // Billboards on posts along the inner kerb, facing the road, lit by a lamp rail and an emissive frame.
-  const spots = [[6, IZ + 1.2, 0], [28, IZ + 1.2, 0], [IX + 1.2, 8, Math.PI / 2], [20, -IZ - 1.2, Math.PI], [-IX - 1.2, -8, -Math.PI / 2]];
+  // One billboard per district, on posts at the plaza edge facing the road. Medium and High add a tall soft light beam you can see from far away.
   const signPos = [], frameMat = new THREE.MeshBasicMaterial({ color: '#ffb067' });
-  signs.slice(0, spots.length).forEach((s, n) => {
-    const [sx, sz, rot] = spots[n];
-    const g = new THREE.Group(); g.position.set(sx, 0, sz); g.rotation.y = rot;
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.3, 5.5, 0.3), poleMat); post.position.set(-4, 2.75, 0); const post2 = post.clone(); post2.position.x = 4; g.add(post, post2);
-    const back = new THREE.Mesh(new THREE.BoxGeometry(10.4, 5.4, 0.3), poleMat); back.position.set(0, 6.2, 0); g.add(back);
-    const board = new THREE.Mesh(new THREE.PlaneGeometry(10, 5), new THREE.MeshBasicMaterial({ map: signTexture(s.title, s.level) })); board.position.set(0, 6.2, 0.2); g.add(board);
-    for (const [w, h, x, y] of [[10.6, 0.14, 0, 8.95], [10.6, 0.14, 0, 3.45], [0.14, 5.5, -5.3, 6.2], [0.14, 5.5, 5.3, 6.2]]) { const f = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.12), frameMat); f.position.set(x, y, 0.3); g.add(f); }
-    for (const x of [-3.5, 0, 3.5]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.2, 0.3), frameMat); l.position.set(x, 9.3, 0.7); g.add(l); }
-    scene.add(g);
-    signPos.push({ sign: s, x: sx + Math.sin(rot) * 2, z: sz + Math.cos(rot) * 2 });
+  signs.slice(0, DISTRICTS.length).forEach((s, n) => {
+    const D = DISTRICTS[n], g = new THREE.Group(); g.position.set(D.sx, 0, D.sz); g.rotation.y = D.rot;
+    const mesh = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m; };
+    const post = new THREE.BoxGeometry(0.3, 5.5, 0.3);
+    for (const lx of [-4, 4]) colliders.push({ minX: D.sx + lx * Math.cos(D.rot) - 0.35, maxX: D.sx + lx * Math.cos(D.rot) + 0.35, minZ: D.sz - lx * Math.sin(D.rot) - 0.35, maxZ: D.sz - lx * Math.sin(D.rot) + 0.35 });
+    mesh(post, poleMat, -4, 2.75, 0); mesh(post, poleMat, 4, 2.75, 0); mesh(new THREE.BoxGeometry(10.4, 5.4, 0.3), poleMat, 0, 6.2, 0);
+    mesh(new THREE.PlaneGeometry(10, 5), new THREE.MeshBasicMaterial({ map: signTexture(s.title, s.level) }), 0, 6.2, 0.2);
+    for (const [w, h, x, y] of [[10.6, 0.14, 0, 8.95], [10.6, 0.14, 0, 3.45], [0.14, 5.5, -5.3, 6.2], [0.14, 5.5, 5.3, 6.2]]) mesh(new THREE.BoxGeometry(w, h, 0.12), frameMat, x, y, 0.3);
+    for (const x of [-3.5, 0, 3.5]) mesh(new THREE.BoxGeometry(0.5, 0.2, 0.3), frameMat, x, 9.3, 0.7);
+    bake(g);
+    signPos.push({ sign: s, k: n, x: D.sx + Math.sin(D.rot) * 2, z: D.sz + Math.cos(D.rot) * 2 });
   });
+  const lm = buildLandmarks({ bake, scene, colliders, signs, low });
+  const avoid = [[-10, ZE - 2.2, 8], ...lm.info.landmarks.map((l) => [l.x, l.z, 12]), ...DISTRICTS.map((D) => [D.sx, D.sz, 8]), ...DISTRICTS.flatMap((D) => [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => [D.cx + a * (B / 2 - 3), D.cz + b * (B / 2 - 3), 3]))];
+  const OWN = { x: -10, z: ZE - 2.2, h: Math.PI / 2 };
+  const parkedSpots = pickParked(lv, lampPos, rand(31), OWN);
+  avoid.push(...parkedSpots.map((q) => [q.x, q.z, 3.2]));
+  const play = buildPlay({ scene, low, lampPos, avoid });
+  for (const [mat, geos] of buckets) { const mg = mergeGeometries(geos, false); if (mg) scene.add(new THREE.Mesh(mg, mat)); geos.forEach((q) => q.dispose()); }
+  if (!low) {
+    const bc = document.createElement('canvas'); bc.width = 8; bc.height = 128; const bctx = bc.getContext('2d'), bg = bctx.createLinearGradient(0, 0, 0, 128);
+    bg.addColorStop(0, 'rgba(255,110,50,0)'); bg.addColorStop(0.35, 'rgba(255,110,50,0.05)'); bg.addColorStop(0.7, 'rgba(255,120,60,0.16)'); bg.addColorStop(1, 'rgba(255,150,80,0.38)'); bctx.fillStyle = bg; bctx.fillRect(0, 0, 8, 128);
+    const beamMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(bc), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
+    beamMatRef = beamMat; const beamGeo = new THREE.CylinderGeometry(3.2, 3.8, 60, 20, 1, true);
+    for (const D of DISTRICTS.slice(0, signPos.length)) { const m = new THREE.Mesh(beamGeo, beamMat); m.position.set(D.cx, 30, D.cz); scene.add(m); }
+  }
+
+  // Waypoint marker and the route ribbon (a glowing accent strip on the road surface).
+  const marker = new THREE.Mesh(new THREE.OctahedronGeometry(1.3), new THREE.MeshBasicMaterial({ color: ACCENT, fog: false })); marker.visible = false; scene.add(marker);
+  const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 46, 6), new THREE.MeshBasicMaterial({ color: ACCENT, fog: false, transparent: true, opacity: 0.85 })); pin.position.y = 23; pin.visible = false; scene.add(pin);
+  const CHEV_MAX = 90, CHEV_GAP = 8, chevGeo = new THREE.BufferGeometry();
+  chevGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.7, -0.6, 0, -0.5, 0, 0, -0.1, 0, 0, 0.7, 0, 0, -0.1, 0.6, 0, -0.5], 3));
+  const chev = new THREE.InstancedMesh(chevGeo, new THREE.MeshBasicMaterial({ color: '#fff1de', transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide }), CHEV_MAX);
+  chev.frustumCulled = false; chev.renderOrder = 2; chev.visible = false; chev.count = 0; scene.add(chev);
+  // Chevrons are laid out once per route. Each frame only the ones ahead of the car and a few metres from the camera are drawn.
+  let chevAll = [], chevVis = [];
+  function layoutChevrons() {
+    chevAll = []; if (!route) return;
+    for (let k = 1; k * CHEV_GAP < route.total - 4 && chevAll.length < CHEV_MAX; k++) { const q = pointAt(route.pts, k * CHEV_GAP); if (!q) break; chevAll.push({ x: q.x, z: q.z, h: q.h, s: k * CHEV_GAP }); }
+  }
+  function updateChevrons(along) {
+    chevVis = [];
+    if (!route) { chev.visible = false; chev.count = 0; return; }
+    const fx = Math.sin(F.h), fz = Math.cos(F.h); let n = 0;
+    for (const q of chevAll) {
+      if (q.s < along + 6 || n >= CHEV_MAX) continue;
+      if ((q.x - F.x) * fx + (q.z - F.z) * fz < 3) continue; // beside or behind the car
+      if (Math.hypot(q.x - camPos.x, q.z - camPos.z) < 8) continue; // close to the camera
+      dummy.position.set(q.x, 0.09, q.z); dummy.rotation.set(0, q.h, 0); dummy.scale.set(1.5, 1, 1.5); dummy.updateMatrix(); chev.setMatrixAt(n++, dummy.matrix); chevVis.push({ x: q.x, z: q.z });
+    }
+    chev.count = n; chev.visible = n > 0; chev.instanceMatrix.needsUpdate = true;
+  }
+  const rc = cv(128, 64), rx = rc.getContext('2d'), rimg = rx.createImageData(128, 64);
+  for (let y = 0; y < 64; y++) for (let x = 0; x < 128; x++) {
+    const edge = Math.exp(-((((y / 63) - 0.5) * 2.5) ** 2)), saw = 0.35 + 0.65 * Math.pow(1 - x / 128, 1.5), core = edge > 0.8 ? 1 : 0, o = (y * 128 + x) * 4;
+    rimg.data.set([255, 100 + core * 20, 30 + core * 5, Math.round(255 * edge * saw)], o);
+  }
+  rx.putImageData(rimg, 0, 0);
+  const ribTex = tex(rc, 4); ribTex.wrapT = THREE.ClampToEdgeWrapping;
+  const ribMats = [new THREE.MeshBasicMaterial({ map: ribTex, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide })];
+  if (!low) ribMats.push(new THREE.MeshBasicMaterial({ map: ribTex, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide }));
+  const carU = { value: new THREE.Vector3() };
+  ribMats.forEach((m) => { // normal blending, and the strip fades out over the first 6 m in front of the car
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uCar = carU;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; uniform vec3 uCar;').replace('#include <opaque_fragment>', 'gl_FragColor.a *= smoothstep(0.0, 6.0, distance(vW.xz, uCar.xz));\n#include <opaque_fragment>');
+    };
+  });
+  const ribbons = ribMats.map((m, n) => { const q = new THREE.Mesh(new THREE.BufferGeometry(), m); q.visible = false; q.frustumCulled = false; q.userData.hw = n ? 1.4 : 0.6; scene.add(q); return q; });
+  function ribbonGeo(pts, hw, y) {
+    const pos = [], uv = [], idx = []; let cum = 0;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i + 1], dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz); if (len < 0.01) continue;
+      const ux = dx / len, uz = dz / len, nx = -uz * hw, nz = ux * hw, s0 = i > 0 ? hw : 0, s1 = i < pts.length - 2 ? hw : 0;
+      const ax = a.x - ux * s0, az = a.z - uz * s0, ex = b.x + ux * s1, ez = b.z + uz * s1, k = pos.length / 3;
+      pos.push(ax + nx, y, az + nz, ax - nx, y, az - nz, ex + nx, y, ez + nz, ex - nx, y, ez - nz);
+      uv.push((cum - s0) / 8, 0, (cum - s0) / 8, 1, (cum + len + s1) / 8, 0, (cum + len + s1) / 8, 1);
+      idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); cum += len;
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); return g;
+  }
 
   const C = buildCar(), car = C.car; scene.add(car);
+  const veh = createVehicles({ collide: (v) => collide(v, 1.1, 1, 1), scene, level: lv, C, parked: parkedSpots, own: { ...OWN, color: carColor || '#f6e3b0' }, r: rand(41), onHonk: () => audio.horn() });
+  let driven = null; // the vehicle the player is driving (null on foot)
+  car.visible = false; // the detailed car is drawn only while it is driven; every parked car is an instance
+  const paintCar = (hex) => { C.body.color.set(hex); C.body.emissive.set(hex).multiplyScalar(0.45); veh.setColor(driven || veh.ownV, hex); if (!driven || driven === veh.ownV) lm.setCarColor(hex); };
+  if (carColor) paintCar(carColor);
   const cone = new THREE.Mesh(new THREE.PlaneGeometry(8, 16), new THREE.MeshBasicMaterial({ map: coneTex(), transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
   cone.geometry.rotateX(Math.PI / 2); cone.position.set(0, 0.07, 10); car.add(cone);
   const rear = new THREE.Mesh(new THREE.PlaneGeometry(5, 5), new THREE.MeshBasicMaterial({ map: radialTex('255,60,30'), transparent: true, opacity: 0.18, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
   rear.rotation.x = Math.PI / 2; rear.position.set(0, 0.07, -3); car.add(rear);
   if (high) { const sl = new THREE.SpotLight('#fff1c9', 160, 34, 0.55, 0.7, 1.5); sl.position.set(0, 0.8, 1.9); sl.target.position.set(0, 0, 14); car.add(sl, sl.target); }
-  const S = { x: -10, z: OZ - 2.2, h: Math.PI / 2, vx: 0, vz: 0, steer: 0 };
-  const input = { left: 0, right: 0, go: 0, brake: 0 };
+  const S = { x: OWN.x, z: OWN.z, h: OWN.h, vx: 0, vz: 0, steer: 0, y: 0, vy: 0, air: false, impact: 0 };
+  // The player on foot: a position, a heading (forward is (sin h, cos h)) and a signed speed. F is whatever the HUD, route and prompts follow.
+  const W = { x: OWN.x - 3.2, z: ZE - 1.4, h: Math.PI / 2, vx: 0, vz: 0, y: 0, sp: 0 };
+  let F = W, onFoot = true, trans = null, hint = null, rideKey = '', goT = 0, actor = null, peds = null, cast = null, loadErr = null;
+  let airT = 0, riseV = 0, bestAir = 0, lastAir = 0, pitch = 0; car.rotation.order = 'YXZ';
+  const input = { left: 0, right: 0, go: 0, brake: 0, run: 0, ax: 0, ay: 0, hb: 0 }; // ax, ay: analog stick (-1..1); hb: handbrake
+  // Skid marks and tyre smoke on Medium and High, one draw call each; Low has neither. Marks are a ring buffer of flat quads that fade by alpha.
+  const MARKS = high ? 400 : low ? 0 : 200, PUFFS = high ? 60 : low ? 0 : 30, MARK_LIFE = 14, PUFF_LIFE = 1.1;
+  const skidMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    vertexShader: 'attribute float aA; varying float vA; varying vec2 vU; void main() { vA = aA; vU = uv; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'varying float vA; varying vec2 vU; void main() { float e = 1.0 - pow(abs(vU.x - 0.5) * 2.0, 2.0); gl_FragColor = vec4(0.01, 0.012, 0.02, vA * 0.85 * e); }' });
+  const smokeTex = radialTex('255,255,255', 64);
+  const smokeMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { map: { value: smokeTex } },
+    vertexShader: 'attribute float aA; varying float vA; varying vec2 vU; void main() { vA = aA; vU = uv; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform sampler2D map; varying float vA; varying vec2 vU; void main() { gl_FragColor = vec4(0.62, 0.65, 0.72, texture2D(map, vU).a * vA * 0.5); }' });
+  const fxMesh = (n, geo, mat, order) => {
+    const m = new THREE.InstancedMesh(geo, mat, n), a = new THREE.InstancedBufferAttribute(new Float32Array(n), 1); geo.setAttribute('aA', a);
+    m.count = 0; m.visible = false; m.frustumCulled = false; m.renderOrder = order; scene.add(m); return m;
+  };
+  const mk = { n: 0, i: 0, age: new Float32Array(MARKS), prev: [null, null], acc: 0 };
+  const marks = MARKS ? fxMesh(MARKS, new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), skidMat, 1) : null;
+  const pf = { i: 0, live: 0, acc: 0, age: new Float32Array(PUFFS), x: new Float32Array(PUFFS), y: new Float32Array(PUFFS), z: new Float32Array(PUFFS), vx: new Float32Array(PUFFS), vy: new Float32Array(PUFFS), vz: new Float32Array(PUFFS), sz: new Float32Array(PUFFS) };
+  const puffs = PUFFS ? fxMesh(PUFFS, new THREE.PlaneGeometry(1, 1), smokeMat, 3) : null;
+  function effects(dt) {
+    if (!marks) return;
+    const sp = Math.hypot(S.vx, S.vz), sh = Math.sin(S.h), ch = Math.cos(S.h), vl = -S.vx * ch + S.vz * sh, grounded = !onFoot && !S.air && S.y < 0.15;
+    const slide = grounded && sp > 3.5 && ((input.hb && sp > 4) || Math.abs(vl) > 3.2), smoky = grounded && ((input.hb && (sp > 3 || input.go)) || (Math.abs(vl) > 4.5 && sp > 5));
+    for (let w = 0; w < 2; w++) {
+      if (!slide) { mk.prev[w] = null; continue; }
+      const o = w ? 0.88 : -0.88, x = S.x - sh * 1.2 - ch * o, z = S.z - ch * 1.2 + sh * o, q = mk.prev[w];
+      if (!q) { mk.prev[w] = [x, z]; continue; }
+      const dx = x - q[0], dz = z - q[1], d = Math.hypot(dx, dz); if (d < 0.5) continue;
+      dummy.position.set((x + q[0]) / 2, S.y + 0.058, (z + q[1]) / 2); dummy.rotation.set(0, Math.atan2(dx, dz), 0); dummy.scale.set(0.26, 1, d + 0.1); dummy.updateMatrix();
+      marks.setMatrixAt(mk.i, dummy.matrix); mk.age[mk.i] = 0; marks.geometry.attributes.aA.setX(mk.i, 1); mk.i = (mk.i + 1) % MARKS; mk.n = Math.min(MARKS, mk.n + 1); mk.prev[w] = [x, z];
+      marks.count = mk.n; marks.visible = true; marks.instanceMatrix.needsUpdate = true; marks.geometry.attributes.aA.needsUpdate = true;
+    }
+    if (mk.n && tick % 3 === 0) {
+      const a = marks.geometry.attributes.aA; for (let k = 0; k < mk.n; k++) { mk.age[k] += dt * 3; a.setX(k, Math.max(0, 1 - mk.age[k] / MARK_LIFE)); } a.needsUpdate = true;
+    }
+    if (!puffs) return;
+    pf.acc += dt * (smoky ? PUFFS / PUFF_LIFE * (0.6 + 0.4 * Math.min(1, sp / 8)) : 0);
+    while (pf.acc >= 1) {
+      pf.acc -= 1; const k = pf.i, o = (k & 1 ? 0.88 : -0.88); pf.i = (k + 1) % PUFFS;
+      pf.age[k] = 0.0001; pf.x[k] = S.x - sh * 1.3 - ch * o; pf.z[k] = S.z - ch * 1.3 + sh * o; pf.y[k] = S.y + 0.25;
+      pf.vx[k] = S.vx * 0.35 + (Math.random() - 0.5) * 1.2; pf.vz[k] = S.vz * 0.35 + (Math.random() - 0.5) * 1.2; pf.vy[k] = 0.5 + Math.random() * 0.7; pf.sz[k] = 0.7 + Math.random() * 0.5;
+    }
+    const a = puffs.geometry.attributes.aA; let live = 0;
+    for (let k = 0; k < PUFFS; k++) {
+      if (pf.age[k] <= 0) { continue; }
+      pf.age[k] += dt; const u = pf.age[k] / PUFF_LIFE;
+      if (u >= 1) { pf.age[k] = 0; a.setX(k, 0); dummy.scale.set(0, 0, 0); dummy.updateMatrix(); puffs.setMatrixAt(k, dummy.matrix); continue; }
+      pf.x[k] += pf.vx[k] * dt; pf.y[k] += pf.vy[k] * dt; pf.z[k] += pf.vz[k] * dt; pf.vx[k] *= 1 - dt * 1.5; pf.vz[k] *= 1 - dt * 1.5; live++;
+      dummy.position.set(pf.x[k], pf.y[k], pf.z[k]); dummy.quaternion.copy(camera.quaternion); dummy.scale.setScalar(pf.sz[k] * (1 + 2.2 * u)); dummy.updateMatrix();
+      puffs.setMatrixAt(k, dummy.matrix); a.setX(k, Math.pow(1 - u, 1.3) * Math.min(1, u * 8));
+    }
+    puffs.count = PUFFS; pf.live = live; puffs.visible = live > 0; puffs.instanceMatrix.needsUpdate = true; a.needsUpdate = true;
+  }
+  // Orbit camera. On foot yaw is absolute; in the car it is an offset from the chase heading (ch). idle counts seconds since the last drag.
+  const cam = { yaw: Math.PI / 2, pitch: 0.22, ch: 0, off: 0, poff: 0, idle: 9 };
+  let shake = 0;
   let mode = 'walk', t0 = performance.now(), near = null, disposed = false, raf = 0, last = t0, speedShown = -1, frames = 0, ms = 0, spin = 0, rms = 0, roll = 0, fov = 60;
-  const camPos = new THREE.Vector3(S.x - 1, 26, OZ + 6), camLook = new THREE.Vector3(S.x + 2, 6, S.z - 1);
-  const want = new THREE.Vector3(), wantLook = new THREE.Vector3();
+  let paused = false, wp = null, route = null, rt = 0, remShown = -1, pinned = -1, tick = 0;
+  const camPos = new THREE.Vector3(S.x - 1, 26, ZE + 6), camLook = new THREE.Vector3(S.x + 2, 6, S.z - 1);
+  const want = new THREE.Vector3(), wantLook = new THREE.Vector3(), dummy = new THREE.Object3D();
 
   function resize() {
     const w = canvas.clientWidth || window.innerWidth, h = canvas.clientHeight || window.innerHeight;
@@ -285,89 +467,353 @@ export function createOutside({ canvas, level, signs, onNear, onMode, onSpeed })
   }
   resize(); window.addEventListener('resize', resize);
 
-  function collide() {
+  // Pushes a circle (the car, a person) out of every collider. Returns the closing speed of the hardest hit.
+  // Cars (car = true) lose the normal speed, keep most of the tangential speed and rebound only a little (15 %, capped at 0.6 m/s).
+  const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  function collide(st = S, R = CAR_R, kb = 1, damp = 1, car = false) {
+    let hit = 0;
     for (const b of colliders) {
-      const cx = Math.max(b.minX, Math.min(S.x, b.maxX)), cz = Math.max(b.minZ, Math.min(S.z, b.maxZ));
-      const dx = S.x - cx, dz = S.z - cz, d2 = dx * dx + dz * dz;
-      if (d2 >= CAR_R * CAR_R) continue;
+      const cx = Math.max(b.minX, Math.min(st.x, b.maxX)), cz = Math.max(b.minZ, Math.min(st.z, b.maxZ));
+      const dx = st.x - cx, dz = st.z - cz, d2 = dx * dx + dz * dz;
+      if (d2 >= R * R) continue;
       let n;
-      if (d2 > 1e-6) { const d = Math.sqrt(d2); n = [dx / d, dz / d]; S.x = cx + n[0] * CAR_R; S.z = cz + n[1] * CAR_R; }
+      if (d2 > 1e-6) { const d = Math.sqrt(d2); n = [dx / d, dz / d]; st.x = cx + n[0] * R; st.z = cz + n[1] * R; }
       else { // centre inside the box: push out through the nearest face
-        const g = [[S.x - b.minX, -1, 0], [b.maxX - S.x, 1, 0], [S.z - b.minZ, 0, -1], [b.maxZ - S.z, 0, 1]].sort((p, q) => p[0] - q[0])[0];
-        n = [g[1], g[2]]; S.x += n[0] * (g[0] + CAR_R); S.z += n[1] * (g[0] + CAR_R);
+        const g = [[st.x - b.minX, -1, 0], [b.maxX - st.x, 1, 0], [st.z - b.minZ, 0, -1], [b.maxZ - st.z, 0, 1]].sort((p, q) => p[0] - q[0])[0];
+        n = [g[1], g[2]]; st.x += n[0] * (g[0] + R); st.z += n[1] * (g[0] + R);
       }
-      const vn = S.vx * n[0] + S.vz * n[1];
-      if (vn < 0) { S.vx -= 1.5 * vn * n[0]; S.vz -= 1.5 * vn * n[1]; S.vx *= 0.7; S.vz *= 0.7; }
+      if (car) { st.wx = n[0]; st.wz = n[1]; st.wallT = 0.15; }
+      const vn = st.vx * n[0] + st.vz * n[1];
+      if (vn < 0) {
+        if (car) {
+          const sp = Math.hypot(st.vx, st.vz) || 1, e = Math.min(0.15 * -vn, 0.6), keep = 1 - 0.35 * (-vn / sp);
+          st.vx = (st.vx - vn * n[0]) * keep + e * n[0]; st.vz = (st.vz - vn * n[1]) * keep + e * n[1]; hit = Math.max(hit, -vn);
+          if (b.maxX - b.minX < 2 && b.maxZ - b.minZ < 2) { // a pole or post: a glancing or head-on hit rolls off to the nearer side instead of sticking
+            const tx = -n[1], tz = n[0], vt0 = st.vx * tx + st.vz * tz, sd = Math.abs(vt0) > 0.3 ? Math.sign(vt0) : Math.sign((st.x - (b.minX + b.maxX) / 2) * tx + (st.z - (b.minZ + b.maxZ) / 2) * tz) || 1, vt = vt0 * sd, want = Math.min(2.4, 1.6 + 0.1 * -vn);
+            if (vt < want) { st.vx += (want - vt) * tx * sd; st.vz += (want - vt) * tz * sd; }
+          }
+          if (st.h !== undefined && Math.hypot(st.vx, st.vz) > 1.5) st.h += wrap(Math.atan2(st.vx, st.vz) - st.h) * 0.3; // a glancing hit swings the nose along the wall
+        } else { st.vx -= kb * vn * n[0]; st.vz -= kb * vn * n[1]; st.vx *= damp; st.vz *= damp; }
+      }
     }
+    return hit;
   }
 
+  // The car. Forward speed: strong pull off the line, easing to about 17.6 m/s (63 km/h). Steering is capped by lateral grip,
+  // so the turning circle grows with speed. Velocity is kept in the world frame across the turn and only its sideways part
+  // fades (fast when gripping, slowly under the handbrake), which is what lets the car slide.
+  const CAR_TOP = 17.6, CAR_A = 6.3, CAR_REV = 6;
   function sim(dt) {
-    const fx = Math.sin(S.h), fz = Math.cos(S.h), rx = -Math.cos(S.h), rz = Math.sin(S.h);
-    let vf = S.vx * fx + S.vz * fz, vl = S.vx * rx + S.vz * rz;
-    if (input.go) vf += 15 * dt * (1 - Math.max(0, vf) / 26);
-    if (input.brake) vf += (vf > 0.5 ? -30 : -9) * dt;
-    if (!input.go && !input.brake) vf -= Math.sign(vf) * Math.min(Math.abs(vf), 5 * dt);
-    vf = Math.max(-8, vf);
-    vl *= Math.exp(-4.5 * dt); // gentle drift: sideways speed fades rather than vanishing
-    S.steer += ((input.left - input.right) - S.steer) * Math.min(1, dt * 8);
-    S.h += S.steer * 2.1 * Math.min(1, Math.abs(vf) / 7) * Math.sign(vf || 1) * dt;
-    S.vx = Math.sin(S.h) * vf - Math.cos(S.h) * vl; S.vz = Math.cos(S.h) * vf + Math.sin(S.h) * vl;
-    S.x += S.vx * dt; S.z += S.vz * dt; collide();
+    const fx = Math.sin(S.h), fz = Math.cos(S.h), rx = -Math.cos(S.h), rz = Math.sin(S.h), hb = !!input.hb;
+    let vf = S.vx * fx + S.vz * fz;
+    const vl = S.vx * rx + S.vz * rz;
+    if (input.go) vf += (vf < -0.3 ? 30 : CAR_A * (1 - (vf / CAR_TOP) ** 2)) * dt;
+    else if (input.brake) vf += (vf > 0.5 ? -30 : -9 * (1 + vf / CAR_REV)) * dt;
+    else if (vf) vf -= Math.sign(vf) * Math.min(Math.abs(vf), (1.5 + 0.006 * vf * vf) * dt);
+    if (hb && vf) vf -= Math.sign(vf) * Math.min(Math.abs(vf), 6 * dt);
+    vf = Math.max(-CAR_REV, vf);
+    const wx = vf * fx + vl * rx, wz = vf * fz + vl * rz;
+    const tgt = input.left - input.right; S.steer += (tgt - S.steer) * Math.min(1, dt * (tgt ? 7 : 10));
+    const av = Math.abs(vf), wmax = Math.min(av / 4, 18 / Math.max(av, 0.1)); // radius >= 4 m, lateral acceleration <= 18 m/s^2
+    let dh = S.steer * wmax * (hb ? 1.45 : 1) * (vf < 0 ? -1 : 1) * dt;
+    // Steering into a wall must not turn the nose square onto it (that kills all sliding speed): past ~30 degrees the turn stops.
+    if (S.wallT > 0) {
+      S.wallT -= dt; const sg = vf < 0 ? -1 : 1, into = sg * (Math.sin(S.h) * S.wx + Math.cos(S.h) * S.wz), into2 = sg * (Math.sin(S.h + dh) * S.wx + Math.cos(S.h + dh) * S.wz);
+      if (into2 < into && into2 < -0.5) dh = 0;
+    }
+    S.h += dh;
+    const f2x = Math.sin(S.h), f2z = Math.cos(S.h), r2x = -Math.cos(S.h), r2z = Math.sin(S.h);
+    const vf2 = wx * f2x + wz * f2z, vl2 = (wx * r2x + wz * r2z) * Math.exp(-(hb ? 1.7 : 9) * dt);
+    S.vx = vf2 * f2x + vl2 * r2x; S.vz = vf2 * f2z + vl2 * r2z;
+    S.x += S.vx * dt; S.z += S.vz * dt;
+    const imp = Math.max(collide(S, CAR_R, 1, 1, true), veh.bump(S));
+    S.impact = imp; if (imp > 2) audio.thud(imp); if (imp > 8) shake = Math.max(shake, Math.min(0.5, 0.12 + imp * 0.02));
+    // Height: the car follows a ramp up, leaves the top edge with the speed it was climbing at, and lands under gravity.
+    const g = rampHeight(S.x, S.z);
+    if (S.air) {
+      S.vy -= 12 * dt; S.y += S.vy * dt; airT += dt;
+      if (S.y <= g) { S.y = g; S.air = false; S.vy = 0; lastAir = airT; if (airT >= 0.5) { bestAir = Math.max(bestAir, airT); onStunt?.(airT, bestAir); } }
+    } else if (S.y - g > 0.35) { S.air = true; S.vy = Math.min(9, Math.max(0, riseV)); airT = 0; }
+    else { const y0 = S.y; S.y = g > S.y ? Math.min(g, S.y + 12 * dt) : g; riseV = S.y > y0 ? (S.y - y0) / dt : 0; }
+  }
+
+  // Camera on foot: the fraction (0..1) of the way from the head to the wanted camera spot before it would be inside a building.
+  const bigBoxes = colliders.filter((b) => b.maxX - b.minX > 4 || b.maxZ - b.minZ > 4);
+  function clipCam(sx, sz, ex, ez) {
+    let t = 1; const dx = ex - sx, dz = ez - sz;
+    for (const b of bigBoxes) {
+      if (sx > b.minX && sx < b.maxX && sz > b.minZ && sz < b.maxZ) continue;
+      let t0 = 0, t1 = 1;
+      for (const [o, d, lo, hi] of [[sx, dx, b.minX, b.maxX], [sz, dz, b.minZ, b.maxZ]]) {
+        if (Math.abs(d) < 1e-9) { if (o < lo || o > hi) { t0 = 2; break; } continue; }
+        let a = (lo - o) / d, c = (hi - o) / d; if (a > c) [a, c] = [c, a]; t0 = Math.max(t0, a); t1 = Math.min(t1, c);
+      }
+      if (t0 <= t1 && t0 < t) t = t0;
+    }
+    return Math.max(0.2, t - 0.06);
+  }
+
+  // On foot: W/S/A/D (or the stick) move relative to the camera and the character turns to face where it goes. Walk 1.6 m/s, run 4.5 m/s.
+  // While getting into a car (trans) the character walks to the driver door by itself.
+  const WALK = 1.6, RUN = 4.5;
+  function simFoot(dt) {
+    if (trans) {
+      const k = 1 - Math.exp(-dt / 0.07);
+      if (trans.phase === 'walk') {
+        const q = trans.path[trans.i], dx = q[0] - W.x, dz = q[1] - W.z, d = Math.hypot(dx, dz);
+        if (d < 0.3) { if (trans.i < trans.path.length - 1) trans.i++; else { trans.phase = 'turn'; trans.t2 = 0; actor?.play('Interact'); } }
+        else { W.vx += (dx / d * 3.2 - W.vx) * k; W.vz += (dz / d * 3.2 - W.vz) * k; W.h += wrap(Math.atan2(dx, dz) - W.h) * Math.min(1, dt * 14); }
+      } else {
+        W.vx -= W.vx * k; W.vz -= W.vz * k; trans.t2 += dt; W.h += wrap(Math.atan2(trans.v.x - W.x, trans.v.z - W.z) - W.h) * Math.min(1, dt * 10);
+        if (trans.t2 > 0.5) { enterCar(trans.v); return; }
+      }
+      W.x += W.vx * dt; W.z += W.vz * dt; W.sp = Math.hypot(W.vx, W.vz); W.y = rampHeight(W.x, W.z); actor?.update(dt, W.sp); return;
+    }
+    const analog = !!(input.ax || input.ay);
+    let ix = analog ? input.ax : input.right - input.left, iy = analog ? input.ay : input.go - input.brake;
+    let mag = Math.hypot(ix, iy); if (mag > 1) { ix /= mag; iy /= mag; mag = 1; }
+    if (mag < 0.12) mag = 0;
+    const sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw);
+    const dx = sy * iy - cy * ix, dz = cy * iy + sy * ix; // forward (sy, cy) and right (-cy, sy) of the camera
+    const run = mag > 0 && (analog ? mag > 0.85 : !!input.run), spd = mag === 0 ? 0 : run ? RUN : WALK * (analog ? Math.min(1, mag / 0.45) : 1);
+    const dl = Math.hypot(dx, dz) || 1, k = 1 - Math.exp(-dt / 0.07);
+    W.vx += (dx / dl * spd - W.vx) * k; W.vz += (dz / dl * spd - W.vz) * k;
+    if (mag > 0) W.h += wrap(Math.atan2(dx, dz) - W.h) * Math.min(1, dt * 14);
+    W.x += W.vx * dt; W.z += W.vz * dt;
+    collide(W, 0.38, 1, 1); veh.pushOut(W, 0.38, 1, 1);
+    W.sp = Math.hypot(W.vx, W.vz); W.y = rampHeight(W.x, W.z);
+    actor?.update(dt, W.sp);
+  }
+  const pedCollide = (p, R) => collide(p, R, 1, 1);
+  function stepWorld(dt) {
+    if (trans) {
+      trans.t += dt;
+      if (trans.jack && !trans.drv && trans.t > 0.25 && peds) { trans.drv = peds.spawnDriver(trans.v, W) || true; }
+      if (trans.t > 4) enterCar(trans.v);
+    }
+    if (onFoot) simFoot(dt); else { sim(dt); play.update(dt, S, () => audio.clunk()); }
+    veh.step(dt, onFoot ? null : S, onFoot ? W : null);
+    peds?.update(dt, F, onFoot ? null : S, veh.moving());
+  }
+  function enterCar(v) {
+    if (v.role === 'traffic') { veh.jack(v); onCarjack?.(); }
+    Object.assign(S, { x: v.x, z: v.z, h: v.h, vx: 0, vz: 0, steer: 0, y: 0, vy: 0, air: false });
+    v.driven = true; if (v.role !== 'own') veh.park(v); v.driven = true; driven = v;
+    C.body.color.set(v.color); C.body.emissive.set(v.color).multiplyScalar(0.45);
+    car.visible = true; if (actor) actor.holder.visible = false;
+    if (actor) audio.door();
+    onFoot = false; F = S; trans = null; pitch = 0; cam.ch = v.h; cam.off = 0; cam.poff = 0; onRide?.({ onFoot: false, hint: 'exit' }); rideKey = 'false|exit'; hint = 'exit';
+  }
+  const free = (x, z) => Math.abs(x) < XE - 1 && Math.abs(z) < ZE - 1 && !colliders.some((b) => x > b.minX - 0.45 && x < b.maxX + 0.45 && z > b.minZ - 0.45 && z < b.maxZ + 0.45) && !veh.list.some((q) => !q.driven && Math.hypot(q.x - x, q.z - z) < 1.9);
+  const NEAR_CAR = 3; // F reaches a car whose middle is within 3 m
+  function exitCar() {
+    if (!actor || S.y > 0.3) return false;
+    if (Math.hypot(S.vx, S.vz) > 7) { onToast?.('Slow down to get out'); return false; }
+    const rx = -Math.cos(S.h), rz = Math.sin(S.h), fx = Math.sin(S.h), fz = Math.cos(S.h);
+    // Driver side (the left) first, then the other side, the ends, then a widening ring until something is free.
+    const spots = [[-2.1, 0], [-2.1, 2.4], [-2.1, -2.4], [2.1, 0], [2.1, 2.4], [2.1, -2.4], [0, -3.6], [0, 3.6], [-3.4, 0], [3.4, 0]];
+    for (let r = 2.6; r <= 6; r += 0.8) for (let a = 0; a < 16; a++) spots.push([-Math.cos(a * Math.PI / 8) * r, Math.sin(a * Math.PI / 8) * r]);
+    let q = spots.map(([a, b]) => [S.x + rx * a + fx * b, S.z + rz * a + fz * b]).find(([x, z]) => free(x, z)); if (!q) q = [S.x - rx * 2.1, S.z - rz * 2.1];
+    Object.assign(W, { x: q[0], z: q[1], h: S.h, vx: 0, vz: 0, sp: 0, y: 0 });
+    const v = driven; v.x = S.x; v.z = S.z; v.h = S.h; v.driven = false; driven = null;
+    S.vx = S.vz = 0; S.steer = 0; car.visible = false; actor.holder.visible = true; onFoot = true; F = W; rideKey = ''; actor.busy = 0; cam.yaw = S.h; cam.pitch = 0.22; cam.idle = 9;
+    audio.door();
+    return true;
+  }
+  // F: get out of the car, or get into the nearest one. The character walks to the driver door first. A traffic car is carjacked: its driver steps out and runs.
+  function carAction() {
+    if (mode !== 'drive' || paused || trans || !actor) return false;
+    if (!onFoot) return exitCar();
+    const v = veh.nearest(W.x, W.z, NEAR_CAR); if (!v) return false;
+    const fx = Math.sin(v.h), fz = Math.cos(v.h), lx = Math.cos(v.h), lz = -Math.sin(v.h), door = [v.x + lx * 1.5, v.z + lz * 1.5];
+    const side = (W.x - v.x) * lx + (W.z - v.z) * lz, sg = (W.x - v.x) * fx + (W.z - v.z) * fz < 0 ? -1 : 1;
+    const path = side > -0.3 ? [door] : [[v.x + fx * sg * 3.4 + lx * 1.5, v.z + fz * sg * 3.4 + lz * 1.5], door];
+    trans = { t: 0, v, jack: v.role === 'traffic', drv: null, path, i: 0, phase: 'walk', t2: 0 };
+    if (trans.jack) { v.jacked = true; v.v = 0; }
+    return true;
+  }
+  // Characters load after the street is up, from public/outside/chars. If they fail, the player simply starts in the car.
+  Promise.all([import('./characters.js'), import('./people.js')]).then(async ([ch, pe]) => {
+    cast = await ch.loadCast(ch.CAST[lv]); if (disposed) return;
+    actor = new ch.Actor(cast, ch.PLAYER, { height: 1.78 }); actor.holder.visible = onFoot; scene.add(actor.holder);
+    peds = pe.createPeds({ scene, cast, level: lv, collide: pedCollide, r: rand(97) }); peds.scatter(W, 14, 70);
+    if (mode === 'drive' && !driven && !onFoot) { /* started in the car before the characters arrived */ }
+  }).catch((e) => { loadErr = String(e); console.warn('outside characters failed', e); });
+
+  // Waypoint and route. The route is the shortest road path from the car; it is rebuilt when the car leaves it.
+  function buildRoute() {
+    if (!wp) { route = null; chevAll = []; ribbons.forEach((q) => { q.visible = false; }); marker.visible = false; pin.visible = false; updateChevrons(0); return; }
+    const pts = findRoute({ x: F.x, z: F.z }, wp); route = { pts, total: pathLen(pts) }; layoutChevrons();
+    ribbons.forEach((q) => { q.geometry.dispose(); q.geometry = ribbonGeo(pts, q.userData.hw, 0.07); q.visible = pts.length > 1; });
+    marker.position.set(wp.x, 4, wp.z); marker.visible = true; pin.position.x = wp.x; pin.position.z = wp.z; pin.visible = true; updateChevrons(0);
+  }
+  function report(force) {
+    if (!wp || !route) { if (remShown !== -1) { remShown = -1; onRoute?.(null); } return; }
+    const pr = nearestOnPath(route.pts, F.x, F.z), rem = Math.round(Math.max(0, route.total - pr.along) / 5) * 5, turn = nextTurn(route.pts, pr.along), key = rem + (turn ? turn.type + turn.dist : '');
+    updateChevrons(pr.along);
+    if (force || key !== remShown) { remShown = key; onRoute?.({ remaining: rem, turn, idx: wp.d, name: wp.d != null ? destName(wp.d) : null }); }
+  }
+  const placeObjs = PLACES.map((p) => ({ place: true, id: p.id, title: p.name }));
+  const nearObj = (k) => (k < ND ? signs[k] : placeObjs[k - ND]);
+  const destName = (k) => (k < ND ? signs[k]?.title : PLACES[k - ND].name);
+  function setWaypoint(x, z, d = null) {
+    const q = d != null && DESTS[d] ? { x: DESTS[d].tx, z: DESTS[d].tz } : snap(x, z);
+    wp = { x: q.x, z: q.z, d: d != null && DESTS[d] ? d : null }; buildRoute(); report(true); return { ...wp };
+  }
+  function clearWaypoint() { wp = null; buildRoute(); report(true); }
+  function arrive() {
+    const d = wp.d; clearWaypoint();
+    if (d != null && nearObj(d)) { pinned = d; near = nearObj(d); onNear(near); }
   }
 
   const tailOff = new THREE.Color('#c4261a'), tailOn = new THREE.Color('#ff5a30');
   function frame(now) {
     if (disposed) return;
     raf = requestAnimationFrame(frame);
-    const dt = Math.min(0.05, (now - last) / 1000); last = now;
-    if (mode === 'drive') { frames++; ms += dt * 1000; sim(dt); }
-    car.position.set(S.x, 0, S.z); car.rotation.y = S.h;
-    const spd = Math.hypot(S.vx, S.vz), vf = S.vx * Math.sin(S.h) + S.vz * Math.cos(S.h), braking = mode === 'drive' && input.brake && vf > 0.5;
+    const dt = Math.min(0.05, (now - last) / 1000); last = now; tick++;
+    if (mode === 'drive' && !paused) { frames++; ms += dt * 1000; stepWorld(dt); effects(dt); } else veh.step(0, onFoot ? null : S, onFoot ? W : null);
+    car.position.set(S.x, S.y, S.z); car.rotation.y = S.h;
+    if (actor) { actor.holder.position.set(W.x, W.y, W.z); actor.holder.rotation.y = W.h; }
+    { const sp0 = Math.hypot(S.vx, S.vz), want0 = S.air ? -Math.atan2(S.vy, Math.max(sp0, 6)) * 0.7 : (S.y > 0.05 && S.y < RAMP_TOP && !S.air ? -Math.atan(RAMP_SLOPE) : 0); pitch += (want0 - pitch) * Math.min(1, dt * 10); car.rotation.x = pitch; }
+    const spd = Math.hypot(S.vx, S.vz), vf = S.vx * Math.sin(S.h) + S.vz * Math.cos(S.h), braking = mode === 'drive' && input.brake && vf > 0.5, lit = braking || (mode === 'drive' && vf < -0.5); // brake or reverse lights
     spin += vf * dt / 0.36; C.spin.forEach((w) => { w.rotation.x = spin; });
     C.steer.forEach((p) => { p.rotation.y = S.steer * 0.45; });
     roll += (-S.steer * Math.min(1, spd / 14) * 0.05 - roll) * Math.min(1, dt * 6); C.rig.rotation.z = roll;
     C.rig.rotation.x += ((braking ? 0.025 : 0) - C.rig.rotation.x) * Math.min(1, dt * 8);
-    C.tail.color.copy(braking ? tailOn : tailOff); rear.material.opacity = braking ? 0.6 : 0.18;
+    C.tail.color.copy(lit ? tailOn : tailOff); rear.material.opacity = lit ? 0.6 : 0.18;
+    carU.value.set(F.x, 0, F.z);
+    audio.update({ sp: spd, top: CAR_TOP, throttle: input.go ? 1 : 0, slip: S.vx * -Math.cos(S.h) + S.vz * Math.sin(S.h), hb: !!input.hb, inCar: !onFoot, live: mode === 'drive' && !paused });
+    if (onFoot && mode === 'drive' && !paused) audio.foot(actor, W.sp > 0.3);
+    if (wp) { marker.rotation.y += dt * 1.6; marker.position.y = 4 + Math.sin(now / 400) * 0.4; ribTex.offset.x -= dt * 0.9; }
     if (mode === 'drive') {
-      const k = 1 - Math.exp(-dt * 3.4), fx = Math.sin(S.h), fz = Math.cos(S.h);
-      want.set(S.x - fx * 7.2, 3.1 + spd * 0.03, S.z - fz * 7.2); wantLook.set(S.x + fx * 5, 1.0, S.z + fz * 5);
-      camPos.lerp(want, k); camLook.lerp(wantLook, Math.min(1, k * 1.4));
-      const tf = 60 + 9 * Math.min(1, spd / 26); fov += (tf - fov) * Math.min(1, dt * 3);
+      const k = 1 - Math.exp(-dt * 3.4), fx = Math.sin(F.h), fz = Math.cos(F.h), fspd = Math.hypot(F.vx, F.vz);
+      const tall = Math.min(1, Math.max(0, (1.1 - camera.aspect) / 0.6)); // portrait phones: pull the camera back and up
+      let tf; cam.idle += dt;
+      if (onFoot) {
+        // After ~2 s without a drag the camera eases back behind a walking player (not when they walk toward it).
+        if (cam.idle > 2 && W.sp > 0.8) { const dd = wrap(W.h - cam.yaw); if (Math.abs(dd) < 1.9) cam.yaw += dd * (1 - Math.exp(-dt * 2.5)); }
+        const d = 4.2 + 2.6 * tall, cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch), sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw);
+        const t = clipCam(F.x, F.z, F.x - sy * d * cp, F.z - cy * d * cp);
+        want.set(F.x - sy * d * cp * t, Math.max(0.6, 1.3 + W.y + d * sp * t + 0.5 * (1 - t) + 1.2 * tall), F.z - cy * d * cp * t); wantLook.set(F.x + sy * 0.8, 1.3 + W.y, F.z + cy * 0.8);
+        const kk = 1 - Math.exp(-dt * 9); camPos.lerp(want, kk); camLook.lerp(wantLook, kk); tf = 60 + 3 * Math.min(1, fspd / 4.5);
+      } else {
+        // Chase camera: the heading it follows lags the car a little, it looks into the turn, and a drag swings it round and back after ~1.5 s.
+        cam.ch += wrap(S.h - cam.ch) * (1 - Math.exp(-dt * 4.5));
+        if (cam.idle > 1.5) { const q = Math.exp(-dt * 3); cam.off *= q; cam.poff *= q; }
+        const yaw = cam.ch + cam.off, dist = 7.2 + 4.8 * tall, sy = Math.sin(yaw), cy = Math.cos(yaw);
+        want.set(S.x - sy * dist, 3.1 + 2.2 * tall + fspd * 0.03 + cam.poff * 5 + Math.min(S.y * 0.3, 0.6), S.z - cy * dist);
+        wantLook.set(S.x + fx * (5 + 3 * tall) + Math.cos(S.h) * S.steer * 2.2, 1.0, S.z + fz * (5 + 3 * tall) - Math.sin(S.h) * S.steer * 2.2);
+        const kk = 1 - Math.exp(-dt * 7); camPos.lerp(want, kk); camLook.lerp(wantLook, Math.min(1, kk * 1.4)); tf = 60 + 6 * Math.min(1, fspd / CAR_TOP);
+      }
+      fov += (tf - fov) * Math.min(1, dt * 3);
       if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
-      // The card is for the nearest sign that is ahead of the car, roughly in view; it clears once the sign is passed.
-      let best = null, bd = 22 * 22;
-      for (const p of signPos) {
-        const dx = p.x - S.x, dz = p.z - S.z, d2 = dx * dx + dz * dz, ahead = dx * fx + dz * fz, side = Math.abs(dx * fz - dz * fx);
-        if (ahead > 1.5 && side < 11 && d2 < bd) { bd = d2; best = p.sign; }
+      const spd = fspd;
+      // The prompt is for the district the player is in, or the one they were sent to. Nothing is shown for signs seen on the way.
+      let inD = -1; for (const p of signPos) { const D = DISTRICTS[p.k]; if (Math.abs(F.x - D.cx) < B / 2 + 3 && Math.abs(F.z - D.cz) < B / 2 + 3) inD = p.k; }
+      let best = null;
+      const ref = (k) => (k < ND ? [DISTRICTS[k].cx, DISTRICTS[k].cz, 45] : [DESTS[k].tx, DESTS[k].tz, 22]);
+      if (pinned >= 0 && Math.hypot(F.x - ref(pinned)[0], F.z - ref(pinned)[1]) < ref(pinned)[2]) best = nearObj(pinned);
+      else {
+        pinned = -1; if (inD >= 0) best = signs[inD];
+        else if (spd < 5) PLACES.forEach((q, j) => { if (!best && Math.hypot(F.x - q.tx, F.z - q.tz) < 9) best = placeObjs[j]; });
       }
       if (best !== near) { near = best; onNear(near); }
       const sp = Math.round(spd * 3.6); if (sp !== speedShown) { speedShown = sp; onSpeed?.(sp); }
+      if (wp && route) {
+        if (Math.hypot(F.x - wp.x, F.z - wp.z) < 10) arrive();
+        else if ((rt += dt) > 0.25) { rt = 0; if (nearestOnPath(route.pts, F.x, F.z).d > 9) buildRoute(); report(); }
+      }
+      // What F would do right now: get in, take a traffic car, or get out.
+      let h2 = null;
+      if (!trans && !paused) { if (onFoot) { const v = actor ? veh.nearest(W.x, W.z, NEAR_CAR) : null; h2 = v ? (v.role === 'traffic' ? 'jack' : 'enter') : null; } else if (actor) h2 = 'exit'; }
+      const key = `${onFoot}|${h2}`; if (key !== rideKey) { rideKey = key; hint = h2; onRide?.({ onFoot, hint: h2 }); }
     } else {
       // The camera glides out of the window and down to the kerb beside the car.
       const e = Math.min(1, (now - t0) / 2400), k = e * e * (3 - 2 * e);
-      camPos.set(THREE.MathUtils.lerp(S.x - 1, S.x - 7, k), THREE.MathUtils.lerp(26, 2.4, k), THREE.MathUtils.lerp(OZ + 6, OZ - 0.6, k));
+      camPos.set(THREE.MathUtils.lerp(S.x - 1, S.x - 7, k), THREE.MathUtils.lerp(26, 2.4, k), THREE.MathUtils.lerp(ZE + 6, ZE - 0.6, k));
       camLook.set(S.x + 2, THREE.MathUtils.lerp(6, 0.9, k), THREE.MathUtils.lerp(S.z - 1, S.z, k));
     }
-    camera.position.copy(camPos); camera.lookAt(camLook); sky.position.copy(camPos);
-    if (high) {
-      const sorted = lampPos.map(([x, z]) => [(x - S.x) ** 2 + (z - S.z) ** 2, x, z]).sort((a, b) => a[0] - b[0]);
-      lights.forEach((l, n) => l.position.set(sorted[n][1], 6, sorted[n][2]));
-      streaks.forEach((m) => { const [bx0, bz0] = m.userData.b, dx = camPos.x - bx0, dz = camPos.z - bz0, d = Math.hypot(dx, dz) || 1; m.rotation.y = Math.atan2(dx, dz); m.position.set(bx0 + dx / d * 5.5, 0.06, bz0 + dz / d * 5.5); });
+    shake *= Math.exp(-dt * 6); if (shake < 0.005) shake = 0;
+    camera.position.set(camPos.x + (Math.random() - 0.5) * shake, camPos.y + (Math.random() - 0.5) * shake, camPos.z + (Math.random() - 0.5) * shake); camera.lookAt(camLook); sky.position.copy(camPos);
+    lm.update(now); if (wp && route) updateChevrons(nearestOnPath(route.pts, F.x, F.z).along);
+    if (beamMatRef) { // up close the additive beam would blow out the view, so it thins out near the camera
+      let dn = 1e9; for (const D of DISTRICTS) dn = Math.min(dn, Math.hypot(camPos.x - D.cx, camPos.z - D.cz));
+      beamMatRef.opacity = 0.12 + 0.88 * Math.min(1, Math.max(0, (dn - 6) / 30));
     }
-    const r0 = performance.now(); renderer.render(scene, camera); if (mode === 'drive') rms += performance.now() - r0;
+    if (high) {
+      if (tick % 4 === 0) {
+        const near4 = lampPos.map(([x, z]) => [(x - F.x) ** 2 + (z - F.z) ** 2, x, z]).sort((a, b) => a[0] - b[0]);
+        lights.forEach((l, n) => l.position.set(near4[n][1], 6, near4[n][2]));
+      }
+      lampPos.forEach(([lx, lz], n) => {
+        const dx = camPos.x - lx, dz = camPos.z - lz, d = Math.hypot(dx, dz) || 1;
+        dummy.position.set(lx + dx / d * 5.5, 0.06, lz + dz / d * 5.5); dummy.rotation.set(0, Math.atan2(dx, dz), 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); streaks.setMatrixAt(n, dummy.matrix);
+      });
+      streaks.instanceMatrix.needsUpdate = true;
+    }
+    const r0 = performance.now(); renderer.render(scene, camera); if (mode === 'drive' && !paused) rms += performance.now() - r0;
   }
   raf = requestAnimationFrame(frame);
 
   return {
     input,
     state: S,
-    drive() { if (mode === 'drive') return; mode = 'drive'; onMode('drive'); },
+    ...(TEST ? {
+      // Test hooks (window.__OUTSIDE_TEST__ must be set before the page loads).
+      actorRef() { return actor; },
+      // True when a person standing at (x, z) would be inside a building, post or car.
+      blocked: (x, z) => !free(x, z),
+      hideTraffic(on) { veh.hideTraffic(on); },
+      // Puts a pedestrian ahead of the driven car so it will be hit.
+      rigPedHit(scared) { const i = peds ? peds.rigHit(S, !!scared) : -1; return i; },
+      // Hands the player their own car.
+      ownCar() { if (!onFoot) exitCar(); if (trans || !actor) return false; Object.assign(W, { x: veh.ownV.x - 3, z: veh.ownV.z - 1, sp: 0 }); trans = null; enterCar(veh.ownV); return true; },
+      // Puts every pedestrian between dmin and dmax metres of (x, z).
+      gatherPeds(x, z, dmin = 8, dmax = 40) { peds?.scatter({ x, z }, dmin, dmax); },
+      agePropsForTest(sec) { play.ageAll(sec); },
+      honkCount: () => veh.honkCount(),
+      carjackToast() { onCarjack?.(); },
+      stagePed(i, x, z, dir, run) { return peds ? peds.stage(i, x, z, dir, run) : false; },
+      trafficInfo() { return veh.traffic().map((v) => ({ x: v.x, z: v.z, h: v.h, v: v.v, blk: v.blk, nh: v.nh, why: v.why, id: v.id, next: v.next, a: v.a, b: v.b })); },
+      putTraffic(i, x, z, h) { const v = veh.traffic()[i]; return v ? veh.putTraffic(v, x, z, h) : false; },
+    } : {}),
+    cam,
+    // Drag to look round: dx, dy in pixels.
+    look(dx, dy) { cam.idle = 0; if (onFoot) { cam.yaw -= dx * 0.006; cam.pitch = Math.max(-0.1, Math.min(1.1, cam.pitch + dy * 0.004)); } else { cam.off = Math.max(-3.2, Math.min(3.2, cam.off - dx * 0.006)); cam.poff = Math.max(-0.5, Math.min(1, cam.poff + dy * 0.004)); } },
+    shakeNow: () => shake,
+    walker: W,
+    focus: () => F,
+    drive() { audio.start(); if (mode === 'drive') return; mode = 'drive'; onMode('drive'); if (!actor) enterCar(veh.ownV); },
+    // F, or the on-screen button: get in, get out, or take over a traffic car.
+    carAction,
+    audio: { debug: () => audio.debug(), setMuted: (m) => audio.setMuted(m), muted: () => audio.muted(), start: () => audio.start() },
+    fxInfo() { return { marks: MARKS, puffs: PUFFS, marksLaid: mk.n, puffsLive: pf.live }; },
+    setPaused(v) { paused = !!v; if (paused) Object.keys(input).forEach((k) => { input[k] = 0; }); },
+    setWaypoint, clearWaypoint,
+    // Current route for the HUD and the walkthrough script.
+    routeInfo() {
+      if (!wp || !route) return { wp: null, pts: [], total: 0, along: 0, remaining: 0, off: 0 };
+      const pr = nearestOnPath(route.pts, F.x, F.z);
+      return { turn: nextTurn(route.pts, pr.along), wp: { ...wp }, pts: route.pts, total: route.total, along: pr.along, remaining: Math.max(0, route.total - pr.along), off: pr.d };
+    },
+    navDebug(hide) { if (hide) { chev.visible = false; pin.visible = false; } return { chevrons: chev.visible ? chev.count : 0, pin: pin.visible, pts: chevVis.map((q) => ({ ...q })), cam: { x: camPos.x, z: camPos.z } }; },
+    landmarkInfo() { return lm.info; },
+    propInfo() { return play.info(); },
+    playStats() { return { impact: S.impact, bestAir, lastAir, props: play.count, knocked: play.knockedCount() }; },
+    ride() { return { onFoot, hint, busy: !!trans, driven: driven ? driven.role : null, ready: !!actor, error: loadErr }; },
+    charInfo() { return { ready: !!actor, error: loadErr, player: actor ? { x: W.x, z: W.z, h: W.h, sp: W.sp, visible: actor.holder.visible, clip: actor.clip, id: actor.id } : null, peds: peds ? peds.info() : [], clips: cast ? Object.fromEntries(Object.entries(cast.clips).map(([g, m]) => [g, [...m.keys()]])) : {}, chars: cast ? [...cast.chars.keys()] : [] }; },
+    vehicleInfo() { return veh.info(); },
+    setCarColor: paintCar,
+    carColor() { return '#' + C.body.color.getHexString(); },
+    lampAt(n) { const q = lampPos[n]; return q ? { x: q[0], z: q[1] } : null; },
+    pathAt(s) { return route ? pointAt(route.pts, s) : null },
     // Average frame time while driving, for the walkthrough script.
-    stats() { return { rms, frames, ms, avgMs: frames ? ms / frames : 0, level: lv, pixelRatio: renderer.getPixelRatio(), lights: lights.length, lamps: lampPos.length }; },
+    stats() { return { fov: camera.fov, rms, frames, ms, avgMs: frames ? ms / frames : 0, level: lv, pixelRatio: renderer.getPixelRatio(), lights: lights.length, lamps: lampPos.length, calls: renderer.info.render.calls, peds: peds ? peds.peds.length : 0, traffic: veh.traffic().length, parked: veh.list.filter((v) => v.role === 'parked').length, tris: renderer.info.render.triangles, beams: low ? 0 : DISTRICTS.length }; },
     setPixelRatio(l) { lv = l; renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, PR_CEIL[l] || 1.1)); resize(); },
     dispose() {
-      disposed = true; cancelAnimationFrame(raf); window.removeEventListener('resize', resize);
+      disposed = true; audio.dispose(); skidMat.dispose(); smokeMat.dispose(); smokeTex.dispose(); cancelAnimationFrame(raf); window.removeEventListener('resize', resize);
       scene.traverse((o) => { o.geometry?.dispose?.(); const m = o.material; (Array.isArray(m) ? m : m ? [m] : []).forEach((q) => { q.map?.dispose?.(); q.emissiveMap?.dispose?.(); q.dispose(); }); });
+      peds?.dispose(); veh.dispose(); actor?.dispose();
       renderer.dispose(); renderer.forceContextLoss?.();
     },
   };

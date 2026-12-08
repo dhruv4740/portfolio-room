@@ -1,19 +1,65 @@
-// "Step outside": a night street below the window with a small car to drive.
+// "Step outside": a night city below the window with a small car to drive.
 // This whole folder is a lazy chunk (Scan.jsx imports it with React.lazy), so the room's startup is unchanged.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createOutside } from './outsideScene.js';
-import { experience, projects, projectSlugs } from '../content/index.js';
+import { isMuted } from './audio.js';
+import { drawMini, drawFull, mapToWorld, mapTransform } from './minimap.js';
+import { DISTRICTS, PLACES, DESTS, XE, ZE } from './city.js';
+import { experience, projects, projectSlugs, contact } from '../content/index.js';
 
 const TOUCH = () => typeof window !== 'undefined' && window.matchMedia?.('(pointer:coarse)').matches;
+const PREVIEWS = ['focuslock', 'expense', 'darksentinel'];
+const introSeen = () => { try { return sessionStorage.getItem('v3:outside-intro') === '1'; } catch { return false; } };
+const CAR_COLORS = [['Cream', '#f6e3b0'], ['Teal', '#2fb5a8'], ['Red', '#d6453a'], ['Blue', '#3f6fd8'], ['Violet', '#8a63d2']];
+const carIdx = () => { try { const n = parseInt(sessionStorage.getItem('v3:outside-car') || '0', 10); return n >= 0 && n < CAR_COLORS.length ? n : 0; } catch { return 0; } };
+// What each place says and does. Résumé and post office open a small card; the others act straight away.
+const PLACE_UI = {
+  resume: { key: 'see my résumé', btn: 'See my résumé', line: 'My résumé is one page.', links: () => [[contact.resume, 'Open résumé']] },
+  post: { key: 'visit the post office', btn: 'Visit the post office', line: 'Write to me here.', links: () => [[`mailto:${contact.email}`, contact.email]] },
+  ask: { key: 'ask about Dhruv', btn: 'Ask about Dhruv' },
+  garage: { key: 'change your car colour', btn: 'Change car colour' },
+  home: { key: 'go back inside', btn: 'Go back inside' },
+};
+const CAR_BTN = { enter: 'Get in', jack: 'Take this car', exit: 'Get out' };
+const CAR_KEY = { enter: 'Get in', jack: 'Take this car', exit: 'Get out' };
+const landscapeOk = () => { try { return sessionStorage.getItem('v3:outside-landscape-ok') === '1'; } catch { return false; } };
+// After a tap on Android/Chrome: full screen, then lock to landscape. iOS has no lock, so there only the prompt shows. Every call is guarded.
+async function tryLandscape() {
+  try { if (!document.fullscreenElement) await document.documentElement.requestFullscreen?.(); } catch { /* not allowed */ }
+  try { await screen.orientation?.lock?.('landscape'); } catch { /* not supported */ }
+}
+// Left-thumb joystick for walking. It writes the analog input; far out means run.
+function Stick({ api }) {
+  const base = useRef(null), knob = useRef(null), id = useRef(null);
+  const set = (e) => {
+    const r = base.current.getBoundingClientRect(), R = r.width / 2 - 14; let x = (e.clientX - (r.left + r.width / 2)) / R, y = (r.top + r.height / 2 - e.clientY) / R; const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; }
+    if (api.current) { api.current.input.ax = x; api.current.input.ay = y; } if (knob.current) knob.current.style.transform = `translate(${x * R}px, ${-y * R}px)`;
+  };
+  const end = () => { id.current = null; if (api.current) { api.current.input.ax = 0; api.current.input.ay = 0; } if (knob.current) knob.current.style.transform = 'none'; };
+  return (
+    <div ref={base} className="outside-stick" data-testid="outside-stick" role="group" aria-label="Move"
+      onPointerDown={(e) => { e.preventDefault(); id.current = e.pointerId; try { e.currentTarget.setPointerCapture?.(e.pointerId); } catch { /* synthetic pointer */ } set(e); }}
+      onPointerMove={(e) => { if (id.current === e.pointerId) set(e); }} onPointerUp={end} onPointerCancel={end} onContextMenu={(e) => e.preventDefault()}>
+      <span ref={knob} className="outside-knob" />
+    </div>
+  );
+}
 const levelNow = () => window.__perfGovernor?.getState?.().level || 'medium';
 
 function useSigns() {
   return useMemo(() => {
     const byId = Object.fromEntries(projects.map((p) => [p.id, p]));
-    const one = (id, i) => ({ slug: projectSlugs[id], title: byId[id].name, line: byId[id].summary || byId[id].tagline, level: i < 3 ? 'FEATURED' : 'ALSO BUILT' });
-    const blink = { slug: projectSlugs.blink, title: 'Blink.new growth tools', line: experience[0].detail, level: 'FEATURED' };
+    const list = (v) => (Array.isArray(v) ? v : v ? [v] : []);
+    const one = (id, i) => { const p = byId[id], l = p.links || {}; return { id, slug: projectSlugs[id], title: p.name, line: p.summary || p.tagline, level: i < 3 ? 'FEATURED' : 'ALSO BUILT', facts: list(p.caseStudy?.result).slice(0, 3), image: PREVIEWS.includes(id) ? `/previews/${id}.jpg` : '', links: [l.live && l.live.startsWith('http') ? [l.live, 'Live demo'] : null, l.github ? [l.github, 'GitHub'] : null, l.demo ? [l.demo, 'Demo video'] : null].filter(Boolean) }; };
+    const blink = { id: 'blink', slug: projectSlugs.blink, title: 'Blink.new growth tools', line: experience[0].detail, level: 'FEATURED', facts: list(experience[0].caseStudy?.summary).slice(0, 3), image: '', links: [] };
     return [blink, one('focuslock', 1), one('expense', 2), one('darksentinel', 3), one('basket', 4)];
   }, []);
+}
+
+const turnText = (t) => (t.type === 'arrive' ? (t.dist < 10 ? 'Arrive now' : `Arrive in ${t.dist} m`) : `Turn ${t.type} ${t.dist < 10 ? 'now' : `in ${t.dist} m`}`);
+function TurnIcon({ type }) {
+  const d = type === 'left' ? 'M16 20V10H7M11 5L6 10l5 5' : type === 'right' ? 'M8 20V10h9M13 5l5 5-5 5' : 'M12 21V6M6 11l6-6 6 6';
+  return <svg className="outside-turn-i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d={d} fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 }
 
 export default function Outside({ onExit }) {
@@ -21,8 +67,43 @@ export default function Outside({ onExit }) {
   const canvas = useRef(null), api = useRef(null);
   const [mode, setMode] = useState('walk');
   const [near, setNear] = useState(null);
+  const [muted, setMuted] = useState(isMuted);
+  const muteRef = useRef(null);
   const [level, setLevel] = useState(levelNow);
   const touch = useMemo(TOUCH, []);
+  const [speed, setSpeed] = useState(0);
+  const [route, setRoute] = useState(null);
+  const [toast, setToast] = useState(null), [taken, setTaken] = useState(0), takenT = useRef(0);
+  const [ride, setRide] = useState({ onFoot: true, hint: null });
+  const [mapOpen, setMapOpen] = useState(false);
+  const [intro, setIntro] = useState(() => !introSeen());
+  const [panel, setPanel] = useState(null);
+  const [found, setFound] = useState(0);
+  const best = useRef(parseFloat((() => { try { return sessionStorage.getItem('v3:outside-best'); } catch { return '0'; } })() || '0') || 0);
+  const [bestShown, setBestShown] = useState(best.current);
+  const [askOpen, setAskOpen] = useState(false);
+  const [portrait, setPortrait] = useState(() => !!window.matchMedia?.('(orientation: portrait)').matches);
+  const [rotOk, setRotOk] = useState(landscapeOk);
+  const rotate = touch && portrait && !rotOk;
+  const look = useRef(null);
+  const colorIdx = useRef(carIdx()), askRef = useRef(false);
+  const foundSet = useRef(new Set()), nearRef = useRef(null), introRef = useRef(false), panelRef = useRef(null);
+  const mini = useRef(null), full = useRef(null), firstDest = useRef(null);
+  const modeRef = useRef(mode), mapRef = useRef(false), toastT = useRef(0);
+  modeRef.current = mode; mapRef.current = mapOpen; introRef.current = intro; askRef.current = askOpen; panelRef.current = panel; nearRef.current = near;
+
+  muteRef.current = () => {
+    const m = !isMuted(); setMuted(m);
+    if (api.current) api.current.audio.setMuted(m); else { try { localStorage.setItem('v3:outside-muted', m ? '1' : '0'); } catch { /* storage blocked */ } }
+  };
+  const showToast = useCallback((text) => {
+    clearTimeout(toastT.current); setToast({ text, id: Date.now() });
+    toastT.current = setTimeout(() => setToast(null), 2500);
+  }, []);
+
+  // Carjack: a short bottom-centre note that fades.
+  const onCarjack = useCallback(() => { clearTimeout(takenT.current); setTaken(Date.now()); takenT.current = setTimeout(() => setTaken(0), 1900); }, []);
+  useEffect(() => () => clearTimeout(takenT.current), []);
 
   useEffect(() => {
     const sync = () => setLevel(levelNow());
@@ -30,68 +111,265 @@ export default function Outside({ onExit }) {
     return () => window.removeEventListener('v3:graphics', sync);
   }, []);
 
+  // The first time a district is reached it counts as found.
+  const onNear = useCallback((s) => {
+    setNear(s);
+    if (!s || s.place || foundSet.current.has(s.slug)) return;
+    foundSet.current.add(s.slug); setFound(foundSet.current.size);
+    showToast(foundSet.current.size >= DISTRICTS.length ? 'All found. Open the map to see them again.' : `Found ${s.title}`);
+  }, [showToast]);
+
+  // A jump with decent airtime shows a short toast. The best airtime is kept for the visit.
+  const onStunt = useCallback((sec) => {
+    const fresh = sec > best.current + 0.04 && best.current > 0;
+    if (sec > best.current) { best.current = sec; setBestShown(sec); try { sessionStorage.setItem('v3:outside-best', String(sec)); } catch { /* storage blocked */ } }
+    showToast(`Stunt ${sec.toFixed(1)} s${fresh ? ', new best' : ''}`);
+  }, [showToast]);
+
   // One scene per quality level, so Low really has fewer lamps and lights.
   useEffect(() => {
-    const scene = createOutside({ canvas: canvas.current, level, signs, onNear: setNear, onMode: setMode });
+    const scene = createOutside({ canvas: canvas.current, level, signs, carColor: CAR_COLORS[colorIdx.current][1], onStunt, onNear: onNear, touch, onMode: setMode, onSpeed: setSpeed, onRoute: setRoute, onRide: setRide, onToast: showToast, onCarjack });
     api.current = scene; window.__outside = scene;
     return () => { scene.dispose(); if (window.__outside === scene) window.__outside = null; api.current = null; };
-  }, [level, signs]);
+  }, [level, signs, showToast, onNear, onStunt, onCarjack, touch]);
+
+  useEffect(() => { api.current?.setPaused(mapOpen || !!panel || intro || askOpen || rotate); }, [mapOpen, panel, intro, askOpen, level, rotate]);
+  useEffect(() => {
+    const mq = window.matchMedia?.('(orientation: portrait)'); if (!mq) return undefined;
+    const f = () => setPortrait(mq.matches); mq.addEventListener?.('change', f); return () => mq.removeEventListener?.('change', f);
+  }, []);
+  const playAnyway = () => { try { sessionStorage.setItem('v3:outside-landscape-ok', '1'); } catch { /* storage blocked */ } setRotOk(true); };
+  const lookDown = (e) => { if (touch && e.clientX < window.innerWidth / 2) return; look.current = { id: e.pointerId, x: e.clientX, y: e.clientY }; try { e.currentTarget.setPointerCapture?.(e.pointerId); } catch { /* synthetic pointer */ } };
+  const lookMove = (e) => { const l = look.current; if (!l || l.id !== e.pointerId) return; api.current?.look(e.clientX - l.x, e.clientY - l.y); l.x = e.clientX; l.y = e.clientY; };
+  const lookEnd = () => { look.current = null; };
+  // The Ask panel is the site's own. While it is open the car waits and the keys belong to it.
+  useEffect(() => {
+    let wasOpen = 0;
+    const id = setInterval(() => {
+      const open = !!document.getElementById('ask-card')?.classList.contains('open'); setAskOpen(open);
+      if (open) wasOpen = Date.now();
+      // Closing Ask hands focus back to its pill. For a moment after that, give the keys back to the car.
+      else if (wasOpen && Date.now() - wasOpen < 2000) { const a = document.activeElement; if (a instanceof HTMLInputElement && a.closest('#ask-pill')) a.blur(); }
+    }, 150);
+    return () => clearInterval(id);
+  }, []);
+  useEffect(() => { if (mapOpen) firstDest.current?.focus(); }, [mapOpen]);
+  useEffect(() => () => clearTimeout(toastT.current), []);
+
+
+
+  // The minimap and the open map redraw at about 15 fps, not every frame.
+  useEffect(() => {
+    const id = setInterval(() => {
+      const a = api.current; if (!a || modeRef.current !== 'drive') return;
+      const info = a.routeInfo();
+      if (mini.current) drawMini(mini.current, a.focus(), info);
+      if (mapRef.current && full.current) drawFull(full.current, a.focus(), info);
+    }, 66);
+    return () => clearInterval(id);
+  }, [level]);
+
+  const goTo = (k) => api.current?.setWaypoint(0, 0, k);
+  const mapClick = (e) => {
+    const c = full.current, a = api.current; if (!c || !a) return;
+    const rc = c.getBoundingClientRect(), k = c.width / rc.width, px = (e.clientX - rc.left) * k, py = (e.clientY - rc.top) * k, { s, ox, oz } = mapTransform(c);
+    for (const D of DESTS) if (Math.hypot(ox + D.px * s - px, oz + D.pz * s - py) < 18 * k) { goTo(D.k); return; }
+    const w = mapToWorld(c, px, py);
+    if (Math.abs(w.x) <= XE + 10 && Math.abs(w.z) <= ZE + 10) a.setWaypoint(w.x, w.z);
+  };
 
   const drive = useCallback(() => { api.current?.drive(); }, []);
+  const startDriving = useCallback(() => { if (touch) tryLandscape(); try { sessionStorage.setItem('v3:outside-intro', '1'); } catch { /* storage blocked */ } setIntro(false); drive(); }, [drive, touch]);
+  const openProject = useCallback(() => {
+    const s = nearRef.current; if (!s || modeRef.current !== 'drive') return;
+    if (api.current) Object.keys(api.current.input).forEach((k) => { api.current.input[k] = 0; });
+    if (!s.place) { setPanel(s); return; }
+    const ui = PLACE_UI[s.id];
+    if (s.id === 'home') { onExit(); return; }
+    if (s.id === 'garage') {
+      colorIdx.current = (colorIdx.current + 1) % CAR_COLORS.length; const [name, hex] = CAR_COLORS[colorIdx.current];
+      try { sessionStorage.setItem('v3:outside-car', String(colorIdx.current)); } catch { /* storage blocked */ }
+      api.current?.setCarColor(hex); showToast(`Car colour ${name}`); return;
+    }
+    if (s.id === 'ask') {
+      const f = document.getElementById('ask-pill');
+      if (f) f.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); else showToast('Ask is not ready yet');
+      return;
+    }
+    setPanel({ place: true, id: s.id, title: s.title, level: 'PLACE', line: ui.line, facts: [], image: '', links: ui.links() });
+  }, [onExit, showToast]);
 
   useEffect(() => {
     document.body.dataset.outside = '1';
-    const KEYS = { ArrowUp: 'go', w: 'go', W: 'go', ArrowDown: 'brake', s: 'brake', S: 'brake', ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right' };
+    const KEYS = { ArrowUp: 'go', w: 'go', W: 'go', ArrowDown: 'brake', s: 'brake', S: 'brake', ArrowLeft: 'left', a: 'left', A: 'left', ' ': 'hb', ArrowRight: 'right', d: 'right', D: 'right' };
     const typing = (t) => t instanceof Element && t.closest('input,textarea,select,[contenteditable]');
     const down = (e) => {
-      if (typing(e.target)) return;
+      if (typing(e.target) || askRef.current || document.getElementById('ask-card')?.classList.contains('open')) return;
+      if ((e.key === 'n' || e.key === 'N') && !e.metaKey && !e.ctrlKey && !e.altKey && !e.repeat) { e.preventDefault(); e.stopImmediatePropagation(); muteRef.current(); return; }
+      if (introRef.current && (e.key === 'Enter' || e.key === ' ' || e.key === 'e' || e.key === 'E')) { e.preventDefault(); e.stopImmediatePropagation(); startDriving(); return; }
       if (e.key === 'Escape') {
         if (document.querySelector('.gfx-panel')) return; // the graphics panel closes itself first
-        e.preventDefault(); e.stopImmediatePropagation(); onExit(); return;
+        e.preventDefault(); e.stopImmediatePropagation();
+        if (panelRef.current) { setPanel(null); return; }
+        if (mapRef.current) { setMapOpen(false); return; } // the map closes before the scene does
+        onExit(); return;
       }
+      if (panelRef.current) { // the project panel pauses the game, and E closes it again
+        if (e.key === 'e' || e.key === 'E') { e.preventDefault(); e.stopImmediatePropagation(); setPanel(null); }
+        return;
+      }
+      if (introRef.current) return;
+      if ((e.key === 'm' || e.key === 'M') && !e.metaKey && !e.ctrlKey && !e.altKey && modeRef.current === 'drive') { e.preventDefault(); e.stopImmediatePropagation(); setMapOpen((v) => !v); return; }
+      if (e.key === 'Shift') { if (api.current) api.current.input.run = 1; return; }
+      if ((e.key === 'f' || e.key === 'F') && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); e.stopImmediatePropagation(); if (!mapRef.current) api.current?.carAction(); return; }
       const k = KEYS[e.key];
-      if (k) { e.preventDefault(); e.stopImmediatePropagation(); if (api.current) api.current.input[k] = 1; return; }
+      if (k) { e.preventDefault(); e.stopImmediatePropagation(); if (api.current && !mapRef.current) api.current.input[k] = 1; return; }
       if (e.key === 'e' || e.key === 'E' || (e.key === 'Enter' && !(e.target instanceof Element && e.target.closest('button,a')))) {
-        e.preventDefault(); e.stopImmediatePropagation(); drive();
+        e.preventDefault(); e.stopImmediatePropagation(); if (!mapRef.current) { if (nearRef.current) openProject(); else drive(); }
       }
     };
-    const up = (e) => { const k = KEYS[e.key]; if (k && api.current) api.current.input[k] = 0; };
+    const up = (e) => { if (e.key === 'Shift' && api.current) api.current.input.run = 0; const k = KEYS[e.key]; if (k && api.current) api.current.input[k] = 0; };
     const blur = () => { if (api.current) Object.keys(api.current.input).forEach((k) => { api.current.input[k] = 0; }); };
     window.addEventListener('keydown', down, true); window.addEventListener('keyup', up, true); window.addEventListener('blur', blur);
     return () => { delete document.body.dataset.outside; window.removeEventListener('keydown', down, true); window.removeEventListener('keyup', up, true); window.removeEventListener('blur', blur); };
-  }, [onExit, drive]);
+  }, [onExit, drive, startDriving, openProject]);
 
   const hold = (k) => ({
-    onPointerDown: (e) => { e.preventDefault(); e.currentTarget.setPointerCapture?.(e.pointerId); if (api.current) api.current.input[k] = 1; },
+    onPointerDown: (e) => { e.preventDefault(); try { e.currentTarget.setPointerCapture?.(e.pointerId); } catch { /* synthetic or already released pointer */ } if (api.current) api.current.input[k] = 1; },
     onPointerUp: () => { if (api.current) api.current.input[k] = 0; },
     onPointerCancel: () => { if (api.current) api.current.input[k] = 0; },
     onContextMenu: (e) => e.preventDefault(),
   });
 
   return (
-    <div className="outside-root" data-testid="outside" data-mode={mode} data-level={level}>
-      <canvas key={level} ref={canvas} className="outside-canvas" aria-label="A night street with a parked car" />
+    <div className="outside-root" data-testid="outside" data-mode={mode} data-level={level} data-best={bestShown.toFixed(2)}>
+      <canvas key={level} ref={canvas} className="outside-canvas" aria-label="A night city with a car to drive" onPointerDown={lookDown} onPointerMove={lookMove} onPointerUp={lookEnd} onPointerCancel={lookEnd} onContextMenu={(e) => e.preventDefault()} />
       <button type="button" className="btn btn-secondary outside-back" data-testid="outside-back" onClick={onExit}>Back inside</button>
-      {mode === 'walk' && (
-        <div className="outside-drive">
-          <p>Your car is parked at the kerb.</p>
-          <button type="button" className="btn btn-primary" data-testid="outside-drive" onClick={drive}>Drive</button>
+      <button type="button" className="btn btn-secondary btn-icon outside-mute" data-testid="outside-mute" aria-pressed={muted} aria-label={muted ? 'Unmute sound (N)' : 'Mute sound (N)'} title={muted ? 'Unmute (N)' : 'Mute (N)'} onClick={() => muteRef.current()}>
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" />
+          {muted ? <path d="M16 9.5l5 5M21 9.5l-5 5" /> : <path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" />}
+        </svg>
+      </button>
+      {intro && (
+        <div className="outside-intro" role="dialog" aria-label="Welcome" data-testid="outside-intro">
+          <div className="outside-panel-card outside-intro-card">
+            <h2>Welcome to my city</h2>
+            <p className="outside-intro-goal">Find my {DISTRICTS.length} projects. They are marked on your map.</p>
+            <p className="outside-intro-goal">Teal icons are places to stop at.</p>
+            <dl className="outside-keys">
+              {touch ? (<>
+                <dt>Left thumb</dt><dd>Walk and run</dd>
+                <dt>Drag the right side</dt><dd>Look around</dd>
+                <dt>Tap Get in</dt><dd>Take a car</dd>
+                <dt>Tap the minimap</dt><dd>Open the map</dd>
+                <dt>Tap Open</dt><dd>See a project</dd>
+              </>) : (<>
+                <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows</dt><dd>Walk and drive</dd>
+                <dt><kbd>Shift</kbd></dt><dd>Run</dd>
+                <dt>Drag the mouse</dt><dd>Look around</dd>
+                <dt><kbd>Space</kbd></dt><dd>Handbrake</dd>
+                <dt><kbd>F</kbd></dt><dd>Get in or out of a car</dd>
+                <dt><kbd>M</kbd></dt><dd>Open the map</dd>
+                <dt><kbd>E</kbd></dt><dd>Open a project</dd>
+              </>)}
+            </dl>
+            <button type="button" className="btn btn-primary" data-testid="outside-intro-start" autoFocus onClick={startDriving}>Step out</button>
+          </div>
         </div>
       )}
-      {mode === 'drive' && !touch && <p className="outside-hint">Arrow keys or WASD to drive</p>}
-      {mode === 'drive' && touch && (
+      {mode === 'walk' && !intro && (
+        <div className="outside-drive">
+          <p>Your car is parked at the kerb.</p>
+          <button type="button" className="btn btn-primary" data-testid="outside-drive" onClick={drive}>Step out</button>
+        </div>
+      )}
+      {mode === 'drive' && (
+        <>
+          <button type="button" className="outside-mini" data-testid="outside-minimap" aria-label="Open the city map" onClick={() => setMapOpen(true)}>
+            <canvas ref={mini} width="340" height="340" />
+          </button>
+          {route && <p className="outside-route" data-testid="outside-route">{route.name ? `${route.name}, ` : ''}{route.remaining} m</p>}
+          {route?.turn && <p className="outside-turn" data-testid="outside-turn"><TurnIcon type={route.turn.type} />{turnText(route.turn)}</p>}
+          <p className="outside-found" data-testid="outside-found">Projects found {found}/{DISTRICTS.length}</p>
+          {!ride.onFoot && <p className="outside-speed" data-testid="outside-speed"><b>{speed}</b><i>km/h</i></p>}
+          {taken > 0 && <p key={taken} className="outside-taken" data-testid="outside-taken" aria-live="polite">Car taken</p>}
+          <div className="outside-toasts" aria-live="polite">
+            {toast && <p key={toast.id} className="outside-toast" data-testid="outside-toast">{toast.text}</p>}
+          </div>
+        </>
+      )}
+      {mapOpen && (
+        <div className="outside-map" role="dialog" aria-label="City map" data-testid="outside-map">
+          <div className="outside-map-body">
+            <canvas ref={full} className="outside-map-canvas" width="1200" height="915" data-testid="outside-map-canvas" onClick={mapClick} />
+            <div className="outside-map-side">
+              <h2>Districts</h2>
+              <ul>
+                {signs.slice(0, DISTRICTS.length).map((s, k) => (
+                  <li key={s.slug}><button type="button" ref={k === 0 ? firstDest : null} className="btn btn-secondary" data-testid={`map-dest-${k}`} onClick={() => goTo(k)}><span className="outside-num">{k + 1}</span>{s.title}</button></li>
+                ))}
+              </ul>
+              <h2>Places</h2>
+              <ul className="outside-places">
+                {PLACES.map((p) => (
+                  <li key={p.id}><button type="button" className="btn btn-secondary" data-testid={`map-place-${p.id}`} onClick={() => goTo(DESTS.findIndex((d) => d.id === p.id))}><span className="outside-num outside-num-place" aria-hidden="true" />{p.name}</button></li>
+                ))}
+              </ul>
+              <p className="outside-map-note" data-testid="outside-map-note">{route ? `Route set, ${route.remaining} m` : `Pick a place, or ${touch ? 'tap' : 'click'} a road to set a waypoint`}</p>
+              <div className="outside-map-actions">
+                <button type="button" className="btn btn-secondary" disabled={!route} onClick={() => api.current?.clearWaypoint()}>Clear route</button>
+                <button type="button" className="btn btn-primary" data-testid="outside-map-close" onClick={() => setMapOpen(false)}>Close</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+      {mode === 'drive' && touch && ride.onFoot && <Stick api={api} />}
+      {mode === 'drive' && touch && !ride.onFoot && (
         <div className="outside-pad" data-testid="outside-pad">
           <div className="outside-pad-l"><button type="button" className="btn btn-secondary btn-icon" aria-label="Steer left" {...hold('left')}>&lt;</button><button type="button" className="btn btn-secondary btn-icon" aria-label="Steer right" {...hold('right')}>&gt;</button></div>
           <div className="outside-pad-r"><button type="button" className="btn btn-primary" aria-label="Go" {...hold('go')}>Go</button><button type="button" className="btn btn-secondary" aria-label="Brake" {...hold('brake')}>Brake</button></div>
+          <button type="button" className="btn btn-secondary outside-hb" aria-label="Handbrake" data-testid="outside-hb" {...hold('hb')}>Handbrake</button>
         </div>
       )}
-      {near && (
-        <aside className="outside-card" data-testid="outside-card" aria-live="polite">
-          <p className="outside-card-kicker">{near.level}</p>
-          <h2>{near.title}</h2>
-          <p className="outside-card-line">{near.line}</p>
-          <a className="btn btn-primary" href={`/projects/${near.slug}/`} target="_blank" rel="noreferrer">Open</a>
-        </aside>
+      {ride.hint && !panel && mode === 'drive' && !mapOpen && !intro && (
+        touch
+          ? <button type="button" className={`btn btn-primary outside-carbtn${ride.onFoot ? ' foot' : ''}`} data-testid="outside-car" onClick={() => api.current?.carAction()}>{CAR_BTN[ride.hint]}</button>
+          : <p className={`outside-carkey${near && !panel ? ' stack' : ''}`} data-testid="outside-car"><kbd>F</kbd>{CAR_KEY[ride.hint]}</p>
+      )}
+      {near && !panel && mode === 'drive' && !mapOpen && !intro && (
+        <div className="outside-prompt" data-testid="outside-prompt" aria-live="polite">
+          {touch
+            ? <button type="button" className="btn btn-primary" data-testid="outside-open" onClick={openProject}>{near.place ? PLACE_UI[near.id].btn : `Open ${near.title}`}</button>
+            : <p>Press <kbd>E</kbd> to {near.place ? PLACE_UI[near.id].key : `open ${near.title}`}</p>}
+        </div>
+      )}
+      {panel && (
+        <div className="outside-intro" role="dialog" aria-label={panel.title} data-testid="outside-panel">
+          <div className="outside-panel-card">
+            <p className="outside-card-kicker">{panel.level}</p>
+            <h2>{panel.title}</h2>
+            <p className="outside-card-line">{panel.line}</p>
+            {panel.image && <img className="outside-panel-img" src={panel.image} alt={`${panel.title} screenshots`} onError={(e) => { e.currentTarget.style.display = 'none'; }} />}
+            {panel.facts.length > 0 && <ul className="outside-facts">{panel.facts.map((f) => <li key={f}>{f}</li>)}</ul>}
+            <div className="outside-panel-links">
+              {panel.links.map(([href, label]) => <a key={label} className="btn btn-secondary" data-testid={panel.place ? `place-link-${panel.id}` : undefined} href={href} {...(href.startsWith('mailto:') ? {} : { target: '_blank', rel: 'noreferrer' })}>{label}</a>)}
+              <button type="button" className="btn btn-primary" data-testid="outside-panel-close" autoFocus onClick={() => setPanel(null)}>Close</button>
+            </div>
+            {!panel.place && <a className="outside-fullpage" data-testid="outside-fullpage" href={`/projects/${panel.slug}/`} target="_blank" rel="noreferrer">Full page</a>}
+          </div>
+        </div>
+      )}
+      {rotate && (
+        <div className="outside-rotate" role="dialog" aria-label="Turn your phone sideways" data-testid="outside-rotate">
+          <div className="outside-rotate-card">
+            <svg viewBox="0 0 48 48" width="56" height="56" aria-hidden="true"><rect x="14" y="6" width="20" height="36" rx="4" fill="none" stroke="currentColor" strokeWidth="2.5" /><path d="M38 14c4 3 4 17 0 20M38 34l-3-3M38 34l3-3" fill="none" stroke="#FF5F1F" strokeWidth="2.5" strokeLinecap="round" /></svg>
+            <h2>Turn your phone sideways</h2>
+            <p>The city plays best in landscape.</p>
+            <button type="button" className="btn btn-primary" data-testid="outside-rotate-anyway" onClick={() => { tryLandscape(); playAnyway(); }}>Play anyway</button>
+          </div>
+        </div>
       )}
       <style>{CSS}</style>
     </div>
@@ -100,25 +378,119 @@ export default function Outside({ onExit }) {
 
 const CSS = `
 body[data-outside] .escape-link { display:none !important; }
+@media (pointer:coarse) { body[data-outside] #ask-wrap:not(.morph) { visibility:hidden; pointer-events:none; } }
 .outside-root { position:fixed; inset:0; z-index:calc(var(--z-panel) + 3); background:#000; color:var(--bone,#e8dcc0); font-family:var(--font-display, system-ui, sans-serif); touch-action:none; user-select:none; -webkit-user-select:none; }
-.outside-canvas { position:absolute; inset:0; width:100%; height:100%; display:block; }
+.outside-canvas { position:absolute; inset:0; width:100%; height:100%; display:block; cursor:grab; }
+.outside-stick { position:absolute; left:20px; bottom:max(110px, env(safe-area-inset-bottom)); width:128px; height:128px; border-radius:50%; background:rgba(13,16,17,.55); border:2px solid #555b59; display:grid; place-items:center; touch-action:none; z-index:2; }
+.outside-knob { width:52px; height:52px; border-radius:50%; background:rgba(255,95,31,.8); border:2px solid #ffb067; pointer-events:none; }
+.outside-hb { position:absolute; left:14px; bottom:190px; min-width:44px; touch-action:none; }
+.outside-carbtn.foot { bottom:140px; }
+.outside-rotate { position:absolute; inset:0; z-index:9; display:grid; place-items:center; padding:20px; background:rgba(5,8,16,.94); text-align:center; }
+.outside-rotate-card { display:grid; gap:12px; justify-items:center; max-width:320px; color:var(--bone,#e8dcc0); }
+.outside-rotate-card h2 { margin:0; font:600 22px/1.25 system-ui, sans-serif; }
+.outside-rotate-card p { margin:0; font:400 15px/1.45 system-ui, sans-serif; }
 .outside-back { position:absolute; top:12px; left:12px; }
+.outside-mute { position:absolute; top:12px; right:calc(12px + var(--btn-h) + 8px); z-index:3; padding:0; }
 .outside-drive { position:absolute; left:50%; bottom:max(28px, env(safe-area-inset-bottom)); transform:translateX(-50%); display:grid; gap:10px; justify-items:center; text-align:center; font-size:13px; }
 .outside-drive p { margin:0; padding:8px 16px; border-radius:999px; background:rgba(13,16,17,.7); }
-.outside-hint { position:absolute; left:50%; top:20px; transform:translateX(-50%); margin:0; padding:8px 16px; border-radius:999px; font-size:14px; background:rgba(13,16,17,.6); white-space:nowrap; }
 .outside-pad .btn { min-width:var(--btn-h); touch-action:none; }
 .outside-pad .btn:not(.btn-icon) { min-width:88px; }
 .outside-pad-l { position:absolute; left:14px; bottom:130px; display:flex; gap:12px; }
 .outside-pad-r { position:absolute; right:14px; bottom:130px; display:grid; gap:12px; }
-.outside-card { position:absolute; left:50%; bottom:24px; transform:translateX(-50%); width:min(380px, calc(100% - 32px)); padding:14px 16px; background:rgba(13,16,17,.9); border:1px solid #555b59; border-radius:20px; }
-.outside-card h2 { margin:2px 0 6px; font:600 17px/1.25 system-ui, sans-serif; }
 .outside-card-kicker { margin:0; font-size:12px; color:#ffb067; }
-.outside-card-line { margin:0 0 10px; font:400 13px/1.4 system-ui, sans-serif; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
-@media (max-width:640px) { .outside-back { top:10px; left:10px; } .outside-card { bottom:auto; top:64px; } }
+.outside-card-line { margin:0 0 10px; font:400 14px/1.45 system-ui, sans-serif; }
+.outside-found { position:absolute; top:62px; left:12px; margin:0; padding:6px 14px; border-radius:999px; font-size:13px; background:rgba(13,16,17,.75); border:1px solid #555b59; font-variant-numeric:tabular-nums; }
+.outside-prompt { position:absolute; left:50%; bottom:max(28px, env(safe-area-inset-bottom)); transform:translateX(-50%); z-index:2; }
+.outside-carkey { position:absolute; left:50%; bottom:max(28px, env(safe-area-inset-bottom)); transform:translateX(-50%); z-index:2; margin:0; padding:7px 16px; border-radius:999px; font-size:14px; background:rgba(13,16,17,.85); border:1px solid #555b59; white-space:nowrap; }
+.outside-carkey.stack { bottom:max(76px, calc(env(safe-area-inset-bottom) + 58px)); }
+.outside-taken { position:absolute; left:50%; bottom:max(132px, calc(env(safe-area-inset-bottom) + 114px)); transform:translateX(-50%); z-index:2; margin:0; padding:7px 18px; border-radius:999px; font-size:14px; background:rgba(13,16,17,.85); border:1px solid #FF5F1F; white-space:nowrap; pointer-events:none; }
+.outside-carbtn { position:absolute; right:14px; bottom:252px; z-index:2; touch-action:none; }
+.outside-prompt p { margin:0; padding:9px 18px; border-radius:999px; font-size:14px; background:rgba(13,16,17,.85); border:1px solid #FF5F1F; white-space:nowrap; }
+kbd { display:inline-block; min-width:22px; padding:1px 6px; margin-right:3px; border:1px solid #777; border-radius:6px; font:600 12px/18px system-ui, sans-serif; text-align:center; background:rgba(255,255,255,.08); }
+.outside-intro { position:absolute; inset:0; z-index:6; display:grid; place-items:center; padding:16px; background:rgba(5,8,16,.7); overflow:auto; touch-action:pan-y; }
+.outside-panel-card { width:min(520px, 100%); max-height:100%; overflow:auto; padding:18px 20px; background:rgba(13,16,17,.94); border:1px solid #555b59; border-radius:20px; user-select:text; -webkit-user-select:text; }
+.outside-panel-card h2 { margin:2px 0 8px; font:600 22px/1.25 system-ui, sans-serif; }
+.outside-intro-goal { margin:0 0 14px; font:400 15px/1.45 system-ui, sans-serif; }
+.outside-keys { display:grid; grid-template-columns:auto 1fr; gap:8px 18px; margin:0 0 18px; font:400 14px/1.4 system-ui, sans-serif; }
+.outside-keys dt { color:#ffb067; } .outside-keys dd { margin:0; }
+.outside-panel-img { display:block; width:100%; height:auto; max-height:210px; object-fit:cover; object-position:top; border-radius:12px; margin:0 0 12px; border:1px solid #555b59; }
+.outside-facts { margin:0 0 14px; padding-left:18px; display:grid; gap:6px; font:400 14px/1.45 system-ui, sans-serif; }
+.outside-panel-links { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+.outside-panel-links .btn:last-child { margin-left:auto; }
+.outside-fullpage { display:inline-block; margin-top:12px; font:400 12px/1.2 system-ui, sans-serif; color:#aab; }
+.outside-mini { position:absolute; top:60px; right:12px; width:170px; height:170px; padding:0; border:0; border-radius:50%; background:none; cursor:pointer; box-shadow:0 2px 16px rgba(0,0,0,.5); }
+.outside-mini canvas { width:100%; height:100%; display:block; }
+.outside-mini:focus-visible { outline:2px solid #FF5F1F; outline-offset:3px; }
+.outside-route { position:absolute; top:238px; right:12px; max-width:240px; margin:0; padding:6px 12px; border-radius:999px; font-size:13px; background:rgba(13,16,17,.8); border:1px solid #FF5F1F; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.outside-turn { position:absolute; top:274px; right:12px; margin:0; padding:6px 12px; border-radius:999px; font-size:13px; display:flex; align-items:center; gap:6px; background:rgba(13,16,17,.8); border:1px solid #FF5F1F; white-space:nowrap; }
+.outside-turn-i { color:#FF5F1F; flex:none; }
+.outside-speed { position:absolute; left:20px; bottom:max(24px, env(safe-area-inset-bottom)); margin:0; padding:6px 14px 7px; border-radius:12px; display:flex; align-items:baseline; gap:6px; background:rgba(13,16,17,.72); border-left:3px solid #FF5F1F; }
+.outside-speed b { font:600 30px/1 system-ui, sans-serif; font-variant-numeric:tabular-nums; min-width:2.2ch; text-align:right; }
+.outside-speed i { font:600 11px/1 system-ui, sans-serif; font-style:normal; letter-spacing:.12em; text-transform:uppercase; color:#aab0ae; }
+.outside-toasts { position:absolute; left:50%; top:64px; transform:translateX(-50%); display:grid; gap:8px; justify-items:center; pointer-events:none; }
+.outside-toast { margin:0; padding:8px 18px; border-radius:999px; font-size:15px; background:rgba(13,16,17,.85); border:1px solid #FF5F1F; white-space:nowrap; max-width:calc(100vw - 32px); overflow:hidden; text-overflow:ellipsis; }
+.outside-map { position:absolute; inset:0; z-index:5; display:grid; place-items:center; padding:16px; background:rgba(5,8,16,.82); overflow:auto; }
+.outside-map-body { display:flex; gap:20px; align-items:flex-start; max-width:1040px; width:100%; justify-content:center; }
+.outside-map-canvas { width:min(640px, 62vw); height:auto; aspect-ratio:1200/915; border:1px solid #555b59; border-radius:16px; cursor:crosshair; touch-action:manipulation; }
+.outside-map-side { width:280px; display:grid; gap:10px; }
+.outside-map-side h2 { margin:0; font:600 15px/1.2 system-ui, sans-serif; color:#ffb067; }
+.outside-map-side ul { list-style:none; margin:0; padding:0; display:grid; gap:8px; }
+.outside-map-side .btn { width:100%; justify-content:flex-start; gap:10px; text-align:left; }
+.outside-num { flex:none; width:22px; height:22px; border-radius:50%; background:#FF5F1F; color:#0b1222; font:700 13px/22px system-ui, sans-serif; text-align:center; }
+.outside-num-place { background:#2aa9a0; }
+.outside-places { grid-template-columns:1fr 1fr; }
+.outside-map-note { margin:0; font:400 13px/1.4 system-ui, sans-serif; }
+.outside-map-actions { display:flex; gap:10px; }
+@media (max-width:640px) {
+  .outside-back { top:10px; left:10px; }
+  .outside-mute { top:12px; }
+  .outside-mini { top:58px; right:10px; width:108px; height:108px; }
+  .outside-speed { left:auto; right:10px; bottom:auto; top:252px; padding:4px 10px; }
+  .outside-speed b { font-size:20px; }
+  .outside-taken { bottom:max(190px, calc(env(safe-area-inset-bottom) + 170px)); }
+  .outside-turn { top:209px; right:10px; font-size:12px; }
+  .outside-route { top:172px; right:10px; max-width:190px; font-size:12px; }
+  .outside-toasts { top:266px; }
+  .outside-found { top:54px; left:10px; font-size:12px; padding:4px 10px; }
+  .outside-prompt { left:10px; right:136px; transform:none; top:90px; bottom:auto; }
+  .outside-prompt .btn { width:100%; min-height:38px; height:auto; padding:6px 12px; font-size:13px; }
+  .outside-panel-card h2 { font-size:19px; }
+  .outside-map { place-items:start center; }
+  .outside-map-body { flex-direction:column; align-items:center; }
+  .outside-map-canvas { width:100%; }
+  .outside-map-side { width:100%; }
+  .outside-places { grid-template-columns:1fr; }
+}
+/* Landscape phones (915x412, 844x390): minimap and route top right, joystick bottom left, actions bottom right, speed and prompt bottom centre. */
+@media (pointer:coarse) and (max-height:500px) {
+  .outside-back { top:10px; left:10px; }
+  .outside-found { top:62px; left:10px; font-size:12px; padding:4px 10px; }
+  .outside-mini { top:62px; right:10px; width:96px; height:96px; }
+  .outside-route { top:62px; right:116px; max-width:200px; font-size:12px; }
+  .outside-turn { top:98px; right:116px; font-size:12px; }
+  .outside-speed { left:50%; right:auto; transform:translateX(-50%); top:auto; bottom:10px; padding:2px 10px; }
+  .outside-speed b { font-size:20px; }
+  .outside-taken { bottom:112px; }
+  .outside-toasts { top:10px; }
+  .outside-prompt { left:50%; right:auto; transform:translateX(-50%); top:auto; bottom:62px; }
+  .outside-prompt .btn { width:auto; min-height:44px; height:44px; padding:0 14px; font-size:13px; }
+  .outside-stick { left:24px; bottom:20px; }
+  .outside-pad-l { left:14px; bottom:14px; }
+  .outside-pad-r { right:12px; bottom:12px; display:flex; }
+  .outside-hb { left:auto; right:12px; bottom:68px; }
+  .outside-carbtn { right:12px; bottom:124px; }
+  .outside-carbtn.foot { right:20px; bottom:20px; }
+  .outside-drive { bottom:12px; }
+  .outside-rotate-card { max-width:520px; }
+}
 @media (prefers-reduced-motion: no-preference) {
   .outside-root { animation:outside-in .28s ease-out both; }
   .outside-canvas { animation:outside-reveal .9s ease-out both; }
+  .outside-toast { animation:outside-toast 2.5s ease both; }
+  .outside-taken { animation:outside-taken 1.9s ease both; }
 }
+@keyframes outside-toast { 0% { opacity:0; transform:translateY(-6px); } 10%,75% { opacity:1; transform:none; } 100% { opacity:0; } }
+@keyframes outside-taken { 0% { opacity:0; transform:translate(-50%, 6px); } 12%,70% { opacity:1; transform:translate(-50%, 0); } 100% { opacity:0; transform:translate(-50%, 0); } }
 @keyframes outside-in { from { opacity:0; } to { opacity:1; } }
 @keyframes outside-reveal { 0%,30% { opacity:0; } 100% { opacity:1; } }
 `;
