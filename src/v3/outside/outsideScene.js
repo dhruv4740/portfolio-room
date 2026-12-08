@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { buildLandmarks } from './landmarks.js';
 import { buildPlay } from './play.js';
 import { createAudio } from './audio.js';
+import { RACE, RACE_RADIUS, RACE_START_RADIUS, readBest, writeBest } from './race.js';
 import { createVehicles, pickParked } from './traffic.js';
 import { B, XE, ZE, BLOCKS, DISTRICTS, PLACES, DESTS, rampHeight, NODES, EDGES, snap, findRoute, pathLen, nearestOnPath, pointAt, nextTurn } from './city.js';
 
@@ -167,7 +168,7 @@ function buildCar() {
   return { car, rig, spin, steer, tail, body };
 }
 
-export function createOutside({ canvas, level, signs, carColor, touch, onStunt, onNear, onMode, onSpeed, onRoute, onRide, onToast, onCarjack }) {
+export function createOutside({ canvas, level, signs, carColor, touch, onStunt, onNear, onMode, onSpeed, onRoute, onRide, onToast, onCarjack, onRace }) {
   let lv = level;
   const audio = createAudio();
   const TEST = typeof window !== 'undefined' && window.__OUTSIDE_TEST__ === true; // only the walkthrough sets this; production never exposes the test hooks
@@ -254,6 +255,12 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
   // Painted plaza patterns and street furniture in each district colour: all merged, two draw calls in total.
   const paintMat = new THREE.MeshBasicMaterial({ vertexColors: true }), trimMat = new THREE.MeshBasicMaterial({ vertexColors: true });
   const paintGeos = DISTRICTS.flatMap((D) => plazaPattern(D.k).map((g) => { vcol(g, D.accent, 0.7); g.rotateY(D.rot); g.translate(D.cx, 0, D.cz); return g.translate(0, 0.07, 0); }));
+  // Chequered start line across the road at the race start (flat, painted in the same merged mesh).
+  for (let q = 0; q < 12; q++) for (let row = 0; row < 2; row++) {
+    const al = !!RACE.start.ry, g = flat(al ? 0.6 : 1, al ? 1 : 0.6); vcol(g, (q + row) % 2 ? '#e8dcc0' : '#1a2233', 0.9); // al: the road runs along x
+    g.translate(RACE.start.x + (al ? (row - 0.5) * 0.6 : q - 5.5), 0.075, RACE.start.z + (al ? q - 5.5 : (row - 0.5) * 0.6));
+    paintGeos.push(g);
+  }
   const paintMesh = new THREE.Mesh(mergeGeometries(paintGeos), paintMat); paintMesh.renderOrder = 1; scene.add(paintMesh);
   for (const D of DISTRICTS) {
     const g = new THREE.Group(); g.position.set(D.cx, 0, D.cz); g.rotation.y = D.rot;
@@ -662,6 +669,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     const v = driven; v.x = S.x; v.z = S.z; v.h = S.h; v.driven = false; driven = null;
     S.vx = S.vz = 0; S.steer = 0; car.visible = false; actor.holder.visible = true; onFoot = true; F = W; rideKey = ''; actor.busy = 0; cam.yaw = S.h; cam.pitch = 0.22; cam.idle = 9;
     audio.door();
+    if (race) { raceQuit('exit'); onToast?.('Race cancelled'); }
     return true;
   }
   // F: get out of the car, or get into the nearest one. The character walks to the driver door first. A traffic car is carjacked: its driver steps out and runs.
@@ -689,7 +697,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     if (!wp) { route = null; chevAll = []; ribbons.forEach((q) => { q.visible = false; }); marker.visible = false; pin.visible = false; updateChevrons(0); return; }
     const pts = findRoute({ x: F.x, z: F.z }, wp); route = { pts, total: pathLen(pts) }; layoutChevrons();
     ribbons.forEach((q) => { q.geometry.dispose(); q.geometry = ribbonGeo(pts, q.userData.hw, 0.07); q.visible = pts.length > 1; });
-    marker.position.set(wp.x, 4, wp.z); marker.visible = true; pin.position.x = wp.x; pin.position.z = wp.z; pin.visible = true; updateChevrons(0);
+    marker.position.set(wp.x, 4, wp.z); marker.visible = !wp.race; pin.position.x = wp.x; pin.position.z = wp.z; pin.visible = !wp.race; updateChevrons(0);
   }
   function report(force) {
     if (!wp || !route) { if (remShown !== -1) { remShown = -1; onRoute?.(null); } return; }
@@ -701,21 +709,72 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
   const nearObj = (k) => (k < ND ? signs[k] : placeObjs[k - ND]);
   const destName = (k) => (k < ND ? signs[k]?.title : PLACES[k - ND].name);
   function setWaypoint(x, z, d = null) {
+    if (race) return null; // the race owns the route
     const q = d != null && DESTS[d] ? { x: DESTS[d].tx, z: DESTS[d].tz } : snap(x, z);
     wp = { x: q.x, z: q.z, d: d != null && DESTS[d] ? d : null }; buildRoute(); report(true); return { ...wp };
   }
-  function clearWaypoint() { wp = null; buildRoute(); report(true); }
+  function clearWaypoint() { if (race) return; wp = null; buildRoute(); report(true); }
   function arrive() {
     const d = wp.d; clearWaypoint();
     if (d != null && nearObj(d)) { pinned = d; near = nearObj(d); onNear(near); }
+  }
+
+  // Checkpoint race. The gates are one InstancedMesh (start line gate when idle, the next gate and a dimmer one after it while racing).
+  const RN = RACE.cps.length;
+  let race = null, raceReady = false, snapCam = false;
+  const gateGeo = mergeGeometries([[0.5, 5.2, 0.5, -4.6, 2.6], [0.5, 5.2, 0.5, 4.6, 2.6], [9.7, 0.5, 0.5, 0, 5.45], [9.2, 0.06, 0.9, 0, 0.06]].map(([w, h, d, x, y]) => new THREE.BoxGeometry(w, h, d).translate(x, y, 0)));
+  const gate = new THREE.InstancedMesh(gateGeo, new THREE.MeshBasicMaterial({ color: '#ffffff', fog: false }), 2);
+  gate.frustumCulled = false; gate.count = 1; scene.add(gate);
+  const GCOL = { start: '#e8dcc0', next: '#ff8a3d', after: '#5a3322' }, gc = new THREE.Color();
+  function setGates() {
+    const list = !race ? [[RACE.start, GCOL.start]] : [[RACE.cps[race.i], race.i === RN - 1 ? GCOL.start : GCOL.next], ...(race.i + 1 < RN ? [[RACE.cps[race.i + 1], GCOL.after]] : [])];
+    list.forEach(([c, col], n) => { dummy.position.set(c.x, 0, c.z); dummy.rotation.set(0, c.ry, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); gate.setMatrixAt(n, dummy.matrix); gate.setColorAt(n, gc.set(col)); });
+    gate.count = list.length; gate.instanceMatrix.needsUpdate = true; gate.instanceColor.needsUpdate = true;
+  }
+  setGates();
+  const emitRace = (extra) => onRace?.({ ready: raceReady, active: !!race, i: race ? race.i : 0, n: RN, best: readBest(), ...extra });
+  function raceLeg() { const c = RACE.cps[race.i]; wp = { x: c.x, z: c.z, d: null, race: true }; buildRoute(); report(true); }
+  function raceStart() {
+    if (race || mode !== 'drive' || onFoot || paused || trans) return false;
+    if (Math.hypot(F.x - RACE.start.x, F.z - RACE.start.z) > RACE_START_RADIUS + 3) return false;
+    race = { i: 0, t: 0 }; raceReady = false; wp = null; audio.check(); raceLeg(); setGates(); emitRace({ event: 'start' }); return true;
+  }
+  function raceQuit(why) {
+    if (!race) return false;
+    race = null; wp = null; buildRoute(); report(true); setGates(); emitRace({ event: 'quit', why }); return true;
+  }
+  function raceFinish() {
+    const t = race.t, prev = readBest(), isBest = !prev || t < prev; if (isBest) writeBest(t);
+    race = null; wp = null; buildRoute(); report(true); setGates(); audio.finish(); emitRace({ event: 'finish', time: t, best: isBest ? t : prev, isBest });
+  }
+  function raceTick(dt) {
+    if (race) {
+      race.t += dt; const c = RACE.cps[race.i];
+      if (!onFoot && (F.x - c.x) ** 2 + (F.z - c.z) ** 2 < RACE_RADIUS ** 2) {
+        race.i++;
+        if (race.i >= RN) raceFinish(); else { audio.check(); raceLeg(); setGates(); emitRace({ event: 'cp' }); }
+      }
+    } else {
+      const r = !onFoot && !trans && (F.x - RACE.start.x) ** 2 + (F.z - RACE.start.z) ** 2 < RACE_START_RADIUS ** 2;
+      if (r !== raceReady) { raceReady = r; emitRace(); }
+    }
+  }
+  // Teleport to the road in front of a destination, facing it. On foot the player stands a little towards the kerb. Not during a race.
+  function jumpTo(k) {
+    const D = DESTS[k]; if (!D || race || mode !== 'drive' || trans) return false;
+    const dx = D.cx - D.tx, dz = D.cz - D.tz, h = Math.atan2(dx, dz), len = Math.hypot(dx, dz) || 1;
+    if (onFoot) { Object.assign(W, { x: D.tx + dx / len * 3.5, z: D.tz + dz / len * 3.5, h, vx: 0, vz: 0, sp: 0, y: 0 }); cam.yaw = h; cam.pitch = 0.22; cam.idle = 9; }
+    else { Object.assign(S, { x: D.tx, z: D.tz, h, vx: 0, vz: 0, steer: 0, y: 0, vy: 0, air: false }); cam.ch = h; cam.off = 0; cam.poff = 0; pitch = 0; }
+    snapCam = true; pinned = -1; if (wp) buildRoute();
+    return true;
   }
 
   const tailOff = new THREE.Color('#c4261a'), tailOn = new THREE.Color('#ff5a30');
   function frame(now) {
     if (disposed) return;
     raf = requestAnimationFrame(frame);
-    const dt = Math.min(0.05, (now - last) / 1000); last = now; tick++;
-    if (mode === 'drive' && !paused) { frames++; ms += dt * 1000; stepWorld(dt); effects(dt); } else veh.step(0, onFoot ? null : S, onFoot ? W : null);
+    const dt = Math.min(0.05, (now - last) / 1000), rdt = Math.min(0.25, (now - last) / 1000); last = now; tick++;
+    if (mode === 'drive' && !paused) { frames++; ms += dt * 1000; stepWorld(dt); effects(dt); raceTick(rdt); } else veh.step(0, onFoot ? null : S, onFoot ? W : null);
     car.position.set(S.x, S.y, S.z); car.rotation.y = S.h;
     if (actor) { actor.holder.position.set(W.x, W.y, W.z); actor.holder.rotation.y = W.h; }
     { const sp0 = Math.hypot(S.vx, S.vz), want0 = S.air ? -Math.atan2(S.vy, Math.max(sp0, 6)) * 0.7 : (S.y > 0.05 && S.y < RAMP_TOP && !S.air ? -Math.atan(RAMP_SLOPE) : 0); pitch += (want0 - pitch) * Math.min(1, dt * 10); car.rotation.x = pitch; }
@@ -739,7 +798,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
         const d = 4.2 + 2.6 * tall, cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch), sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw);
         const t = clipCam(F.x, F.z, F.x - sy * d * cp, F.z - cy * d * cp);
         want.set(F.x - sy * d * cp * t, Math.max(0.6, 1.3 + W.y + d * sp * t + 0.5 * (1 - t) + 1.2 * tall), F.z - cy * d * cp * t); wantLook.set(F.x + sy * 0.8, 1.3 + W.y, F.z + cy * 0.8);
-        const kk = 1 - Math.exp(-dt * 9); camPos.lerp(want, kk); camLook.lerp(wantLook, kk); tf = 60 + 3 * Math.min(1, fspd / 4.5);
+        const kk = snapCam ? 1 : 1 - Math.exp(-dt * 9); camPos.lerp(want, kk); camLook.lerp(wantLook, kk); tf = 60 + 3 * Math.min(1, fspd / 4.5);
       } else {
         // Chase camera: the heading it follows lags the car a little, it looks into the turn, and a drag swings it round and back after ~1.5 s.
         cam.ch += wrap(S.h - cam.ch) * (1 - Math.exp(-dt * 4.5));
@@ -747,8 +806,9 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
         const yaw = cam.ch + cam.off, dist = 7.2 + 4.8 * tall, sy = Math.sin(yaw), cy = Math.cos(yaw);
         want.set(S.x - sy * dist, 3.1 + 2.2 * tall + fspd * 0.03 + cam.poff * 5 + Math.min(S.y * 0.3, 0.6), S.z - cy * dist);
         wantLook.set(S.x + fx * (5 + 3 * tall) + Math.cos(S.h) * S.steer * 2.2, 1.0, S.z + fz * (5 + 3 * tall) - Math.sin(S.h) * S.steer * 2.2);
-        const kk = 1 - Math.exp(-dt * 7); camPos.lerp(want, kk); camLook.lerp(wantLook, Math.min(1, kk * 1.4)); tf = 60 + 6 * Math.min(1, fspd / CAR_TOP);
+        const kk = snapCam ? 1 : 1 - Math.exp(-dt * 7); camPos.lerp(want, kk); camLook.lerp(wantLook, Math.min(1, kk * 1.4)); tf = 60 + 6 * Math.min(1, fspd / CAR_TOP);
       }
+      snapCam = false;
       fov += (tf - fov) * Math.min(1, dt * 3);
       if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
       const spd = fspd;
@@ -764,7 +824,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
       if (best !== near) { near = best; onNear(near); }
       const sp = Math.round(spd * 3.6); if (sp !== speedShown) { speedShown = sp; onSpeed?.(sp); }
       if (wp && route) {
-        if (Math.hypot(F.x - wp.x, F.z - wp.z) < 10) arrive();
+        if (!wp.race && Math.hypot(F.x - wp.x, F.z - wp.z) < 10) arrive();
         else if ((rt += dt) > 0.25) { rt = 0; if (nearestOnPath(route.pts, F.x, F.z).d > 9) buildRoute(); report(); }
       }
       // What F would do right now: get in, take a traffic car, or get out.
@@ -844,7 +904,10 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     audio: { debug: () => audio.debug(), setMuted: (m) => audio.setMuted(m), muted: () => audio.muted(), start: () => audio.start() },
     fxInfo() { return { marks: MARKS, puffs: PUFFS, marksLaid: mk.n, puffsLive: pf.live }; },
     setPaused(v) { paused = !!v; if (paused) Object.keys(input).forEach((k) => { input[k] = 0; }); },
-    setWaypoint, clearWaypoint,
+    setWaypoint, clearWaypoint, jumpTo,
+    raceStart, raceQuit: () => raceQuit('quit'),
+    raceInfo() { return { active: !!race, ready: raceReady, i: race ? race.i : 0, n: RN, time: race ? race.t : 0, best: readBest(), cps: RACE.cps, start: RACE.start, gate: { count: gate.count, visible: gate.visible } }; },
+    raceView() { return { start: RACE.start, active: !!race, i: race ? race.i : 0, cps: RACE.cps, loop: RACE.loop }; },
     // Current route for the HUD and the walkthrough script.
     routeInfo() {
       if (!wp || !route) return { wp: null, pts: [], total: 0, along: 0, remaining: 0, off: 0 };

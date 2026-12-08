@@ -38,12 +38,18 @@ function placeIcon(ctx, id, x, y, r) {
   ctx.restore();
 }
 export { placeIcon };
+// Race gate: a ring, filled for the next checkpoint, hollow for the rest, cream for the start and finish.
+function gateMark(ctx, x, y, r, kind) {
+  ctx.fillStyle = kind === 'next' ? '#ffb067' : 'rgba(11,18,34,0.85)'; ctx.strokeStyle = kind === 'start' ? '#e8dcc0' : '#ffb067'; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x - r * 0.45, y + r * 0.5); ctx.lineTo(x - r * 0.45, y - r * 0.55); ctx.lineTo(x + r * 0.5, y - r * 0.25); ctx.lineTo(x - r * 0.45, y + r * 0.05); ctx.strokeStyle = kind === 'next' ? '#0b1222' : ctx.strokeStyle; ctx.lineWidth = 1.6; ctx.stroke();
+}
 function waypointMark(ctx, x, y, r) {
   ctx.fillStyle = '#fff3d6'; ctx.strokeStyle = ACCENT; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath(); ctx.fill(); ctx.stroke();
 }
 
 // Circular minimap, rotated so the car's heading points up. Targets beyond the circle clamp to the rim.
-export function drawMini(canvas, S, info) {
+export function drawMini(canvas, S, info, race) {
   const ctx = canvas.getContext('2d'), px = canvas.width, c = px / 2, rad = c - 3;
   // Zoom out smoothly with speed: about 60 m of radius when stopped, 115 m at 65 km/h (about the car's top speed).
   const target = 60 + 55 * Math.min(1, Math.hypot(S.vx || 0, S.vz || 0) * 3.6 / 65);
@@ -72,7 +78,8 @@ export function drawMini(canvas, S, info) {
   }
   let shown = 0;
   for (const P of PLACES) { const e = mark(P.px, P.pz, 6, (x, y, r, out) => { if (!out) { placeIcon(ctx, P.id, x, y, r); shown++; } }); void e; }
-  if (info?.wp) mark(info.wp.x, info.wp.z, 6, (x, y, r) => waypointMark(ctx, x, y, r));
+  if (info?.wp && !info.wp.race) mark(info.wp.x, info.wp.z, 6, (x, y, r) => waypointMark(ctx, x, y, r));
+  if (race) { const g = race.active ? race.cps[race.i] : race.start; mark(g.x, g.z, 6.5, (x, y, r) => gateMark(ctx, x, y, r, race.active ? 'next' : 'start')); }
   ctx.translate(c, c); arrow(ctx, 8); ctx.restore();
   ctx.strokeStyle = COL.rim; ctx.globalAlpha = 0.7; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(c, c, rad, 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
   // North tick on the rim, so the rotation reads.
@@ -84,18 +91,24 @@ export function drawMini(canvas, S, info) {
 
 // Whole city. Returns the transform so clicks can be mapped back to world metres.
 export function mapTransform(canvas) { const m = canvas.width * 0.03, s = (canvas.width - 2 * m) / (2 * XE); return { m, s, ox: canvas.width / 2, oz: canvas.height / 2 }; }
-export function drawFull(canvas, S, info) {
+export function drawFull(canvas, S, info, race) {
   const ctx = canvas.getContext('2d'), { s, ox, oz } = mapTransform(canvas);
   ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.fillStyle = COL.bg; ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.save(); ctx.translate(ox, oz); ctx.scale(s, s); world(ctx);
   ctx.strokeStyle = '#8d8668'; ctx.globalAlpha = 0.35; ctx.lineWidth = 0.5; ctx.setLineDash([3, 4]);
   for (const x of XS) { ctx.beginPath(); ctx.moveTo(x, ZS[0]); ctx.lineTo(x, ZS[3]); ctx.stroke(); }
   for (const z of ZS) { ctx.beginPath(); ctx.moveTo(XS[0], z); ctx.lineTo(XS[4], z); ctx.stroke(); }
-  ctx.setLineDash([]); ctx.globalAlpha = 1; routeLine(ctx, info?.pts, 4, s); ctx.restore();
+  ctx.setLineDash([]); ctx.globalAlpha = 1;
+  if (race?.active) { ctx.strokeStyle = 'rgba(232,220,192,0.55)'; ctx.lineWidth = 2 / s; ctx.setLineDash([6 / s, 6 / s]); path(ctx, race.loop); ctx.stroke(); ctx.setLineDash([]); }
+  routeLine(ctx, info?.pts, 4, s); ctx.restore();
   const dpr = canvas.width / (canvas.clientWidth || canvas.width), pr = 11 * dpr;
   for (const D of DISTRICTS) pin(ctx, ox + D.cx * s, oz + D.cz * s, pr, String(D.k + 1));
   for (const P of PLACES) placeIcon(ctx, P.id, ox + P.px * s, oz + P.pz * s, pr);
-  if (info?.wp) waypointMark(ctx, ox + info.wp.x * s, oz + info.wp.z * s, pr * 0.8);
+  if (race) {
+    if (race.active) race.cps.forEach((c, n) => { if (n >= race.i) gateMark(ctx, ox + c.x * s, oz + c.z * s, pr * (n === race.i ? 0.85 : 0.6), n === race.i ? 'next' : 'rest'); });
+    else gateMark(ctx, ox + race.start.x * s, oz + race.start.z * s, pr * 0.8, 'start');
+  }
+  if (info?.wp && !info.wp.race) waypointMark(ctx, ox + info.wp.x * s, oz + info.wp.z * s, pr * 0.8);
   ctx.save(); ctx.translate(ox + S.x * s, oz + S.z * s); ctx.rotate(Math.PI - S.h); arrow(ctx, 9 * dpr); ctx.restore();
 }
 // Pixel position of a district marker on the full map, and the world point under a canvas pixel.

@@ -5,6 +5,7 @@ import { createOutside } from './outsideScene.js';
 import { isMuted } from './audio.js';
 import { drawMini, drawFull, mapToWorld, mapTransform } from './minimap.js';
 import { DISTRICTS, PLACES, DESTS, XE, ZE } from './city.js';
+import { fmtTime, readBest } from './race.js';
 import { experience, projects, projectSlugs, contact } from '../content/index.js';
 
 const TOUCH = () => typeof window !== 'undefined' && window.matchMedia?.('(pointer:coarse)').matches;
@@ -82,6 +83,10 @@ export default function Outside({ onExit }) {
   const best = useRef(parseFloat((() => { try { return sessionStorage.getItem('v3:outside-best'); } catch { return '0'; } })() || '0') || 0);
   const [bestShown, setBestShown] = useState(best.current);
   const [askOpen, setAskOpen] = useState(false);
+  const [race, setRace] = useState(() => ({ ready: false, active: false, i: 0, n: 6, best: readBest() }));
+  const [raceDone, setRaceDone] = useState(null), [fade, setFade] = useState(false);
+  const raceRef = useRef(race), raceDoneRef = useRef(null), timeEl = useRef(null), jumpBusy = useRef(false);
+  raceRef.current = race; raceDoneRef.current = raceDone;
   const [portrait, setPortrait] = useState(() => !!window.matchMedia?.('(orientation: portrait)').matches);
   const [rotOk, setRotOk] = useState(landscapeOk);
   const rotate = touch && portrait && !rotOk;
@@ -126,14 +131,20 @@ export default function Outside({ onExit }) {
     showToast(`Stunt ${sec.toFixed(1)} s${fresh ? ', new best' : ''}`);
   }, [showToast]);
 
+  // The race scene reports ready, passed and finished. A finish opens the result card.
+  const onRace = useCallback((r) => {
+    setRace({ ready: r.ready, active: r.active, i: r.i, n: r.n, best: r.best });
+    if (r.event === 'finish') setRaceDone({ time: r.time, best: r.best, isBest: r.isBest });
+  }, []);
+
   // One scene per quality level, so Low really has fewer lamps and lights.
   useEffect(() => {
-    const scene = createOutside({ canvas: canvas.current, level, signs, carColor: CAR_COLORS[colorIdx.current][1], onStunt, onNear: onNear, touch, onMode: setMode, onSpeed: setSpeed, onRoute: setRoute, onRide: setRide, onToast: showToast, onCarjack });
+    const scene = createOutside({ canvas: canvas.current, level, signs, carColor: CAR_COLORS[colorIdx.current][1], onStunt, onNear: onNear, touch, onMode: setMode, onSpeed: setSpeed, onRoute: setRoute, onRide: setRide, onToast: showToast, onCarjack, onRace });
     api.current = scene; window.__outside = scene;
     return () => { scene.dispose(); if (window.__outside === scene) window.__outside = null; api.current = null; };
-  }, [level, signs, showToast, onNear, onStunt, onCarjack, touch]);
+  }, [level, signs, showToast, onNear, onStunt, onCarjack, onRace, touch]);
 
-  useEffect(() => { api.current?.setPaused(mapOpen || !!panel || intro || askOpen || rotate); }, [mapOpen, panel, intro, askOpen, level, rotate]);
+  useEffect(() => { api.current?.setPaused(mapOpen || !!panel || intro || askOpen || rotate || !!raceDone); }, [mapOpen, panel, intro, askOpen, level, rotate, raceDone]);
   useEffect(() => {
     const mq = window.matchMedia?.('(orientation: portrait)'); if (!mq) return undefined;
     const f = () => setPortrait(mq.matches); mq.addEventListener?.('change', f); return () => mq.removeEventListener?.('change', f);
@@ -163,15 +174,25 @@ export default function Outside({ onExit }) {
     const id = setInterval(() => {
       const a = api.current; if (!a || modeRef.current !== 'drive') return;
       const info = a.routeInfo();
-      if (mini.current) drawMini(mini.current, a.focus(), info);
-      if (mapRef.current && full.current) drawFull(full.current, a.focus(), info);
+      const rv = a.raceView();
+      if (mini.current) drawMini(mini.current, a.focus(), info, rv);
+      if (mapRef.current && full.current) drawFull(full.current, a.focus(), info, rv);
+      if (rv.active && timeEl.current) timeEl.current.textContent = fmtTime(a.raceInfo().time);
     }, 66);
     return () => clearInterval(id);
   }, [level]);
 
-  const goTo = (k) => api.current?.setWaypoint(0, 0, k);
+  const goTo = (k) => { if (!raceRef.current.active) api.current?.setWaypoint(0, 0, k); };
+  const startRace = useCallback(() => { api.current?.raceStart(); }, []);
+  const quitRace = useCallback(() => { api.current?.raceQuit(); }, []);
+  // Jump: a short fade, the teleport, then the map closes (about 300 ms in all).
+  const jump = (k) => {
+    if (raceRef.current.active || jumpBusy.current) return;
+    jumpBusy.current = true; setFade(true);
+    setTimeout(() => { api.current?.jumpTo(k); setMapOpen(false); setFade(false); setTimeout(() => { jumpBusy.current = false; }, 170); }, 130);
+  };
   const mapClick = (e) => {
-    const c = full.current, a = api.current; if (!c || !a) return;
+    const c = full.current, a = api.current; if (!c || !a || raceRef.current.active) return;
     const rc = c.getBoundingClientRect(), k = c.width / rc.width, px = (e.clientX - rc.left) * k, py = (e.clientY - rc.top) * k, { s, ox, oz } = mapTransform(c);
     for (const D of DESTS) if (Math.hypot(ox + D.px * s - px, oz + D.pz * s - py) < 18 * k) { goTo(D.k); return; }
     const w = mapToWorld(c, px, py);
@@ -212,13 +233,20 @@ export default function Outside({ onExit }) {
         e.preventDefault(); e.stopImmediatePropagation();
         if (panelRef.current) { setPanel(null); return; }
         if (mapRef.current) { setMapOpen(false); return; } // the map closes before the scene does
+        if (raceDoneRef.current) { setRaceDone(null); return; }
+        if (raceRef.current.active) { api.current?.raceQuit(); return; } // then a race, then the scene
         onExit(); return;
       }
       if (panelRef.current) { // the project panel pauses the game, and E closes it again
         if (e.key === 'e' || e.key === 'E') { e.preventDefault(); e.stopImmediatePropagation(); setPanel(null); }
         return;
       }
+      if (raceDoneRef.current) { if (e.key === 'e' || e.key === 'E' || e.key === 'Enter') { e.preventDefault(); e.stopImmediatePropagation(); setRaceDone(null); } return; }
       if (introRef.current) return;
+      if ((e.key === 'r' || e.key === 'R') && !e.metaKey && !e.ctrlKey && !e.altKey && !e.repeat) {
+        if (raceRef.current.ready && !raceRef.current.active && !mapRef.current && modeRef.current === 'drive') { e.preventDefault(); e.stopImmediatePropagation(); api.current?.raceStart(); }
+        return;
+      }
       if ((e.key === 'm' || e.key === 'M') && !e.metaKey && !e.ctrlKey && !e.altKey && modeRef.current === 'drive') { e.preventDefault(); e.stopImmediatePropagation(); setMapOpen((v) => !v); return; }
       if (e.key === 'Shift') { if (api.current) api.current.input.run = 1; return; }
       if ((e.key === 'f' || e.key === 'F') && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); e.stopImmediatePropagation(); if (!mapRef.current) api.current?.carAction(); return; }
@@ -291,6 +319,14 @@ export default function Outside({ onExit }) {
           </button>
           {route && <p className="outside-route" data-testid="outside-route">{route.name ? `${route.name}, ` : ''}{route.remaining} m</p>}
           {route?.turn && <p className="outside-turn" data-testid="outside-turn"><TurnIcon type={route.turn.type} />{turnText(route.turn)}</p>}
+          {race.active && (
+            <div className="outside-race" data-testid="outside-race">
+              <p><span>Time</span><b ref={timeEl} data-testid="outside-race-time">0:00.00</b></p>
+              <p><span>Checkpoints</span><b data-testid="outside-race-cp">{race.i}/{race.n}</b></p>
+              <p><span>Best</span><b data-testid="outside-race-best">{race.best ? fmtTime(race.best) : 'none'}</b></p>
+              <button type="button" className="btn btn-secondary" data-testid="outside-race-quit" onClick={quitRace}>Quit race</button>
+            </div>
+          )}
           <p className="outside-found" data-testid="outside-found">Projects found {found}/{DISTRICTS.length}</p>
           {!ride.onFoot && <p className="outside-speed" data-testid="outside-speed"><b>{speed}</b><i>km/h</i></p>}
           {taken > 0 && <p key={taken} className="outside-taken" data-testid="outside-taken" aria-live="polite">Car taken</p>}
@@ -307,18 +343,18 @@ export default function Outside({ onExit }) {
               <h2>Districts</h2>
               <ul>
                 {signs.slice(0, DISTRICTS.length).map((s, k) => (
-                  <li key={s.slug}><button type="button" ref={k === 0 ? firstDest : null} className="btn btn-secondary" data-testid={`map-dest-${k}`} onClick={() => goTo(k)}><span className="outside-num">{k + 1}</span>{s.title}</button></li>
+                  <li key={s.slug} className="outside-row"><button type="button" ref={k === 0 ? firstDest : null} className="btn btn-secondary" disabled={race.active} data-testid={`map-dest-${k}`} aria-label={`Route to ${s.title}`} onClick={() => goTo(k)}><span className="outside-num">{k + 1}</span>{s.title}</button><button type="button" className="btn btn-secondary outside-jump" disabled={race.active} data-testid={`map-jump-${k}`} aria-label={`Jump to ${s.title}`} onClick={() => jump(k)}>Jump</button></li>
                 ))}
               </ul>
               <h2>Places</h2>
               <ul className="outside-places">
                 {PLACES.map((p) => (
-                  <li key={p.id}><button type="button" className="btn btn-secondary" data-testid={`map-place-${p.id}`} onClick={() => goTo(DESTS.findIndex((d) => d.id === p.id))}><span className="outside-num outside-num-place" aria-hidden="true" />{p.name}</button></li>
+                  <li key={p.id} className={p.id === 'home' ? 'outside-row outside-wide' : undefined}><button type="button" className="btn btn-secondary" disabled={race.active} data-testid={`map-place-${p.id}`} onClick={() => goTo(DESTS.findIndex((d) => d.id === p.id))}><span className="outside-num outside-num-place" aria-hidden="true" />{p.name}</button>{p.id === 'home' && <button type="button" className="btn btn-secondary outside-jump" disabled={race.active} data-testid="map-jump-home" aria-label="Jump to Home" onClick={() => jump(DESTS.findIndex((d) => d.id === 'home'))}>Jump</button>}</li>
                 ))}
               </ul>
-              <p className="outside-map-note" data-testid="outside-map-note">{route ? `Route set, ${route.remaining} m` : `Pick a place, or ${touch ? 'tap' : 'click'} a road to set a waypoint`}</p>
+              <p className="outside-map-note" data-testid="outside-map-note">{race.active ? 'Route and Jump are off during a race.' : route ? `Route set, ${route.remaining} m` : `Pick a place, or ${touch ? 'tap' : 'click'} a road to set a waypoint`}</p>
               <div className="outside-map-actions">
-                <button type="button" className="btn btn-secondary" disabled={!route} onClick={() => api.current?.clearWaypoint()}>Clear route</button>
+                <button type="button" className="btn btn-secondary" disabled={!route || race.active} onClick={() => api.current?.clearWaypoint()}>Clear route</button>
                 <button type="button" className="btn btn-primary" data-testid="outside-map-close" onClick={() => setMapOpen(false)}>Close</button>
               </div>
             </div>
@@ -336,8 +372,11 @@ export default function Outside({ onExit }) {
       {ride.hint && !panel && mode === 'drive' && !mapOpen && !intro && (
         touch
           ? <button type="button" className={`btn btn-primary outside-carbtn${ride.onFoot ? ' foot' : ''}`} data-testid="outside-car" onClick={() => api.current?.carAction()}>{CAR_BTN[ride.hint]}</button>
-          : <p className={`outside-carkey${near && !panel ? ' stack' : ''}`} data-testid="outside-car"><kbd>F</kbd>{CAR_KEY[ride.hint]}</p>
+          : <p className={`outside-carkey${(near && !panel) || race.ready ? ' stack' : ''}`} data-testid="outside-car"><kbd>F</kbd>{CAR_KEY[ride.hint]}</p>
       )}
+      {race.ready && !race.active && !raceDone && !panel && mode === 'drive' && !mapOpen && !intro && (touch
+        ? <button type="button" className="btn btn-primary outside-racebtn" data-testid="outside-race-start" onClick={startRace}>Race</button>
+        : <div className="outside-prompt" data-testid="outside-race-prompt" aria-live="polite"><p>Press <kbd>R</kbd> to start the race</p></div>)}
       {near && !panel && mode === 'drive' && !mapOpen && !intro && (
         <div className="outside-prompt" data-testid="outside-prompt" aria-live="polite">
           {touch
@@ -361,6 +400,18 @@ export default function Outside({ onExit }) {
           </div>
         </div>
       )}
+      {raceDone && (
+        <div className="outside-intro" role="dialog" aria-label="Race finished" data-testid="outside-race-done">
+          <div className="outside-panel-card outside-race-card">
+            <p className="outside-card-kicker">RACE</p>
+            <h2>Finished</h2>
+            <p className="outside-card-line">Your time <b data-testid="outside-race-done-time">{fmtTime(raceDone.time)}</b></p>
+            <p className="outside-card-line">Best time <b data-testid="outside-race-done-best">{fmtTime(raceDone.best)}</b>{raceDone.isBest ? '. New best.' : ''}</p>
+            <div className="outside-panel-links"><button type="button" className="btn btn-primary" data-testid="outside-race-done-close" autoFocus onClick={() => setRaceDone(null)}>Close</button></div>
+          </div>
+        </div>
+      )}
+      <div className={`outside-fade${fade ? ' on' : ''}`} aria-hidden="true" />
       {rotate && (
         <div className="outside-rotate" role="dialog" aria-label="Turn your phone sideways" data-testid="outside-rotate">
           <div className="outside-rotate-card">
@@ -441,6 +492,20 @@ kbd { display:inline-block; min-width:22px; padding:1px 6px; margin-right:3px; b
 .outside-places { grid-template-columns:1fr 1fr; }
 .outside-map-note { margin:0; font:400 13px/1.4 system-ui, sans-serif; }
 .outside-map-actions { display:flex; gap:10px; }
+.outside-row { display:flex; gap:8px; }
+.outside-row .btn:first-child { flex:1; min-width:0; }
+.outside-map-side .outside-jump { width:auto; flex:none; justify-content:center; padding:0 14px; }
+.outside-map-side .btn:disabled { opacity:.5; cursor:default; }
+.outside-wide { grid-column:1 / -1; }
+.outside-fade { position:absolute; inset:0; z-index:8; background:#000; opacity:0; pointer-events:none; transition:opacity .15s ease; }
+.outside-fade.on { opacity:1; transition-duration:.12s; }
+.outside-race { position:absolute; top:12px; left:50%; transform:translateX(-50%); z-index:3; display:flex; align-items:center; gap:14px; padding:6px 8px 6px 16px; border-radius:999px; font-size:13px; background:rgba(13,16,17,.8); border:1px solid #FF5F1F; white-space:nowrap; }
+.outside-race p { margin:0; display:flex; gap:6px; align-items:baseline; font-variant-numeric:tabular-nums; }
+.outside-race span { font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:#aab0ae; }
+.outside-race b { font:600 15px/1 system-ui, sans-serif; min-width:4.6ch; }
+.outside-race .btn { min-height:30px; height:30px; padding:0 12px; font-size:12px; }
+.outside-racebtn { position:absolute; right:14px; bottom:306px; z-index:2; touch-action:none; }
+.outside-race-card b { color:#ffb067; font-variant-numeric:tabular-nums; }
 @media (max-width:640px) {
   .outside-back { top:10px; left:10px; }
   .outside-mute { top:12px; }
@@ -452,6 +517,7 @@ kbd { display:inline-block; min-width:22px; padding:1px 6px; margin-right:3px; b
   .outside-route { top:172px; right:10px; max-width:190px; font-size:12px; }
   .outside-toasts { top:266px; }
   .outside-found { top:54px; left:10px; font-size:12px; padding:4px 10px; }
+  .outside-race { top:92px; left:10px; transform:none; gap:8px; padding:4px 6px 4px 10px; font-size:12px; flex-wrap:wrap; border-radius:16px; max-width:calc(100vw - 150px); white-space:normal; }
   .outside-prompt { left:10px; right:136px; transform:none; top:90px; bottom:auto; }
   .outside-prompt .btn { width:100%; min-height:38px; height:auto; padding:6px 12px; font-size:13px; }
   .outside-panel-card h2 { font-size:19px; }
@@ -479,6 +545,8 @@ kbd { display:inline-block; min-width:22px; padding:1px 6px; margin-right:3px; b
   .outside-pad-r { right:12px; bottom:12px; display:flex; }
   .outside-hb { left:auto; right:12px; bottom:68px; }
   .outside-carbtn { right:12px; bottom:124px; }
+  .outside-racebtn { right:12px; bottom:176px; }
+  .outside-race { top:10px; left:50%; transform:translateX(-50%); max-width:none; flex-wrap:nowrap; border-radius:999px; }
   .outside-carbtn.foot { right:20px; bottom:20px; }
   .outside-drive { bottom:12px; }
   .outside-rotate-card { max-width:520px; }

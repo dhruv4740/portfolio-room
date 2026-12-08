@@ -3,7 +3,8 @@
 //   BASE=http://localhost:4173 node scripts/outside-walkthrough.mjs [outDir]
 import { chromium } from 'playwright';
 import fs from 'fs';
-import { DISTRICTS } from '../src/v3/outside/city.js';
+import { DISTRICTS, DESTS, snap } from '../src/v3/outside/city.js';
+import { RACE } from '../src/v3/outside/race.js';
 const BASE = process.env.BASE || 'http://localhost:4173';
 const OUT = process.argv[2] || 'C:/dev/projects/portfolio-room-worktrees/pf-outside-city/shots/city-r1b';
 fs.mkdirSync(OUT, { recursive: true });
@@ -163,6 +164,139 @@ async function wallChecks(p, tag) {
   must(r.slide.vx > 2 && r.slide.dx > 4, `${tag} steering and throttle held into a wall at a shallow angle keep sliding along it (${r.slide.vx.toFixed(1)} m/s, ${r.slide.dx.toFixed(1)} m along)`);
   must(r.pole.x > -72, `${tag} a lamp pole on the wall line does not hold the car (x=${r.pole.x.toFixed(1)}, pole at -72.8)`);
   must(r.pin.v < 1 && r.rev.away > 1.5 && r.rev.vz > 1, `${tag} reverse frees a car pinned head-on within 1 s (stopped at ${r.pin.v.toFixed(2)} m/s, ${r.rev.away.toFixed(1)} m away, ${r.rev.vz.toFixed(1)} m/s)`);
+}
+// Checkpoint race and Jump. Cars are placed through __outside.state (the race and jump logic run for real).
+async function raceChecks(p, tag, shot) {
+  const ev = (f, a) => p.evaluate(f, a);
+  const put = (x, z, h = Math.PI / 2) => ev(([x, z, h]) => { const s = window.__outside.state; Object.assign(s, { x, z, h, vx: 0, vz: 0, y: 0 }); }, [x, z, h]);
+  const hud = () => p.locator('[data-testid="outside-race"]').count();
+  const cpText = async () => (await p.locator('[data-testid="outside-race-cp"]').textContent());
+  await ev(() => { const o = window.__outside; o.clearWaypoint(); o.hideTraffic(true); if (o.ride().onFoot) o.ownCar(); try { localStorage.removeItem('v3:outside-race-best'); } catch {} });
+  await p.waitForTimeout(400);
+  // The loop: on roads, no U-turns, a checkpoint in or beside each district.
+  const L = RACE.loop;
+  must(L.every((q) => snap(q.x, q.z).d < 0.01), `${tag} race loop stays on the road network (${L.length} points, ${Math.round(RACE.length)} m)`);
+  let rev = 0; for (let i = 1; i < L.length - 1; i++) { const ax = L[i].x - L[i - 1].x, az = L[i].z - L[i - 1].z, bx = L[i + 1].x - L[i].x, bz = L[i + 1].z - L[i].z; if ((ax * bx + az * bz) / (Math.hypot(ax, az) * Math.hypot(bx, bz)) < -0.5) rev++; }
+  must(rev === 0, `${tag} race loop has no U-turns`);
+  const lonely = DISTRICTS.filter((D) => !RACE.cps.some((c) => Math.hypot(c.x - D.cx, c.z - D.cz) < 45)).map((D) => D.k);
+  must(lonely.length === 0 && RACE.cps.length >= 6, `${tag} the race has a checkpoint beside each of the 5 districts (${RACE.cps.length} checkpoints${lonely.length ? ', missing ' + lonely : ''})`);
+  must(L[L.length - 1].x === RACE.start.x && L[L.length - 1].z === RACE.start.z, `${tag} the race returns to the start`);
+  // Start prompt.
+  await put(-70, 88.5); await p.waitForTimeout(400);
+  must(!(await p.locator('[data-testid="outside-race-prompt"]').count()), `${tag} no race prompt away from the start`);
+  await put(RACE.start.x - 3, RACE.start.z); await p.waitForTimeout(500);
+  const pr = p.locator('[data-testid="outside-race-prompt"]');
+  must(await pr.isVisible() && /^Press R to start the race$/.test((await pr.textContent()).trim()), `${tag} race start prompt "${(await pr.textContent().catch(() => '')).trim()}"`);
+  must(!(await ev(() => window.__outside.raceInfo().active)), `${tag} standing at the start does not start the race`);
+  await shot('10-race-prompt');
+  const calls0 = await ev(() => window.__outside.stats().calls);
+  await p.keyboard.press('r'); await p.waitForTimeout(300);
+  must(await hud() === 1 && (await cpText()) === `0/${RACE.cps.length}`, `${tag} R starts the race, HUD shows ${await cpText().catch(() => '?')}`);
+  must(!(await p.locator('[data-testid="outside-race-prompt"]').count()), `${tag} start prompt hides while racing`);
+  const ri = await ev(() => { const o = window.__outside, r = o.routeInfo(); return { wp: r.wp, pts: r.pts.length, gate: o.raceInfo().gate }; });
+  must(ri.wp && ri.wp.race && ri.pts >= 2 && ri.gate.count === 2, `${tag} race routes to the next checkpoint with two gates drawn (route ${ri.pts} points, gates ${ri.gate.count})`);
+  await ev(() => { window.__outside.setWaypoint(0, 0, 1); });
+  must(await ev(() => window.__outside.routeInfo().wp.race === true), `${tag} the race keeps its route when a waypoint is requested`);
+  // The next checkpoint ahead on the road.
+  await put(14, 88.5); await p.waitForTimeout(900); await shot('11-checkpoint-ahead');
+  const tx = await p.locator('[data-testid="outside-race-time"]').textContent();
+  await p.waitForTimeout(700);
+  const tx2 = await p.locator('[data-testid="outside-race-time"]').textContent();
+  must(/^\d:\d\d\.\d\d$/.test(tx2) && tx2 !== tx, `${tag} race time runs in m:ss.cc (${tx} then ${tx2})`);
+  must(/^(none|\d:\d\d\.\d\d)$/.test(await p.locator('[data-testid="outside-race-best"]').textContent()), `${tag} HUD shows the best time`);
+  const sc = await ev(() => window.__outside.audio.debug().checks);
+  // Pass the checkpoints in order. A wrong one does nothing.
+  await put(RACE.cps[3].x, RACE.cps[3].z); await p.waitForTimeout(250);
+  must((await cpText()) === `0/${RACE.cps.length}`, `${tag} passing a later checkpoint first does not count`);
+  for (let i = 0; i < RACE.cps.length - 1; i++) {
+    await put(RACE.cps[i].x, RACE.cps[i].z); await p.waitForTimeout(260);
+    must((await cpText()) === `${i + 1}/${RACE.cps.length}`, `${tag} checkpoint ${i + 1} advances the counter (${await cpText()})`);
+    if (i === 2) { await put(RACE.cps[2].x - 12, RACE.cps[2].z + 0.01); await ev(() => { const s = window.__outside.state; s.vx = -10; }); await p.waitForTimeout(700); await shot('12-race-hud'); }
+  }
+  const sc2 = await ev(() => window.__outside.audio.debug().checks);
+  must(sc2 - sc >= 5, `${tag} each checkpoint plays a sound (${sc2 - sc} pings)`);
+  const mu = await ev(() => { const o = window.__outside; o.audio.setMuted(true); return o.audio.debug().checks; });
+  const lastC = RACE.cps[RACE.cps.length - 1];
+  await put(lastC.x, lastC.z); await p.waitForTimeout(500);
+  const sc3 = await ev(() => { const o = window.__outside, c = o.audio.debug(); o.audio.setMuted(false); return c; });
+  must(sc3.checks === mu && sc3.finishes === 0, `${tag} muted race plays no ping (${mu} -> ${sc3.checks}, finish sounds ${sc3.finishes})`);
+  // Finish.
+  await p.locator('[data-testid="outside-race-done"]').waitFor({ timeout: 3000 });
+  must(await hud() === 0, `${tag} the race HUD clears at the finish`);
+  const stored = await ev(() => parseFloat(localStorage.getItem('v3:outside-race-best')));
+  const shownT = await p.locator('[data-testid="outside-race-done-time"]').textContent(), shownB = await p.locator('[data-testid="outside-race-done-best"]').textContent();
+  must(stored > 0 && /^\d:\d\d\.\d\d$/.test(shownT) && shownT === shownB, `${tag} finishing stores the best time (${stored.toFixed(2)} s, card shows ${shownT} and best ${shownB})`);
+  must(!(await ev(() => window.__outside.routeInfo().wp)), `${tag} the race route is cleared at the finish`);
+  await shot('13-race-finish');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(250);
+  must(!(await p.locator('[data-testid="outside-race-done"]').count()) && await p.locator('[data-testid="outside"]').count() === 1, `${tag} Escape closes the finish card and stays outside`);
+  // A slower run keeps the old best; a faster one replaces it.
+  await ev(() => { localStorage.setItem('v3:outside-race-best', '0.5'); });
+  await put(RACE.start.x - 2, RACE.start.z); await p.waitForTimeout(400); await p.keyboard.press('r'); await p.waitForTimeout(200);
+  for (const c of RACE.cps) { await put(c.x, c.z); await p.waitForTimeout(220); }
+  await p.locator('[data-testid="outside-race-done"]').waitFor({ timeout: 3000 });
+  must((await ev(() => parseFloat(localStorage.getItem('v3:outside-race-best')))) === 0.5, `${tag} a slower run keeps the stored best`);
+  await p.locator('[data-testid="outside-race-done-close"]').click(); await p.waitForTimeout(200);
+  // Quit with Esc and with the button; getting out of the car cancels too.
+  const start = async () => { await put(RACE.start.x - 2, RACE.start.z); await p.waitForTimeout(450); await p.keyboard.press('r'); await p.waitForTimeout(250); };
+  await start(); must(await hud() === 1, `${tag} race running again`);
+  await p.keyboard.press('Escape'); await p.waitForTimeout(250);
+  must(await hud() === 0 && !(await ev(() => window.__outside.routeInfo().wp)) && await p.locator('[data-testid="outside"]').count() === 1, `${tag} Esc quits the race, clears the HUD and the route, and stays outside`);
+  await start(); await p.locator('[data-testid="outside-race-quit"]').click(); await p.waitForTimeout(250);
+  must(await hud() === 0 && !(await ev(() => window.__outside.raceInfo().active)), `${tag} the Quit race button clears the HUD`);
+  await start(); await ev(() => window.__outside.carAction()); await p.waitForTimeout(500);
+  must(await hud() === 0 && await ev(() => window.__outside.ride().onFoot), `${tag} getting out of the car cancels the race`);
+  await ev(() => { window.__outside.ownCar(); }); await p.waitForTimeout(300);
+  must(!(await ev(() => window.__outside.raceInfo().active)), `${tag} no race left running`);
+  // Race cost: draw calls stay within the per-tier cap while the gates are on screen.
+  await start(); await put(2, 88.5); await p.waitForTimeout(600);
+  const cr = await ev(() => window.__outside.stats().calls); console.log(`INFO ${tag} draw calls idle ${calls0}, racing ${cr}`);
+  must(cr <= BASE_CALLS[tag] + CAP_ADD, `${tag} draw calls while racing ${cr} (limit ${BASE_CALLS[tag] + CAP_ADD})`);
+  // Jump is off during a race.
+  await p.keyboard.press('m'); await p.locator('[data-testid="outside-map"]').waitFor({ timeout: 3000 });
+  must(await p.locator('[data-testid="map-jump-0"]').isDisabled() && await p.locator('[data-testid="map-jump-home"]').isDisabled(), `${tag} Jump buttons are disabled while racing`);
+  must((await ev(() => window.__outside.jumpTo(0))) === false, `${tag} jumpTo refuses during a race`);
+  await p.keyboard.press('Escape'); await p.waitForTimeout(200); await p.keyboard.press('Escape'); await p.waitForTimeout(250);
+  must(await hud() === 0, `${tag} race ended before the jump checks`);
+  // Jump: each district and Home, by button, in the car.
+  const faced = (k) => ev(([k, tx, tz, cx, cz]) => { const s = window.__outside.state; return { d: Math.hypot(s.x - tx, s.z - tz), dot: Math.sin(s.h) * (cx - s.x) + Math.cos(s.h) * (cz - s.z) }; }, [k, DESTS[k].tx, DESTS[k].tz, DESTS[k].cx, DESTS[k].cz]);
+  await put(-70, 29.5); await p.waitForTimeout(400);
+  await p.keyboard.press('m'); await p.locator('[data-testid="outside-map"]').waitFor({ timeout: 3000 });
+  must(await p.locator('[data-testid="map-jump-0"]').isEnabled(), `${tag} Jump buttons are enabled outside a race`);
+  await p.waitForTimeout(300); await shot('14-map-jump');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(250);
+  const targets = [...DISTRICTS.map((D) => [String(D.k), D.k]), ['home', DESTS.findIndex((d) => d.id === 'home')]];
+  for (const [id, k] of targets) {
+    await p.keyboard.press('m'); await p.locator('[data-testid="outside-map"]').waitFor({ timeout: 3000 });
+    await p.locator(`[data-testid="map-jump-${id}"]`).click(); await p.waitForTimeout(100);
+    const fading = await p.locator('.outside-fade.on').count();
+    await p.waitForTimeout(450);
+    const f = await faced(k);
+    must(!(await p.locator('[data-testid="outside-map"]').count()) && f.d < 2 && f.dot > 10, `${tag} Jump to ${id === 'home' ? 'Home' : 'district ' + (+id + 1)} moves the car to the road in front of it, facing it, and closes the map (${f.d.toFixed(1)} m off, fade ${fading ? 'seen' : 'not seen'})`);
+  }
+  // On foot.
+  await ev(() => window.__outside.carAction()); await p.waitForTimeout(500);
+  await p.keyboard.press('m'); await p.locator('[data-testid="outside-map"]').waitFor({ timeout: 3000 });
+  await p.locator('[data-testid="map-jump-2"]').click(); await p.waitForTimeout(550);
+  const wk = await ev(() => ({ x: window.__outside.walker.x, z: window.__outside.walker.z, foot: window.__outside.ride().onFoot }));
+  must(wk.foot && Math.hypot(wk.x - DESTS[2].tx, wk.z - DESTS[2].tz) < 6, `${tag} Jump works on foot (${wk.x.toFixed(1)}, ${wk.z.toFixed(1)})`);
+  await ev(() => { window.__outside.ownCar(); }); await p.waitForTimeout(300);
+}
+// Touch: the Race button appears at the start and starts and quits the race without overlapping the other HUD.
+async function raceTouch(p, tag, shot) {
+  await p.evaluate(() => { const o = window.__outside; o.clearWaypoint(); o.hideTraffic(true); if (o.ride().onFoot) o.ownCar(); const s = o.state; Object.assign(s, { x: -31, z: 88.5, h: Math.PI / 2, vx: 0, vz: 0, y: 0 }); });
+  await p.waitForTimeout(600);
+  const btn = p.locator('[data-testid="outside-race-start"]');
+  must(await btn.isVisible() && /^Race$/.test((await btn.textContent()).trim()), `${tag} a Race button shows at the start line`);
+  await btn.tap(); await p.waitForTimeout(400);
+  must(await p.locator('[data-testid="outside-race"]').isVisible(), `${tag} tapping Race starts the race`);
+  const q2 = { race: '[data-testid="outside-race"]', back: '[data-testid="outside-back"]', mute: '[data-testid="outside-mute"]', found: '[data-testid="outside-found"]', mini: '[data-testid="outside-minimap"]', route: '[data-testid="outside-route"]', turn: '[data-testid="outside-turn"]', speed: '[data-testid="outside-speed"]' }, bb = {};
+  for (const [k, q] of Object.entries(q2)) { const l = p.locator(q).first(); if (await l.count() && await l.isVisible()) bb[k] = await l.boundingBox(); }
+  const nm = Object.keys(bb), bad = []; for (let i = 0; i < nm.length; i++) for (let j = i + 1; j < nm.length; j++) { const a = bb[nm[i]], c = bb[nm[j]]; if (a.x < c.x + c.width && a.x + a.width > c.x && a.y < c.y + c.height && a.y + a.height > c.y) bad.push(`${nm[i]}/${nm[j]}`); }
+  must(bb.race && !bad.length, `${tag} race HUD overlaps nothing (${nm.join(',')}) ${bad.join(' ')}`);
+  await shot('15-phone-race');
+  await p.locator('[data-testid="outside-race-quit"]').tap(); await p.waitForTimeout(300);
+  must(!(await p.locator('[data-testid="outside-race"]').count()), `${tag} Quit race clears the HUD on touch`);
 }
 async function phoneMap(p, shot) {
   await p.locator('[data-testid="outside-minimap"]').tap(); await p.locator('[data-testid="outside-map"]').waitFor({ timeout: 3000 });
@@ -747,6 +881,7 @@ async function run(tag, { w, h, touch, quality }) {
   if (!touch && quality) await fxChecks(p, tag, quality);
   if (!touch) await wallChecks(p, tag);
   if (touch) await phoneMap(p, shot);
+  if (touch) await raceTouch(p, tag, shot);
   if (quality === 'low') must(st1.lights === 0 && st1.beams === 0, `${tag} Low has no dynamic lights or beams`);
   if (!touch) {
     must(await p.locator('.gfx-gear').isVisible(), `${tag} graphics gear visible outside`);
@@ -755,6 +890,7 @@ async function run(tag, { w, h, touch, quality }) {
   if (!quality) await playChecks(p, tag, touch, shot);
   if (!quality && !touch) await carChecks(p, tag, shot);
   if (!quality && !touch) await p2Checks(p, tag);
+  if (!quality && !touch) await raceChecks(p, tag, shot);
   await carjackChecks(p, tag, touch, shot);
   const homed = await placeChecks(p, tag, touch, !quality);
   if (homed) { /* Home already went back inside */ } else if (!touch && !quality) await p.keyboard.press('Escape'); else await p.locator('[data-testid="outside-back"]').click();
