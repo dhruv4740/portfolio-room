@@ -647,9 +647,9 @@ export default function WorkspaceStage({
       const prewarmTimer = setInterval(() => {
         if (disposed) { clearInterval(prewarmTimer); return; }
         const s = state.current;
-        if (!s.seated || s.phase !== 'room' || s.activeAnchorId || document.hidden || host.dataset.roomRevealed !== '1'
+        if (s.paused || !s.seated || s.phase !== 'room' || s.activeAnchorId || document.hidden || host.dataset.roomRevealed !== '1'
           || gov.idleForMs() < 800 || (host.dataset.actionState && host.dataset.actionState !== 'idle')
-          || [model.hands.left, model.hands.right].some((x) => x.typingTween?.isActive() || x.typingReturn?.isActive())) return;
+          || [model.hands.left, model.hands.right].some((x) => !x.hand || !x.skinMesh || x.typingTween?.isActive() || x.typingReturn?.isActive())) return;
         prewarmBoxes ??= keySurfaceBoxes(model.keys);
         if (prewarmIndex >= prewarmBoxes.length) { clearInterval(prewarmTimer); return; }
         planKey(prewarmIndex++, prewarmBoxes);
