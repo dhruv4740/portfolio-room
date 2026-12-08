@@ -107,7 +107,7 @@ PASS no external requests, page errors, or failed network requests
 | Corrupted | `[LOADED — LV.21 FULL-STACK DEV]` | `[LOADED — LV.21 FULL-STACK DEVELOPER]` | `content.identity.role` |
 | Corrupted | Hardcoded stat bars (REACT 90, NODE.JS 80, PYTHON 75, DESIGN 70, WEBGL 55) | 9 real skill labels with verified proof project names | `content.skills`, `content.projects` |
 | Corrupted | Hardcoded quests (Reddit Growth Copilot, GeoSVG Maps Demo, 3D Portfolio) | 8 real projects labelled MAIN QUEST / SIDE QUEST | `content.projects` |
-| Corrupted | `mailto:dhruvkothari13062006@gmail.com`, `github.com/dhruv4740`, `linkedin.com/in/dhruv-kothari` | `mailto:dhruvkothari13062006@gmail.com`, `github.com/dhruv4740`, `linkedin.com/in/dhruv4740` | `content.contact` |
+| Corrupted | `mailto:hello@dhruvkothari.com`, `github.com/dhruv4740`, `linkedin.com/in/dhruv-kothari` | `mailto:hello@dhruvkothari.com`, `github.com/dhruv4740`, `linkedin.com/in/dhruv4740` | `content.contact` |
 | Flux | `Dhruv Kothari` | `Dhruv Kothari` | `content.identity.name` |
 | Flux | `Developer & designer building interactive, performant web experiences. Move your cursor to stir the field.` | `Full-stack developer based in Mumbai, India. Move your cursor to stir the field.` | `content.identity.role`, `content.identity.location` |
 | Flux | `I make the web feel alive — fast interfaces, expressive motion, and the occasional shader. Currently exploring GPU graphics and AI tooling. Placeholder bio — real copy goes here.` | `I like building things end to end — mobile apps, backend automation, and hackathon projects under time pressure.` | `content.identity.statement` |
@@ -118,11 +118,11 @@ PASS no external requests, page errors, or failed network requests
 | Kinetic | `Selected Work (01—04)` | `Selected Work (01—08)` | `content.projects.length` |
 | Kinetic | 4 placeholder project cards (Reddit Growth Copilot, Project Two, Project Three, Project Four) | 8 real project cards with procedural liquid mesh textures | `content.projects` |
 | Kinetic | `mq2.innerHTML = mqHTML('Available 2026')` | `mq2.innerHTML = mqHTML('DHRUV KOTHARI')` | `content.identity.name` |
-| Kinetic | `<a class="cta" href="index.html">← back to concepts</a>` | `<a class="cta" href="mailto:dhruvkothari13062006@gmail.com">Get in touch</a>` | `content.contact.email` |
+| Kinetic | `<a class="cta" href="index.html">← back to concepts</a>` | `<a class="cta" href="mailto:hello@dhruvkothari.com">Get in touch</a>` | `content.contact.email` |
 | Reality Tear | `Dhruv Kothari` | `Dhruv Kothari` | `content.identity.name` |
 | Reality Tear | `Developer & designer interested in interfaces, systems, and the space between them. Based in Mumbai.` | `Full-stack developer based in Mumbai, India.` | `content.identity.role`, `content.identity.location` |
 | Reality Tear | `Reddit Growth Copilot 2024`, `GeoSVG Maps Demo 2024`, `3D Portfolio 2025` | `FocusLock 2025`, `Expense Tracker 2025`, `Basket Price 2026` | `content.projects` |
-| Reality Tear | `dhruvkothari13062006@gmail.com` & `© 2025` | `dhruvkothari13062006@gmail.com` (© 2025 deleted) | `content.contact.email` |
+| Reality Tear | `hello@dhruvkothari.com` & `© 2025` | `hello@dhruvkothari.com` (© 2025 deleted) | `content.contact.email` |
 | Reality Tear | `Reddit Growth Copilot — 2024` (reveal overlay) | `FocusLock — 2025` | `content.projects[0]` |
 
 ## Vendored files
