@@ -11,11 +11,11 @@ export const identity = {
   name: 'Dhruv Kothari',
   role: 'Software engineer',
   location: 'Mumbai, India',
-  pitch: "He is a software engineer who ships real products, from Android apps to growth tools.",
+  pitch: "He is a software engineer who builds growth tools. He also ships Android and web apps.",
   now: 'Growth intern at Blink.new (YC), January to October 2026. Open now to remote software engineering and growth engineering internships.',
-  tagline: "I'm a software engineer who ships real products, from Android apps to growth tools.",
+  tagline: "I'm a software engineer who builds growth tools. I also ship Android and web apps.",
   // Home page headline and availability lines. `pitch`, `now` and `tagline` stay: the Ask knowledge base and dhruvOS read them.
-  headline: "I'm a software engineer who ships real products, from Android apps to growth tools.",
+  headline: "I'm a software engineer who builds growth tools. I also ship Android and web apps.",
   availability: ['Growth intern at Blink.new (YC), January to October 2026.', 'Open now to remote software and growth engineering internships.'],
   // One sentence, first person, no buzzwords. This is his own phrasing.
   statement:
@@ -219,6 +219,10 @@ export const projects = [
         'The price on the shelf is not what you pay. Fees change the total on each app.',
         "If it can't fetch a price, it says so. It never shows a guess.",
       ],
+      decisions: [
+        "It compares what you would actually pay on each app, after that app's fees, not the shelf price.",
+        'The backend is Python with FastAPI and PostgreSQL. The Android app is written in Kotlin.',
+      ],
     },
     links: { live: '', github: '' },
   },
@@ -280,7 +284,7 @@ export const projects = [
     name: 'Fact or Cap',
     year: 2025,
     kind: 'product',
-    tagline: 'Claim verification for a misinformation-heavy feed.',
+    tagline: 'Paste a claim and get a verdict with sources, in English or Hindi.',
     description:
       'Built at MumbaiHacks. AI-assisted claim checking with structured verdicts and a modular backend. Frontend on Vercel, backend on Render.',
     decision:
@@ -288,6 +292,15 @@ export const projects = [
     broke:
       'The WhatsApp bridge took a day of passes. Twilio sends messages in a different format than I expected, a code import was missing, and the check that tells images from audio had to be reworked. Sixteen commits, one sitting.',
     tech: ['Next.js', 'TypeScript', 'Node.js', 'Python'],
+    caseStudy: {
+      problem: ['Viral claims spread on WhatsApp and social media long before anyone checks them.'],
+      decisions: [
+        'It runs on LangGraph, so the check has explicit steps and state instead of one opaque prompt. Every verdict comes from a path you can trace.',
+        'It searches more than 10 sources, including Wikipedia, news and fact-check sites, and explains the verdict in English or Hindi.',
+      ],
+      broke: ['The WhatsApp bridge took a day. Twilio sent messages in a format I did not expect, and the check that tells images from audio had to be reworked.'],
+      result: ['It returns true, false, mostly true, mixed or unverifiable, with sources and a confidence score.'],
+    },
     links: { live: '', github: 'https://github.com/dhruv4740/crisiswatch' },
   },
   {
@@ -295,13 +308,18 @@ export const projects = [
     name: 'F-Shield',
     year: 2025,
     kind: 'research',
-    tagline: 'Fraud detection for small businesses.',
+    tagline: 'Upload a sales file and it flags the transactions that look like fraud.',
     badge: 'Winner, Innovathon 2025',
     description:
       'Machine-learning fraud detection for small businesses. It has CSV upload, transaction analysis and a Flask dashboard. Built with a team and won Innovathon 2025.',
     decision: '',
     broke: '',
     tech: ['Python', 'XGBoost', 'Flask', 'pandas'],
+    caseStudy: {
+      problem: ['Small businesses rarely have a way to spot fraud in their own sales data.'],
+      decisions: ['A trained XGBoost model scores each transaction. A Flask dashboard takes a CSV upload and shows the flagged ones.'],
+      result: ['Built with a team. It won Innovathon 2025.'],
+    },
     links: { live: '', github: '' },
   },
   {
@@ -376,14 +394,20 @@ export const projects = [
     name: 'Cellbook',
     year: 2026,
     kind: 'product',
-    tagline: 'A desktop spreadsheet app modelled on Excel.',
+    tagline: 'A Windows spreadsheet app that opens and saves Excel files.',
     description: '',
     decision: '',
     broke: '',
-    summary: 'A desktop spreadsheet app modelled on Excel, with the same ribbon, menus and formulas.',
+    summary: 'A desktop spreadsheet app for Windows that works like Excel, with the same ribbon, menus and formulas. It opens and saves .xlsx and .csv files.',
     detail: 'The formula engine is HyperFormula and the grid is drawn on a canvas.',
-    tech: ['Electron', 'HyperFormula'],
-    links: { live: '', github: '' },
+    tech: ['Electron', 'React', 'HyperFormula'],
+    caseStudy: {
+      decisions: [
+        'The formula engine is HyperFormula and the grid is drawn on a canvas.',
+        'It reads and writes .xlsx and .csv files. The Windows installer registers those file types.',
+      ],
+    },
+    links: { live: '', github: 'https://github.com/dhruv4740/cellbook' },
   },
 ];
 
@@ -450,6 +474,9 @@ export const projectSlugs = {
   hexfence: 'hexfence',
   portfolio3d: '3d-portfolio',
   blackout: 'blackout',
+  crisiswatch: 'fact-or-cap',
+  fraud: 'f-shield',
+  cellbook: 'cellbook',
 };
 
 // Answer-first summary for each /projects/<slug>/ page: what it is, what I did, the result.
@@ -463,6 +490,9 @@ export const answerSummaries = {
   hexfence: 'HexFence is a wallet guard that refuses to pay a lookalike of an address you trust. At ETHGlobal Mumbai 2026 I built the guard, the payment check inside the Safe wallet app and the browser warning screen, with a team. On one day of real Ethereum transfers it flagged about 47,000 suspected lookalikes.',
   portfolio3d: '3D Portfolio is this site. It is a 3D studio room whose monitor runs live demos of my other projects. It serves a 3D room, a lighter phone version or a plain page, and it holds 30 to 60 frames per second on a laptop without a dedicated graphics card.',
   blackout: 'Blackout is an Android app that turns an OLED phone screen fully black while audio keeps playing, which saves battery. I built it in Kotlin. It unlocks with a fingerprint, steps aside for calls and alarms, and never uses the internet.',
+  crisiswatch: 'Fact or Cap checks a claim against more than 10 sources and returns a verdict with its evidence, in English or Hindi. I built it at MumbaiHacks 2025 on LangGraph, so every verdict follows steps you can trace. It also answers over WhatsApp.',
+  fraud: "F-Shield flags likely fraud in a small business's transactions. You upload a CSV file and a trained XGBoost model scores each transaction on a Flask dashboard. We built it as a team and won Innovathon 2025.",
+  cellbook: 'Cellbook is a Windows spreadsheet app that works like Excel. It opens and saves .xlsx and .csv files and runs formulas through HyperFormula. I built it with Electron and React.',
 };
 
 // Short questions a recruiter or answer engine would ask. Rendered on the home page (Work.jsx and the crawlable block)

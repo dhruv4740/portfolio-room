@@ -59,7 +59,7 @@ const demo = (name) => `The ${name} card has a demo you can try.`;
 const bare = (u) => String(u).replace(/^https?:\/\//, '');
 const CANNED = {
   about: [`${identity.name} is a software engineer based in ${identity.location}.`, [
-    'He ships real products, from Android apps to growth tools.',
+    'He builds growth tools. He also ships Android and web apps.',
     'He was a growth intern at Blink.new, a YC-backed startup, from January to October 2026.',
     'He is open now to remote software and growth engineering internships.',
     'He likes building things end to end.']],
