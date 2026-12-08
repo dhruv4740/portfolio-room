@@ -18,7 +18,7 @@ export function buildSections() {
   add('summary', 'Summary of Dhruv', summary, 'summary summarise summarize overview tldr resume cv profile introduce who background');
   add('experience', 'Experience overview', experience.map((e) => `${e.role} at ${e.org}, ${e.from} to ${e.to}: ${firstSentences(e.detail, 1)}${e.metrics?.length ? ' Results: ' + e.metrics.map((m) => `${m.value} ${m.label}`).join(', ') + '.' : ''}`).join(' ') + ` Education: ${education.degree} at ${education.school}.`,
     'experience experiences internship internships work history jobs roles career employment summarise summarize');
-  add('looking-for', 'What he is looking for', `${identity.now} His Blink internship ends in October 2026. Interests: AI and growth engineering, backend and automation work, Android and cross-platform apps, building things end to end. Contact: ${contact.email}.`,
+  add('looking-for', 'What he is looking for', `${identity.now} His Blink internship ended in October 2026. Interests: AI and growth engineering, backend and automation work, Android and cross-platform apps, building things end to end. Contact: ${contact.email}.`,
     'looking seeking want available availability open internship role hire remote join start when next');
   add('why-hire', 'Why hire Dhruv', `Evidence-based case: (1) Measurable results as a sole developer: four tools at Blink, 489 outreach emails, 41 of 228 contacted creators replied (18%), 676 prospect sites scored. (2) Engineering judgement shown in his write-ups: he deleted a self-hosted backend for Firestore in FocusLock, made BasketProof refuse to state a price it cannot verify, and kept AI model cost low in DarkSentinel by only calling Claude when the classifier is unsure. (3) He debugs real faults and says what broke: the Windows Ctrl+W SendInput bug, the parser refund-direction bug, the 403-versus-expired-session lockout. (4) Range across Python backends, Kotlin and Android, TypeScript and React, ML and Firebase. (5) Competitive record: 2 hackathon wins and a top 5 finalist placement. DarkSentinel was built with a team; model training and live Tor capture were a teammate's.`,
     'why hire hiring should strengths strength good fit pitch best candidate stand out unique value recommend opinion');
@@ -60,8 +60,8 @@ const bare = (u) => String(u).replace(/^https?:\/\//, '');
 const CANNED = {
   about: [`${identity.name} is a software engineer based in ${identity.location}.`, [
     'He ships real products, from Android apps to growth tools.',
-    'He is a growth intern at Blink.new, a YC-backed startup, until October 2026.',
-    'He is open to remote software and growth engineering internships from December 2026.',
+    'He was a growth intern at Blink.new, a YC-backed startup, from January to October 2026.',
+    'He is open now to remote software and growth engineering internships.',
     'He likes building things end to end.']],
   summary: [`${identity.name} is a third-year IT student at KJ Somaiya who builds software end to end.`, [
     'At Blink.new, a YC-backed startup, he was the sole developer of four internal growth tools.',
@@ -74,13 +74,13 @@ const CANNED = {
     'At ARH Tubes he was a Web Developer Intern, Dec 2025 to Jan 2026.',
     'He built the tanttu.in storefront there on Shopify.'],
     'The At Blink.new section has the full case study.'],
-  'looking-for': ['He is open to remote software and growth engineering internships from December 2026.', [
-    'He is a growth intern at Blink.new, a YC-backed startup, until October 2026.',
+  'looking-for': ['He is open now to remote software and growth engineering internships.', [
+    'He was a growth intern at Blink.new, a YC-backed startup, from January to October 2026.',
     'His interests are AI and growth engineering, and backend and automation work.',
     'He also likes Android and cross-platform apps.',
     `You can email him at ${contact.email}.`]],
   'why-hire': ['He ships working software and measures what it did.', [
-    'At Blink.new, a YC-backed startup where he was a growth intern until October 2026, he built four growth tools alone. 41 of 228 creators he emailed replied (18%).',
+    'At Blink.new, a YC-backed startup where he was a growth intern from January to October 2026, he built four growth tools alone. 41 of 228 creators he emailed replied (18%).',
     'FocusLock first had a self-hosted TypeScript backend plus a browser extension. He replaced it with Firestore as the shared store and a small native Windows program. That removed a server, its deployment and its firewall problem.',
     'He finds and fixes bugs in his own work. In FocusLock he fixed a bug where a closed browser tab stayed open, and wrote down what went wrong.',
     'He has 2 hackathon wins, at Innovathon 2025 and REALMS 2025. DarkSentinel was a Top 5 finalist in its problem statement at the Secure AI Software & Systems Hackathon 2026 (IIT Madras with BITS Pilani Goa).'],

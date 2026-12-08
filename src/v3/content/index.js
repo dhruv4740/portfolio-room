@@ -12,11 +12,11 @@ export const identity = {
   role: 'Software engineer',
   location: 'Mumbai, India',
   pitch: "He is a software engineer who ships real products, from Android apps to growth tools.",
-  now: 'Growth intern at Blink.new (YC) until October 2026. Open to remote software engineering and growth engineering internships from December 2026.',
+  now: 'Growth intern at Blink.new (YC), January to October 2026. Open now to remote software engineering and growth engineering internships.',
   tagline: "I'm a software engineer who ships real products, from Android apps to growth tools.",
   // Home page headline and availability lines. `pitch`, `now` and `tagline` stay: the Ask knowledge base and dhruvOS read them.
   headline: "I'm a software engineer who ships real products, from Android apps to growth tools.",
-  availability: ['Growth intern at Blink.new (YC) until October 2026.', 'Open to remote software and growth engineering internships from December 2026.'],
+  availability: ['Growth intern at Blink.new (YC), January to October 2026.', 'Open now to remote software and growth engineering internships.'],
   // One sentence, first person, no buzzwords. This is his own phrasing.
   statement:
     'I like building things end to end. That means mobile apps, backend automation and hackathon projects under time pressure.',
@@ -468,9 +468,9 @@ export const answerSummaries = {
 // Short questions a recruiter or answer engine would ask. Rendered on the home page (Work.jsx and the crawlable block)
 // and emitted as FAQPage JSON-LD. Answers are first person and reuse facts from identity, education, skills, experience and contact above.
 export const faq = [
-  { q: 'Who is Dhruv Kothari?', a: `I'm ${identity.name}, a software engineer in Mumbai. I study Information Technology at ${education.school}, in my third year. I was a growth intern at Blink.new (YC) until October 2026.` },
+  { q: 'Who is Dhruv Kothari?', a: `I'm ${identity.name}, a software engineer in Mumbai. I study Information Technology at ${education.school}, in my third year. I was a growth intern at Blink.new (YC) from January to October 2026.` },
   { q: 'What does Dhruv build?', a: 'I build Android apps, growth tools and hackathon projects. My skills include Kotlin, React, Python and Firebase.' },
   { q: "What is Dhruv's strongest project?", a: 'The featured projects are the best place to start. They are the Blink.new growth tools, FocusLock and Expense Tracker. At Blink I built four internal tools, and 18% of the creators I contacted replied.' },
-  { q: 'Is Dhruv available for internships?', a: 'Yes. I am open to remote software engineering and growth engineering internships from December 2026.' },
+  { q: 'Is Dhruv available for internships?', a: 'Yes. I am open now to remote software engineering and growth engineering internships.' },
   { q: 'How can I contact Dhruv?', a: `Email ${contact.email}. I am also on GitHub (${contact.githubLabel}) and LinkedIn, and my résumé is at dhruvkothari.com/resume/.` },
 ];
