@@ -1030,7 +1030,7 @@ export default function Scan() {
       {/* ---- masthead ---------------------------------------------------- */}
       <header className="scan-head" aria-hidden={overviewOpen || seated} inert={overviewOpen || seated}>
         <div className="scan-id">
-          <h1>{identity.name}</h1>
+          <p className="scan-name">{identity.name}</p>
           <p className="mono">{identity.role} — {identity.location}</p>
         </div>
         <nav className="scan-nav mono">
@@ -1210,12 +1210,12 @@ body[data-launchpad-open] .escape-link { display:none; }
 .scan-root[data-overview="true"] .scan-head { opacity: 0; visibility: hidden; }
 .scan-root[data-seated="true"] .scan-head { opacity: 0; }
 .scan-root[data-seated="true"] .scan-head > * { pointer-events: none; }
-.scan-id h1 {
+.scan-id .scan-name {
   font-size: 1.05rem;
   font-weight: 500;
   letter-spacing: var(--track-hero);
 }
-.scan-id p { margin-top: 0.15rem; }
+.scan-id .mono { margin-top: 0.15rem; }
 
 .scan-nav { display: flex; align-items: center; gap: 0.6rem; }
 .scan-nav a {
