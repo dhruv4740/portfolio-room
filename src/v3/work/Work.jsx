@@ -8,6 +8,39 @@ import { fetchMumbaiWeather, istParts } from '../lib/mumbai.js';
 // A project's title is a plain link to its static page when it has one (the page text is also in the crawler HTML).
 const titleLink = (id, name) => (projectSlugs[id] ? <a href={`/projects/${projectSlugs[id]}/`}>{name}</a> : name);
 
+// Light/dark. index.html sets data-theme before first paint (saved choice, else the system setting); this flips it and remembers the choice.
+const THEME_KEY = 'v3:theme';
+const readTheme = () => (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
+function ThemeToggle({ className }) {
+  const [theme, setTheme] = useState('light');
+  useEffect(() => {
+    const sync = () => setTheme(readTheme());
+    sync();
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onSystem = () => {
+      let saved = null;
+      try { saved = localStorage.getItem(THEME_KEY); } catch { /* private mode */ }
+      if (saved !== 'dark' && saved !== 'light') { document.documentElement.dataset.theme = mq.matches ? 'dark' : 'light'; sync(); }
+    };
+    mq.addEventListener?.('change', onSystem);
+    window.addEventListener('v3:theme', sync);
+    return () => { mq.removeEventListener?.('change', onSystem); window.removeEventListener('v3:theme', sync); };
+  }, []);
+  const flip = () => {
+    const next = readTheme() === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem(THEME_KEY, next); } catch { /* private mode */ }
+    window.dispatchEvent(new Event('v3:theme'));
+  };
+  const dark = theme === 'dark';
+  return (
+    <button type="button" className={`w-theme ${className || ''}`} onClick={flip} aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}>
+      <svg className="w-theme-moon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>
+      <svg className="w-theme-sun" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+    </button>
+  );
+}
+
 const css = `
   /* ---- skip link --------------------------------------------------------- */
 
@@ -142,6 +175,7 @@ const css = `
 
   html, body { background: #ece7de; }
   body { color: #17160f; }
+  html[data-theme="dark"], html[data-theme="dark"] body { background: #161412; color: #EDE6DA; }
 
   .w-root {
     --bg: #ece7de;
@@ -152,6 +186,8 @@ const css = `
     --line: #d8d2c6;
     --acc: #c2410c;
     --acc-text: #b53b0a;
+    --shot: #ebe8e0;
+    --line-hi: #cfcbc0;
     --r: 14px;
     --bh: 36px;
     --mono: "IBM Plex Mono", ui-monospace, monospace;
@@ -161,6 +197,19 @@ const css = `
     -webkit-font-smoothing: antialiased;
     min-height: 100vh;
   }
+  html[data-theme="dark"] .w-root {
+    color-scheme: dark;
+    --bg: #161412;
+    --paper: #201d1a;
+    --ink: #EDE6DA;
+    --ink2: #cfc8bc;
+    --mute: #a69f93;
+    --line: #38332d;
+    --acc: #e8590c;
+    --acc-text: #f2824a;
+    --shot: #2a2622;
+    --line-hi: #4a443c;
+  }
   .w-root *, .w-root *::before, .w-root *::after { box-sizing: border-box; margin: 0; padding: 0; }
   .w-root a { color: inherit; }
   .w-root h1 { font-size: 34px; line-height: 1.1; font-weight: 600; letter-spacing: -0.022em; margin-top: 28px; }
@@ -169,7 +218,7 @@ const css = `
   /* Bottom room for the fixed Résumé/Email bar plus the Ask pill above it. */
   .w-wrap { max-width: 1280px; margin: auto; padding: 24px 20px calc(216px + env(safe-area-inset-bottom)); }
   .w-side { display: flex; flex-direction: column; }
-  .w-desk { width: 100%; max-width: 420px; height: auto; display: block; }
+  .w-desk { color: var(--ink); width: 100%; max-width: 420px; height: auto; display: block; }
   .w-status { display: flex; align-items: center; gap: 8px; font: 13px/1.4 var(--mono); color: var(--mute); margin-top: 10px; }
   .w-dot { width: 6px; height: 6px; border-radius: 50%; background: #d9a514; box-shadow: 0 0 0 3px #d9a51422; flex: none; }
   .w-lede { font-size: 20px; line-height: 1.4; letter-spacing: -0.01em; margin-top: 10px; color: var(--ink); }
@@ -210,7 +259,7 @@ const css = `
 
   .w-feat { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .w-card { background: var(--paper); border: 1px solid var(--line); border-radius: 18px; padding: 10px; display: flex; flex-direction: column; }
-  .w-shot { aspect-ratio: 16 / 10; border-radius: 10px; background: #ebe8e0; position: relative; overflow: hidden; }
+  .w-shot { aspect-ratio: 16 / 10; border-radius: 10px; background: var(--shot); position: relative; overflow: hidden; }
   .w-shot img, .w-shot svg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; }
   .w-shot > span { position: absolute; left: 12px; bottom: 10px; font: 11.5px var(--mono); color: var(--mute); }
   .w-ci { padding: 14px 8px 8px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
@@ -332,6 +381,9 @@ const css = `
     border-top: 1px solid var(--line);
   }
   .w-bar .w-btn { height: 52px; }
+  /* The hero now has Résumé and Email on phones, so the bar appears only once they have scrolled away. */
+  .w-bar { transform: translateY(100%); visibility: hidden; transition: transform 160ms ease-out, visibility 0s linear 160ms; }
+  .w-bar--on { transform: none; visibility: visible; transition: transform 160ms ease-out, visibility 0s; }
 
   /* Pinned header (720px and up). Shown once the hero Résumé button has scrolled out of view. */
   .w-pin { display: none; }
@@ -347,6 +399,13 @@ const css = `
     .w-bar { display: none; }
     .w-root [id] { scroll-margin-top: 72px; }
   }
+  .w-theme { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); color: var(--ink); cursor: pointer; }
+  .w-theme:hover { border-color: var(--ink); }
+  .w-theme:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .w-theme-sun { display: none; }
+  html[data-theme="dark"] .w-theme-sun { display: block; }
+  html[data-theme="dark"] .w-theme-moon { display: none; }
+  .h-theme--pin { width: 40px; height: 40px; }
   .w-pin-name { font-weight: 600; font-size: 17px; letter-spacing: -0.01em; text-decoration: none; color: var(--ink); }
   .w-pin-name:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
   .w-pin-r { display: flex; align-items: center; gap: 12px; }
@@ -370,25 +429,38 @@ const css = `
     .w-feat > .w-card:not(:first-child) { grid-row: 2; }
     .w-feat > .w-casepanel { grid-column: 1 / -1; grid-row: 3; }
     .w-feat .w-card:first-child .w-shot { aspect-ratio: 3 / 1; }
-    .w-card:hover { border-color: #cfcbc0; }
+    .w-card:hover { border-color: var(--line-hi); }
   }
 
   /* ---- hero (mock D structure): one canvas, one left edge, three button levels ---- */
 
   .w-root { overflow-x: clip; }
   .w-root .h-hero { padding: 0 0 48px; }
-  .h-grid { display: grid; grid-template-columns: 1fr; gap: 48px; align-items: center; }
-  .h-left { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+  .h-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; align-items: start; }
+  .h-grid > * { min-width: 0; }
+  .h-top { position: relative; }
+  .h-top { display: grid; grid-template-columns: max-content max-content; justify-content: start; align-items: center; column-gap: 12px; }
+  .h-top .w-desk { grid-column: 1 / -1; }
+  .h-top .h-theme { width: 34px; height: 34px; margin: 8px 0 20px; }
+  .h-id { display: flex; flex-direction: column; }
+  .h-glow { margin-top: 40px; order: 5; }
+  .h-actions { margin-top: 28px; }
+  .h-links { margin-top: 8px; }
   .w-root .h-name { font-size: clamp(48px, 5.5vw, 72px); line-height: 1; letter-spacing: -0.03em; font-weight: 600; margin: 0; }
-  .h-left .w-desk { max-width: 220px; }
-  .h-left .w-status { margin: 8px 0 20px; }
+  .h-top .w-desk { max-width: 220px; }
+  .h-top .w-status { margin: 8px 0 20px; }
   .h-head { font-size: 24px; line-height: 1.35; letter-spacing: -0.01em; color: var(--ink); margin-top: 16px; text-wrap: balance; }
   .h-avail { margin-top: 16px; }
   .w-root .h-avail p { font-size: 17px; line-height: 1.5; color: var(--mute); }
   .w-root .h-avail p + p { margin-top: 8px; }
-  .h-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
-  .h-actions { display: none; gap: 16px; }
-  .h-links { display: flex; flex-wrap: wrap; gap: 0 32px; margin-top: 8px; }
+  .h-actions { display: flex; flex-wrap: wrap; align-items: stretch; gap: 12px; }
+  .h-actions .h-btn { flex: 1 1 0; min-width: 0; height: 52px; }
+  .h-actions .h-room { flex: 1 1 100%; max-width: none; margin-top: 0; padding: 12px 16px 12px 12px; }
+  .h-actions .h-room img { width: 96px; height: 64px; }
+  .h-actions .h-room-text b { font-size: 16px; }
+  .h-links { display: flex; flex-wrap: wrap; gap: 0 24px; }
+  .w-root .h-links .h-link { color: var(--ink2); }
+  .h-links .h-link span { margin-left: 4px; color: var(--mute); }
 
   .h-btn, .h-link { font: 500 17px/1 "IBM Plex Sans", system-ui, sans-serif; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
   .h-btn { height: 56px; min-width: 160px; padding: 0 28px; border-radius: 12px; border: 1px solid var(--ink); }
@@ -398,7 +470,7 @@ const css = `
   .h-btn--s:hover { background: var(--paper); }
   /* Third level: the 3D room offer. Lighter than Email so it never outshines Résumé. */
   .w-root .h-btn--t { background: var(--paper); border-color: var(--line); color: var(--ink); margin-top: 24px; }
-  .h-room { display: inline-flex; align-items: center; gap: 14px; max-width: 460px; margin-top: 16px; padding: 10px 16px 10px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); color: var(--ink); text-decoration: none; }
+  .h-room { display: inline-flex; align-items: center; gap: 14px; padding: 10px 16px 10px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); color: var(--ink); text-decoration: none; }
   .h-room:hover { border-color: var(--ink); }
   .h-room:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
   .h-room img { width: 96px; height: 64px; object-fit: cover; border-radius: 8px; flex: none; }
@@ -414,7 +486,7 @@ const css = `
   .h-btn:focus-visible, .h-link:focus-visible, .h-chip:focus-visible, .h-go:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
   .w-root .w-btn:focus-visible, .w-root .w-act:focus-visible, .w-root .w-go:focus-visible, .w-root .w-links a:focus-visible, .w-root .w-live a:focus-visible, .w-root .w-live button:focus-visible, .w-root .w-contact a:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
-  .h-glow { position: relative; align-self: center; }
+  .h-glow { position: relative; align-self: start; }
   /* The one accent: a static soft glow hugging all four sides of the card. */
   .h-glow::before { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; border-radius: var(--r); box-shadow: 0 0 72px 20px color-mix(in srgb, var(--acc) 45%, transparent); }
   .h-ask { position: relative; z-index: 1; display: flex; flex-direction: column; padding: 32px; background: var(--paper); border: 1px solid var(--line); border-radius: var(--r); }
@@ -450,17 +522,27 @@ const css = `
     .h-proof li + li { border-left: 1px solid var(--line); }
   }
 
-  @media (min-width: 720px) { .h-actions { display: flex; } }
   @media (min-width: 641px) { .w-wrap { padding-left: 32px; padding-right: 32px; } }
   @media (min-width: 960px) {
-    .h-grid { grid-template-columns: minmax(0, 58fr) minmax(0, 42fr); gap: 64px; }
-    .h-actions { display: flex; }
     .h-head { font-size: 28px; line-height: 1.3; }
     .h-ask { padding: 40px; }
     .w-root .h-ask h2 { font-size: 28px; }
     .h-field { height: 56px; }
     .h-go { width: 40px; height: 40px; }
     .h-chip { height: 40px; }
+  }
+  /* Wide screens: the Ask card's top lines up with the name; Résumé, Email and the room card share one row below both columns. */
+  @media (min-width: 900px) {
+    .h-grid { grid-template-columns: minmax(0, 58fr) minmax(0, 42fr); column-gap: 64px; grid-template-areas: "top ask" "id ask" "links ask" "acts acts"; }
+    .h-top { grid-area: top; }
+    .h-id { grid-area: id; }
+    .h-glow { grid-area: ask; align-self: center; margin-top: 0; order: 0; }
+    .h-actions { grid-area: acts; flex-wrap: nowrap; gap: 16px; margin-top: 28px; }
+    .h-actions .h-btn { flex: 0 0 auto; min-width: 148px; height: auto; min-height: 64px; }
+    .h-actions .h-room { flex: 1 1 auto; max-width: none; padding: 6px 20px 6px 6px; }
+    .h-actions .h-room img { width: 76px; height: 50px; }
+    .h-actions .h-room-text b { font-size: 15px; }
+    .h-links { grid-area: links; margin-top: 12px; }
   }
   /* Desktop first screen: about 8% smaller type and buttons, 28px more air above the name. */
   @media (min-width: 1100px) {
@@ -473,8 +555,6 @@ const css = `
     .h-link { font-size: 15.6px; }
   }
   html[data-hero-ask] #ask-wrap { visibility: hidden; }
-  @media (min-width: 720px) { .h-row { margin-top: 24px; } .w-root .h-btn--t { margin-top: 0; } }
-  @media (min-width: 960px) { .h-row { margin-top: 32px; } .w-root .h-btn--t { margin-top: 0; } }
 
   @media (prefers-reduced-motion: reduce) {
     .w-root *, .w-root *::before, .w-root *::after { transition: none !important; scroll-behavior: auto !important; }
@@ -931,8 +1011,8 @@ export default function Work() {
         <div className="w-wrap">
           <section className="h-hero" aria-label="Introduction">
             <div className="h-grid">
-              <div className="h-left">
-                <svg className="w-desk" ref={deskRef} viewBox="0 0 420 170" fill="none" stroke="#17160f" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <div className="h-top">
+                <svg className="w-desk" ref={deskRef} viewBox="0 0 420 170" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <rect x="276" y="8" width="128" height="88" rx="3"/><path d="M340 8v88M276 52h128" strokeWidth=".9"/>
               <path d="M282 96v-14l8-4v18M296 96v-24h8v24M312 96v-10l6-6 6 6v10M330 96v-18h7v18M348 96v-30h9v30M364 96v-12h8v12M380 96v-20l6-3 6 3v20" stroke="#86837a" strokeWidth=".8"/>
               <circle cx="384" cy="26" r="6" stroke="#c2410c" strokeWidth=".9"/>
@@ -947,27 +1027,13 @@ export default function Work() {
               <rect x="22" y="104" width="40" height="22" rx="2"/><path d="M42 104v22" strokeWidth=".8"/>
             </svg>
                 <p className="w-status" ref={statusRef} style={live ? undefined : { visibility: 'hidden' }}><span className="w-dot" /><span>{statusText}</span></p>
+                <ThemeToggle className="h-theme" />
+              </div>
+              <div className="h-id">
                 <h1 className="h-name">{identity.name}</h1>
                 <p className="h-head">{identity.headline}</p>
                 <div className="h-avail">
                   {identity.availability.map((line) => (<p key={line}>{line}</p>))}
-                </div>
-                <div className="h-row">
-                  <div className="h-actions">
-                    {contact.resume && (
-                      <a className="h-btn h-btn--p" href={contact.resume} onClick={openResume}>Résumé</a>
-                    )}
-                    <a className="h-btn h-btn--s" href={`mailto:${contact.email}`}>Email</a>
-                  </div>
-                </div>
-                <a className="h-room w-roomlink" href={roomHref(true)}>
-                  <img src="/media/room-tour.jpg" alt="" width="96" height="64" loading="lazy" />
-                  <span className="h-room-text"><b>Walk into my 3D room</b><small>Built with Three.js. Sit at my desk or drive the city.</small></span>
-                  <span className="h-room-go" aria-hidden="true">&rarr;</span>
-                </a>
-                <div className="h-links">
-                  <a className="h-link" href={contact.github} target="_blank" rel="noopener noreferrer">GitHub</a>
-                  <a className="h-link" href={contact.linkedin} target="_blank" rel="noopener noreferrer">LinkedIn</a>
                 </div>
               </div>
               <div className="h-glow" ref={askCardRef}>
@@ -985,6 +1051,21 @@ export default function Work() {
                     ))}
                   </div>
                 </form>
+              </div>
+              <div className="h-actions">
+                {contact.resume && (
+                  <a className="h-btn h-btn--p" href={contact.resume} onClick={openResume}>Résumé</a>
+                )}
+                <a className="h-btn h-btn--s" href={`mailto:${contact.email}`}>Email</a>
+                <a className="h-room w-roomlink" href={roomHref(true)}>
+                  <img src="/media/room-tour.jpg" alt="" width="96" height="64" loading="lazy" />
+                  <span className="h-room-text"><b>Walk into my 3D room</b><small>Built with Three.js. Sit at my desk or drive the city.</small></span>
+                  <span className="h-room-go" aria-hidden="true">&rarr;</span>
+                </a>
+              </div>
+              <div className="h-links">
+                <a className="h-link" href={contact.github} target="_blank" rel="noopener noreferrer">GitHub<span aria-hidden="true">↗</span></a>
+                <a className="h-link" href={contact.linkedin} target="_blank" rel="noopener noreferrer">LinkedIn<span aria-hidden="true">↗</span></a>
               </div>
             </div>
             <ul className="h-proof" id="proof" aria-label="Proof" ref={proofRef}>
@@ -1098,9 +1179,10 @@ export default function Work() {
             <a className="h-btn h-btn--s" href={`mailto:${contact.email}`}>Email</a>
             <a className="h-link" href={contact.github} target="_blank" rel="noopener noreferrer">GitHub</a>
             <a className="h-link" href={contact.linkedin} target="_blank" rel="noopener noreferrer">LinkedIn</a>
+            <ThemeToggle className="h-theme h-theme--pin" />
           </nav>
         </header>
-        <nav className="w-bar" aria-label="Quick actions">
+        <nav className={`w-bar${pin ? ' w-bar--on' : ''}`} aria-label="Quick actions" inert={!pin}>
           {contact.resume && (
             <a className="w-btn w-btn--p" href={contact.resume} onClick={openResume}>Résumé</a>
           )}
