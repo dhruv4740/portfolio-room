@@ -59,16 +59,15 @@ export function buildLandmarks({ bake, scene, colliders, signs, low }) {
 
   // ---- Landmarks, one per district, built at the plaza centre and facing the road ----
   const L = [];
-  // 0 Blink: a startup office with a growth chart on the roof and windows that pulse.
+  // 0 Blink: a startup office with windows that pulse.
   L[0] = (f, D) => {
     const { add } = f;
     add(geo.box(14, 13, 9), M.slate, 0, 6.5, 0);
     for (const y of [7.4, 9.9, 12.2]) for (const x of [-5, -1.7, 1.7, 5]) add(geo.box(2.2, 1.4, 0.1), blinkWin, x, y, 4.55);
     for (const y of [7.4, 9.9]) for (const z of [-2.5, 2.5]) for (const s of [-1, 1]) add(geo.box(0.1, 1.4, 2.2), blinkWin, s * 7.05, y, z);
-    add(geo.box(3, 3.2, 0.2), M.dark, -3.5, 1.6, 4.55); add(geo.box(3.6, 3.8, 0.1), M.warm, -3.5, 1.9, 4.5);
+    add(geo.box(3, 3.2, 0.2), M.dark, -3.5, 1.6, 4.55);
     add(geo.box(14.6, 0.5, 9.6), M.metal, 0, 13.25, 0);
-    [2, 3.5, 5, 7].forEach((h, i) => add(geo.box(1.4, h, 1), D.acc, -3 + i * 2, 13.5 + h / 2, 0));
-    add(geo.box(14.6, 0.35, 9.6), D.acc, 0, 10.7, 0); add(geo.box(15, 0.5, 0.6), D.acc, 0, 0.3, 4.8);
+    add(geo.box(14.6, 0.35, 9.6), D.acc, 0, 10.7, 0);
     label(f.add, D.k, 8, 1.6, 2.2, 4.4, 4.62);
     coll(D.cx, D.cz, D.rot, 0, 0, 7.2, 4.7);
   };
@@ -120,10 +119,9 @@ export function buildLandmarks({ bake, scene, colliders, signs, low }) {
     const { add } = f;
     add(new THREE.CylinderGeometry(3.2, 4, 18, 8), M.slate, 0, 9, 0); add(new THREE.CylinderGeometry(5, 4, 2.2, 8), D.acc, 0, 19, 0);
     add(new THREE.CylinderGeometry(4.2, 4.2, 1.8, 8), beacon, 0, 21, 0); add(new THREE.CylinderGeometry(3.6, 4.4, 0.8, 8), M.metal, 0, 22.3, 0);
-    add(geo.box(5, 3.5, 3), M.metal, 0, 1.75, 5.2); add(geo.box(1.6, 2.4, 0.1), M.warm, 0, 1.3, 6.75);
+    add(geo.box(5, 3.5, 3), M.metal, 0, 1.75, 5.2); 
     const shield = new THREE.Shape(); shield.moveTo(-1.5, 1.8); shield.lineTo(1.5, 1.8); shield.lineTo(1.5, 0); shield.quadraticCurveTo(1.2, -1.4, 0, -2.1); shield.quadraticCurveTo(-1.2, -1.4, -1.5, 0); shield.closePath();
     add(new THREE.ShapeGeometry(shield), D.acc, 0, 2.4 + 2.2, 6.78);
-    for (const x of [-3.6, 3.6]) add(geo.box(0.3, 5.5, 0.3), M.metal, x, 2.75, 6.2);
     label(f.add, D.k, 7.4, 1.5, 0, 6.6, 6.35);
     const arm = geo.box(5.6, 0.3, 0.5); const dish = geo.box(0.4, 1.6, 2); dish.translate(2.7, 0.5, 0);
     const radar = new THREE.Group(); radar.position.y = 23.2; f.ga.add(radar);
@@ -140,8 +138,7 @@ export function buildLandmarks({ bake, scene, colliders, signs, low }) {
     const { add } = f;
     add(geo.box(14, 5, 9), M.teal, 0, 2.5, 0); add(geo.box(14.6, 0.4, 9.6), M.metal, 0, 5.2, 0);
     for (let i = 0; i < 7; i++) add(geo.box(2, 0.18, 3.2), i % 2 ? M.cream : D.acc, -6 + i * 2, 3.3, 6.1, 0.45, 0, 0);
-    add(geo.box(3, 2.6, 0.2), M.dark, 3.5, 1.3, 4.55); add(geo.box(3, 2.4, 0.1), M.warm, -3.8, 1.5, 4.55);
-    for (const [x, z] of [[-5.5, 5.3], [-4.3, 5.4], [5.2, 5.3], [6.1, 5.2]]) add(geo.box(0.9, 0.7, 0.9), x < 0 ? M.brick : M.wicker, x, 0.35, z);
+    add(geo.box(3, 2.6, 0.2), M.dark, 3.5, 1.3, 4.55);
     const basket = new THREE.CylinderGeometry(3, 2.2, 2.2, 12); add(basket, M.wicker, 0, 6.5, 0);
     const handle = new THREE.TorusGeometry(2.7, 0.22, 6, 16, Math.PI); add(handle, D.acc, 0, 7.5, 0, 0, 0, 0);
     for (const [x, z, m] of [[-1, 0.4, M.red], [0.9, -0.5, M.cream], [0.2, 1.2, M.brick]]) add(new THREE.SphereGeometry(0.9, 8, 6), m, x, 7.7, z);
