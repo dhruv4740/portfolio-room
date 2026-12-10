@@ -508,6 +508,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
   const cam = { yaw: Math.PI / 2, pitch: 0.22, ch: 0, off: 0, poff: 0, idle: 9 };
   let shake = 0;
   let mode = 'walk', t0 = performance.now(), near = null, disposed = false, raf = 0, last = t0, speedShown = -1, frames = 0, ms = 0, spin = 0, rms = 0, roll = 0, fov = 60;
+  let selfie = false, finder = null, finderCtx = null;
   let paused = false, wp = null, route = null, rt = 0, remShown = -1, pinned = -1, tick = 0;
   const camPos = new THREE.Vector3(S.x - 1, 26, ZE + 6), camLook = new THREE.Vector3(S.x + 2, 6, S.z - 1);
   const want = new THREE.Vector3(), wantLook = new THREE.Vector3(), dummy = new THREE.Object3D();
@@ -792,7 +793,13 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
       const k = 1 - Math.exp(-dt * 3.4), fx = Math.sin(F.h), fz = Math.cos(F.h), fspd = Math.hypot(F.vx, F.vz);
       const tall = Math.min(1, Math.max(0, (1.1 - camera.aspect) / 0.6)); // portrait phones: pull the camera back and up
       let tf; cam.idle += dt;
-      if (onFoot) {
+      if (selfie) {
+        // Selfie: the camera swings round in front of the player (or the car) and looks back at it.
+        const hh = onFoot ? W.h : S.h, d = onFoot ? 2.5 : 7.8, side = onFoot ? 0.45 : 2.2, sx = Math.sin(hh), sz = Math.cos(hh), rx = Math.cos(hh), rz = -Math.sin(hh);
+        const ex = F.x + sx * d + rx * side, ez = F.z + sz * d + rz * side, t = clipCam(F.x, F.z, ex, ez), ey = onFoot ? 1.6 + W.y : 2.3 + S.y;
+        want.set(F.x + (ex - F.x) * t, ey, F.z + (ez - F.z) * t); wantLook.set(F.x, (onFoot ? 1.35 + W.y : 0.9 + S.y), F.z);
+        const kk = 1 - Math.exp(-dt * 6); camPos.lerp(want, kk); camLook.lerp(wantLook, kk); tf = 55;
+      } else if (onFoot) {
         // After ~2 s without a drag the camera eases back behind a walking player (not when they walk toward it).
         if (cam.idle > 2 && W.sp > 0.8) { const dd = wrap(W.h - cam.yaw); if (Math.abs(dd) < 1.9) cam.yaw += dd * (1 - Math.exp(-dt * 2.5)); }
         const d = 4.2 + 2.6 * tall, cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch), sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw);
@@ -867,6 +874,13 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
       }
     }
     const r0 = performance.now(); renderer.render(scene, camera); if (mode === 'drive' && !paused) rms += performance.now() - r0;
+    if (finder && tick % 2 === 0) drawCover(finderCtx, finder.width, finder.height); // the camera app's live view; read straight after the render, so no preserveDrawingBuffer
+  }
+  // Draw the current game view into a 2D context, cropped to cover w x h. Only call straight after renderer.render.
+  function drawCover(ctx2, w, h) {
+    const cw = canvas.width, ch = canvas.height; if (!ctx2 || !cw || !ch || !w || !h) return;
+    const a = w / h; let sw = cw, sh = ch; if (cw / ch > a) sw = ch * a; else sh = cw / a;
+    ctx2.drawImage(canvas, (cw - sw) / 2, (ch - sh) / 2, sw, sh, 0, 0, w, h);
   }
   raf = requestAnimationFrame(frame);
 
@@ -874,6 +888,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     input,
     state: S,
     ...(TEST ? {
+      camState() { return { selfie, x: camera.position.x, y: camera.position.y, z: camera.position.z, fx: F.x, fz: F.z, h: onFoot ? W.h : S.h, onFoot }; },
       // Test hooks (window.__OUTSIDE_TEST__ must be set before the page loads).
       actorRef() { return actor; },
       // True when a person standing at (x, z) would be inside a building, post or car.
@@ -903,6 +918,15 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     carAction,
     audio: { debug: () => audio.debug(), setMuted: (m) => audio.setMuted(m), muted: () => audio.muted(), start: () => audio.start() },
     fxInfo() { return { marks: MARKS, puffs: PUFFS, marksLaid: mk.n, puffsLive: pf.live }; },
+    // The camera app: a live view drawn into a 2D canvas, a selfie camera, and a photo of the current view (no HUD, it is only the 3D canvas).
+    setViewfinder(c) { finder = c || null; finderCtx = c ? c.getContext("2d") : null; },
+    setSelfie(v) { selfie = !!v; },
+    photo(target, a = 0.75, maxSide = 1600) {
+      const cw = canvas.width, ch = canvas.height;
+      let sw = cw, sh = ch; if (cw / ch > a) sw = ch * a; else sh = cw / a;
+      const k = Math.min(1, maxSide / Math.max(sw, sh)); target.width = Math.max(1, Math.round(sw * k)); target.height = Math.max(1, Math.round(sh * k));
+      renderer.render(scene, camera); drawCover(target.getContext('2d'), target.width, target.height); audio.shutter(); return true;
+    },
     setPaused(v) { paused = !!v; if (paused) Object.keys(input).forEach((k) => { input[k] = 0; }); },
     setWaypoint, clearWaypoint, jumpTo,
     raceStart, raceQuit: () => raceQuit('quit'),

@@ -1,13 +1,15 @@
 // "Step outside": a night city below the window with a small car to drive.
 // This whole folder is a lazy chunk (Scan.jsx imports it with React.lazy), so the room's startup is unchanged.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createOutside } from './outsideScene.js';
 import { isMuted } from './audio.js';
 import { drawMini, drawFull, mapToWorld, mapTransform } from './minimap.js';
 import { DISTRICTS, PLACES, DESTS, XE, ZE } from './city.js';
 import { fmtTime, readBest } from './race.js';
+import CameraApp from './CameraApp.jsx';
 import { experience, projects, projectSlugs, contact } from '../content/index.js';
 
+const PhoneScreen = lazy(() => import('../desktop/PhoneScreen.jsx'));
 const TOUCH = () => typeof window !== 'undefined' && window.matchMedia?.('(pointer:coarse)').matches;
 const PREVIEWS = ['focuslock', 'expense', 'darksentinel'];
 const introSeen = () => { try { return sessionStorage.getItem('v3:outside-intro') === '1'; } catch { return false; } };
@@ -77,6 +79,8 @@ export default function Outside({ onExit }) {
   const [toast, setToast] = useState(null), [taken, setTaken] = useState(0), takenT = useRef(0);
   const [ride, setRide] = useState({ onFoot: true, hint: null });
   const [mapOpen, setMapOpen] = useState(false);
+  const shotsRef = useRef([]);
+  const [phoneOpen, setPhoneOpen] = useState(false), [shots, setShots] = useState([]), phoneRef = useRef(false), phoneOk = useRef(false);
   const [intro, setIntro] = useState(() => !introSeen());
   const [panel, setPanel] = useState(null);
   const [found, setFound] = useState(0);
@@ -95,7 +99,7 @@ export default function Outside({ onExit }) {
   const foundSet = useRef(new Set()), nearRef = useRef(null), introRef = useRef(false), panelRef = useRef(null);
   const mini = useRef(null), full = useRef(null), firstDest = useRef(null);
   const modeRef = useRef(mode), mapRef = useRef(false), toastT = useRef(0);
-  modeRef.current = mode; mapRef.current = mapOpen; introRef.current = intro; askRef.current = askOpen; panelRef.current = panel; nearRef.current = near;
+  modeRef.current = mode; mapRef.current = mapOpen; introRef.current = intro; askRef.current = askOpen; phoneRef.current = phoneOpen; panelRef.current = panel; nearRef.current = near;
 
   muteRef.current = () => {
     const m = !isMuted(); setMuted(m);
@@ -144,7 +148,11 @@ export default function Outside({ onExit }) {
     return () => { scene.dispose(); if (window.__outside === scene) window.__outside = null; api.current = null; };
   }, [level, signs, showToast, onNear, onStunt, onCarjack, onRace, touch]);
 
-  useEffect(() => { api.current?.setPaused(mapOpen || !!panel || intro || askOpen || rotate || !!raceDone); }, [mapOpen, panel, intro, askOpen, level, rotate, raceDone]);
+  useEffect(() => { api.current?.setPaused(mapOpen || !!panel || intro || askOpen || rotate || !!raceDone || phoneOpen); }, [mapOpen, panel, intro, askOpen, level, rotate, raceDone, phoneOpen]);
+  // The phone needs a live drive, no race, and nothing else open. It pauses the game while it is up.
+  phoneOk.current = mode === 'drive' && !race.active && !mapOpen && !panel && !intro && !askOpen && !rotate && !raceDone;
+  useEffect(() => { if (!phoneOk.current && phoneOpen && (race.active || mode !== 'drive')) setPhoneOpen(false); }, [race.active, mode, phoneOpen]);
+  useEffect(() => () => shotsRef.current.forEach((x) => URL.revokeObjectURL(x.url)), []);
   useEffect(() => {
     const mq = window.matchMedia?.('(orientation: portrait)'); if (!mq) return undefined;
     const f = () => setPortrait(mq.matches); mq.addEventListener?.('change', f); return () => mq.removeEventListener?.('change', f);
@@ -226,6 +234,8 @@ export default function Outside({ onExit }) {
     const typing = (t) => t instanceof Element && t.closest('input,textarea,select,[contenteditable]');
     const down = (e) => {
       if (typing(e.target) || askRef.current || document.getElementById('ask-card')?.classList.contains('open')) return;
+      if ((e.key === 'p' || e.key === 'P') && !e.metaKey && !e.ctrlKey && !e.altKey && !e.repeat && (phoneRef.current || phoneOk.current)) { e.preventDefault(); e.stopImmediatePropagation(); setPhoneOpen((v) => !v); return; }
+      if (phoneRef.current) return; // the phone owns the keys, including Escape
       if ((e.key === 'n' || e.key === 'N') && !e.metaKey && !e.ctrlKey && !e.altKey && !e.repeat) { e.preventDefault(); e.stopImmediatePropagation(); muteRef.current(); return; }
       if (introRef.current && (e.key === 'Enter' || e.key === ' ' || e.key === 'e' || e.key === 'E')) { e.preventDefault(); e.stopImmediatePropagation(); startDriving(); return; }
       if (e.key === 'Escape') {
@@ -335,6 +345,19 @@ export default function Outside({ onExit }) {
           </div>
         </>
       )}
+      {touch && mode === 'drive' && !intro && !race.active && !phoneOpen && !mapOpen && !panel && (
+        <button type="button" className="btn btn-secondary btn-icon outside-phone" data-testid="outside-phone-btn" aria-label="Open phone (P)" title="Phone (P)" onClick={() => { if (phoneOk.current) setPhoneOpen(true); }}>
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="7" y="3" width="10" height="18" rx="2.5" /><path d="M11 18h2" /></svg>
+        </button>
+      )}
+      {phoneOpen && (
+        <Suspense fallback={null}>
+          <div data-testid="outside-phone">
+            <PhoneScreen mode="stage" interactive exitLabel="Back to the city" onExit={() => setPhoneOpen(false)}
+              cameraApp={(close) => <CameraApp api={api} shots={shots} setShots={(f) => setShots((l) => { const n = f(l); shotsRef.current = n; return n; })} onClose={close} />} />
+          </div>
+        </Suspense>
+      )}
       {mapOpen && (
         <div className="outside-map" role="dialog" aria-label="City map" data-testid="outside-map">
           <div className="outside-map-body">
@@ -441,6 +464,7 @@ body[data-outside] .escape-link { display:none !important; }
 .outside-rotate-card h2 { margin:0; font:600 22px/1.25 system-ui, sans-serif; }
 .outside-rotate-card p { margin:0; font:400 15px/1.45 system-ui, sans-serif; }
 .outside-back { position:absolute; top:12px; left:12px; }
+.outside-phone { position:absolute; top:12px; right:calc(12px + 2 * (var(--btn-h) + 8px)); z-index:3; padding:0; }
 .outside-mute { position:absolute; top:12px; right:calc(12px + var(--btn-h) + 8px); z-index:3; padding:0; }
 .outside-drive { position:absolute; left:50%; bottom:max(28px, env(safe-area-inset-bottom)); transform:translateX(-50%); display:grid; gap:10px; justify-items:center; text-align:center; font-size:13px; }
 .outside-drive p { margin:0; padding:8px 16px; border-radius:999px; background:rgba(13,16,17,.7); }
@@ -509,6 +533,7 @@ kbd { display:inline-block; min-width:22px; padding:1px 6px; margin-right:3px; b
 @media (max-width:640px) {
   .outside-back { top:10px; left:10px; }
   .outside-mute { top:12px; }
+  .outside-phone { top:12px; }
   .outside-mini { top:58px; right:10px; width:108px; height:108px; }
   .outside-speed { left:auto; right:10px; bottom:auto; top:252px; padding:4px 10px; }
   .outside-speed b { font-size:20px; }

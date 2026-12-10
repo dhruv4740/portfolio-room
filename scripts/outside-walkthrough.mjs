@@ -396,6 +396,113 @@ async function placeChecks(p, tag, touch, withHome) {
 }
 const shotRef = { fn: null };
 
+// Phone outside: key and button open and close it, the game pauses, a race blocks it, the Camera app photographs the 3D view,
+// Selfie swings the camera round and back, and the gallery Save downloads a PNG.
+const variance = (p, src) => p.evaluate(async (src) => {
+  const im = new Image(); im.src = src; await im.decode();
+  const c = document.createElement('canvas'); c.width = Math.min(im.naturalWidth, 200); c.height = Math.min(im.naturalHeight, 200);
+  const g = c.getContext('2d'); g.drawImage(im, 0, 0, c.width, c.height); const d = g.getImageData(0, 0, c.width, c.height).data; let n = 0, m = 0, q = 0;
+  for (let i = 0; i < d.length; i += 4) { const l = 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]; n++; m += l; q += l * l; }
+  m /= n; return { w: im.naturalWidth, h: im.naturalHeight, mean: m, variance: q / n - m * m };
+}, src);
+async function phoneChecks(p, tag, touch, shot) {
+  const ev = (f, a) => p.evaluate(f, a);
+  const open = () => p.locator('[data-testid="outside-phone"]').count();
+  const sx = () => ev(() => window.__outside.state.x);
+  const put = (x, z, h = Math.PI / 2, v = 0) => ev(([x, z, h, v]) => { const s = window.__outside.state; Object.assign(s, { x, z, h, y: 0, vx: Math.sin(h) * v, vz: Math.cos(h) * v }); }, [x, z, h, v]);
+  await ev(() => { const o = window.__outside; o.clearWaypoint(); o.hideTraffic(true); if (o.ride().onFoot) o.ownCar(); });
+  await put(-70, 88.5); await p.waitForTimeout(500);
+  const t0 = tag + ' phone';
+  // Open and close: the key on desktop, the button on touch, Escape, the Back button, and P again.
+  must(!(await open()) && (touch ? await p.locator('[data-testid="outside-phone-btn"]').isVisible() : !(await p.locator('[data-testid="outside-phone-btn"]').count())), `${t0}: closed at first, HUD button only on touch`);
+  const openIt = async () => { if (touch) await p.locator('[data-testid="outside-phone-btn"]').tap(); else await p.keyboard.press('p'); await p.locator('[data-testid="outside-phone"] .phone-screen').waitFor({ timeout: 8000 }); await p.waitForTimeout(500); };
+  await openIt();
+  must(await open() === 1 && await p.locator('[data-testid="phone-app-camera"]').isVisible(), `${t0}: opens, home screen has a Camera app`);
+  await shot('phone-open');
+  // The car is moving when the phone opens and stops dead; keys do nothing.
+  await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+  must(!(await open()), `${t0}: Escape closes it`);
+  await openIt(); await p.locator('[data-phone-stage-control="exit"]').click(); await p.waitForTimeout(300);
+  must(!(await open()), `${t0}: Back to the city button closes it`);
+  if (!touch) { await openIt(); await p.keyboard.press('p'); await p.waitForTimeout(300); must(!(await open()), `${t0}: P closes it`); }
+  // Input paused while open.
+  await put(-70, 88.5, Math.PI / 2, 12); await p.waitForTimeout(150);
+  await openIt(); const xa = await sx(); await p.keyboard.down('ArrowUp'); await p.waitForTimeout(900); await p.keyboard.up('ArrowUp'); const xb = await sx();
+  must(Math.abs(xb - xa) < 0.3, `${t0}: the game is paused while open (moved ${(xb - xa).toFixed(2)} m with the key held)`);
+  const inp = await ev(() => Object.values(window.__outside.input).every((v) => !v)); must(inp, `${t0}: held input is cleared on open`);
+  await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+  await put(-70, 88.5, Math.PI / 2, 0); const xc = await sx(); await p.keyboard.down('ArrowUp'); await p.waitForTimeout(900); await p.keyboard.up('ArrowUp'); await p.keyboard.up('ArrowUp');
+  must((await sx()) - xc > 1.5, `${t0}: driving works again after closing (moved ${((await sx()) - xc).toFixed(1)} m)`);
+  // Disabled during a race.
+  await ev(() => window.__outside.ownCar()); await put(RACE.start.x - 3, RACE.start.z); await p.waitForTimeout(500);
+  await p.keyboard.press('r'); await p.waitForTimeout(300);
+  const racing = await ev(() => window.__outside.raceInfo().active);
+  if (!touch) await p.keyboard.press('p'); await p.waitForTimeout(300);
+  must(racing && !(await open()) && !(await p.locator('[data-testid="outside-phone-btn"]').count()), `${t0}: refused during a race (racing ${racing}, phone ${await open()}, button ${await p.locator('[data-testid="outside-phone-btn"]').count()})`);
+  await ev(() => window.__outside.raceQuit()); await p.waitForTimeout(300);
+  // Camera app.
+  await put(-70, 88.5); await p.waitForTimeout(400);
+  await openIt(); await p.locator('[data-testid="phone-app-camera"]').click(); await p.locator('[data-testid="camera-view"]').waitFor({ timeout: 5000 }); await p.waitForTimeout(900);
+  const vfv = await ev(() => { const c = document.querySelector('[data-testid="camera-view"]'), g = c.getContext('2d'), d = g.getImageData(0, 0, c.width, c.height).data; let n = 0, m = 0, q = 0; for (let i = 0; i < d.length; i += 4) { const l = 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]; n++; m += l; q += l * l; } m /= n; return { w: c.width, h: c.height, variance: q / n - m * m, mean: m }; });
+  must(vfv.variance > 40, `${t0}: live viewfinder shows the scene (${vfv.w}x${vfv.h}, variance ${vfv.variance.toFixed(0)}, mean ${vfv.mean.toFixed(0)})`);
+  await shot('camera-viewfinder');
+  const au0 = await ev(() => window.__outside.audio.debug());
+  await p.locator('[data-testid="camera-shutter"]').click(); await p.waitForTimeout(500);
+  const au1 = await ev(() => window.__outside.audio.debug());
+  must(au1.state !== 'running' || au1.shutters === au0.shutters + 1, `${t0}: shutter sound plays (audio ${au1.state}, ${au0.shutters} -> ${au1.shutters})`);
+  await ev(() => window.__outside.audio.setMuted(true)); await p.locator('[data-testid="camera-shutter"]').click(); await p.waitForTimeout(400);
+  const au2 = await ev(() => window.__outside.audio.debug()); await ev(() => window.__outside.audio.setMuted(false));
+  must(au2.shutters === au1.shutters, `${t0}: shutter is silent when muted (${au1.shutters} -> ${au2.shutters})`);
+  await p.locator('[data-testid="camera-gallery-btn"]').click(); await p.waitForTimeout(300);
+  const nThumb = await p.locator('[data-testid="camera-thumb"]').count(); must(nThumb === 2, `${t0}: the gallery holds both photos (${nThumb})`);
+  await p.locator('[data-testid="camera-thumb"]').first().click(); await p.waitForTimeout(300);
+  const src = await p.locator('[data-testid="camera-photo"]').getAttribute('src'), pv = await variance(p, src);
+  must(pv.variance > 40 && pv.w > 100 && pv.h > 100, `${t0}: photo is not blank (${pv.w}x${pv.h}, variance ${pv.variance.toFixed(0)}, mean ${pv.mean.toFixed(0)})`);
+  await shot('camera-photo');
+  const dl = p.waitForEvent('download', { timeout: 5000 });
+  await p.locator('[data-testid="camera-save"]').click(); const d = await dl; const dpath = await d.path(), dsize = dpath ? fs.statSync(dpath).size : 0;
+  must(/\.png$/.test(d.suggestedFilename()) && dsize > 2000, `${t0}: Save downloads a PNG (${d.suggestedFilename()}, ${dsize} bytes)`);
+  await p.locator('[data-testid="camera-photo-close"]').click(); await p.locator('[data-testid="camera-gallery-close"]').click(); await p.waitForTimeout(300);
+  // Selfie in the car, then on foot. The camera must be in front, at a sensible distance, and go back behind afterwards.
+  const place = async (foot) => {
+    const r = await ev(() => window.__outside.ride()); if (r.onFoot !== foot) { await ev(() => window.__outside.carAction()); await p.waitForFunction((f) => { const q = window.__outside.ride(); return q.onFoot === f && !q.busy; }, foot, { timeout: 8000 }); }
+  };
+  const cs = () => ev(() => window.__outside.camState());
+  const rel = (c) => { const dx = c.x - c.fx, dz = c.z - c.fz; return { front: dx * Math.sin(c.h) + dz * Math.cos(c.h), dist: Math.hypot(dx, dz) }; };
+  for (const foot of [false, true]) {
+    const what = foot ? 'on foot' : 'in the car';
+    if (foot) { await p.locator('[data-testid="camera-back"]').click().catch(() => {}); await p.keyboard.press('Escape'); await p.waitForTimeout(300); await place(true); await p.waitForTimeout(700); await openIt(); await p.locator('[data-testid="phone-app-camera"]').click(); await p.locator('[data-testid="camera-view"]').waitFor(); }
+    await p.waitForTimeout(1200);
+    const before = rel(await cs());
+    await p.locator('[data-testid="camera-selfie"]').click(); await p.waitForTimeout(2200);
+    const on = await cs(), r1 = rel(on);
+    must(on.selfie && r1.front > 1.5 && r1.dist > 1.8 && r1.dist < 9, `${t0}: Selfie ${what} puts the camera in front, ${r1.dist.toFixed(1)} m away (was ${before.front.toFixed(1)} m behind/front)`);
+    await shot(foot ? 'selfie-foot' : 'selfie-car');
+    await p.locator('[data-testid="camera-selfie"]').click(); await p.waitForTimeout(2500);
+    const off = await cs(), r2 = rel(off);
+    must(!off.selfie && r2.front < -1, `${t0}: Selfie off ${what} restores the follow camera (${r2.front.toFixed(1)} m behind)`);
+    if (!foot) { await p.locator('[data-testid="camera-selfie"]').click(); await p.waitForTimeout(600); await p.locator('[data-testid="camera-back"]').click(); await p.waitForTimeout(500); must(!(await cs()).selfie, `${t0}: leaving the Camera app turns Selfie off`); await p.locator('[data-testid="phone-app-camera"]').click(); await p.locator('[data-testid="camera-view"]').waitFor(); }
+  }
+  await p.keyboard.press('Escape'); await p.waitForTimeout(200); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+  must(!(await open()), `${t0}: closed again`);
+  await place(false); await ev(() => window.__outside.ownCar()); await p.waitForTimeout(300);
+}
+// Landscape phone: the button, the phone fits inside the screen, and the Camera app still works.
+async function phoneLandscape(p, tag, w, h) {
+  await p.evaluate(() => { const o = window.__outside; o.clearWaypoint(); if (o.ride().onFoot) o.ownCar(); Object.assign(o.state, { x: -70, z: 88.5, h: Math.PI / 2, vx: 0, vz: 0 }); }); await p.waitForTimeout(500);
+  await p.locator('[data-testid="outside-phone-btn"]').tap(); await p.locator('[data-testid="outside-phone"] .phone-screen').waitFor({ timeout: 8000 }); await p.waitForTimeout(600);
+  const bb = await p.locator('[data-testid="outside-phone"] .phone-screen').boundingBox();
+  must(bb.x >= 0 && bb.y >= 0 && bb.x + bb.width <= w + 0.5 && bb.y + bb.height <= h + 0.5 && bb.height > 300, `${tag} phone fits the screen (${Math.round(bb.width)}x${Math.round(bb.height)} at ${Math.round(bb.x)},${Math.round(bb.y)})`);
+  const ex = await p.locator('[data-phone-stage-control="exit"]').boundingBox(); must(ex.height >= 43.5 && ex.y >= 0 && ex.x + ex.width <= w + 0.5, `${tag} phone exit button is reachable (${Math.round(ex.width)}x${Math.round(ex.height)})`);
+  await shotRef.fn?.('land-phone-open');
+  await p.locator('[data-testid="phone-app-camera"]').tap(); await p.locator('[data-testid="camera-view"]').waitFor(); await p.waitForTimeout(800);
+  await p.locator('[data-testid="camera-shutter"]').tap(); await p.waitForTimeout(500);
+  await p.screenshot({ path: `${OUT}/${tag}-land-camera.png` });
+  must(await p.locator('[data-testid="camera-gallery-btn"] img').count() === 1, `${tag} a photo can be taken on a landscape phone`);
+  await p.locator('[data-phone-stage-control="exit"]').tap(); await p.waitForTimeout(300);
+  must(!(await p.locator('[data-testid="outside-phone"]').count()), `${tag} phone closes by its button`);
+}
+
 async function playChecks(p, tag, touch, shot) {
   const hold = (on) => touch ? p.locator('[aria-label="Go"]').dispatchEvent(on ? 'pointerdown' : 'pointerup', { pointerId: 7, pointerType: 'touch' }) : p.keyboard[on ? 'down' : 'up']('ArrowUp');
   const put = (x, z, h, v) => p.evaluate(([x, z, h, v]) => { const s = window.__outside.state; s.x = x; s.z = z; s.h = h; s.vx = Math.sin(h) * v; s.vz = Math.cos(h) * v; s.y = 0; s.vy = 0; s.air = false; }, [x, z, h, v]);
@@ -709,8 +816,8 @@ async function landscape(tag, w, h) {
   await p.locator('[data-testid="outside-intro-start"]').tap(); await p.waitForTimeout(300);
   await p.waitForFunction(() => { const r = window.__outside.ride(); return r.ready || r.error; }, null, { timeout: 30000 });
   await p.evaluate(() => window.__outside.hideTraffic(true));
-  const SEL = { back: '[data-testid="outside-back"]', mute: '[data-testid="outside-mute"]', gear: '.gfx-gear', minimap: '[data-testid="outside-minimap"]', route: '[data-testid="outside-route"]', turn: '[data-testid="outside-turn"]', found: '[data-testid="outside-found"]', speed: '[data-testid="outside-speed"]', toast: '[data-testid="outside-toast"]', taken: '[data-testid="outside-taken"]', open: '[data-testid="outside-open"]', carbtn: '.outside-carbtn', stick: '[data-testid="outside-stick"]', padL: '.outside-pad-l', padR: '.outside-pad-r', hb: '[data-testid="outside-hb"]', ask: '#ask-pill-root, #ask-wrap' };
-  const BTN = ['back', 'mute', 'gear', 'minimap', 'open', 'carbtn', 'stick', 'hb'];
+  const SEL = { phone: '[data-testid="outside-phone-btn"]', back: '[data-testid="outside-back"]', mute: '[data-testid="outside-mute"]', gear: '.gfx-gear', minimap: '[data-testid="outside-minimap"]', route: '[data-testid="outside-route"]', turn: '[data-testid="outside-turn"]', found: '[data-testid="outside-found"]', speed: '[data-testid="outside-speed"]', toast: '[data-testid="outside-toast"]', taken: '[data-testid="outside-taken"]', open: '[data-testid="outside-open"]', carbtn: '.outside-carbtn', stick: '[data-testid="outside-stick"]', padL: '.outside-pad-l', padR: '.outside-pad-r', hb: '[data-testid="outside-hb"]', ask: '#ask-pill-root, #ask-wrap' };
+  const BTN = ['phone', 'back', 'mute', 'gear', 'minimap', 'open', 'carbtn', 'stick', 'hb'];
   const audit = async (what) => {
     const bx = {}; for (const [k, q] of Object.entries(SEL)) { const l = p.locator(q).first(); if (await l.count() && await l.isVisible()) bx[k] = await l.boundingBox(); }
     const names = Object.keys(bx), bad = [], hit = (a, c) => a.x < c.x + c.width && a.x + a.width > c.x && a.y < c.y + c.height && a.y + a.height > c.y;
@@ -736,6 +843,7 @@ async function landscape(tag, w, h) {
   await p.screenshot({ path: `${OUT}/${tag}-land-open.png` });
   await p.evaluate(() => window.__outside.carjackToast()); await p.waitForTimeout(350);
   must(!!(await audit('with the Car taken toast shown')).taken, `${tag} the Car taken toast is shown`);
+  await phoneLandscape(p, tag, w, h);
   must(!errors.length, `${tag} no page errors ${errors.slice(0, 2)}`);
   await ctx.close();
 }
@@ -891,6 +999,7 @@ async function run(tag, { w, h, touch, quality }) {
   if (!quality && !touch) await carChecks(p, tag, shot);
   if (!quality && !touch) await p2Checks(p, tag);
   if (!quality && !touch) await raceChecks(p, tag, shot);
+  if (!quality) await phoneChecks(p, tag, touch, shot);
   await carjackChecks(p, tag, touch, shot);
   const homed = await placeChecks(p, tag, touch, !quality);
   if (homed) { /* Home already went back inside */ } else if (!touch && !quality) await p.keyboard.press('Escape'); else await p.locator('[data-testid="outside-back"]').click();

@@ -197,6 +197,10 @@ const PhoneScreen = forwardRef(function PhoneScreen({
   // Inside another page (/work's demo panel) rather than over the room: no
   // fixed overlay, no stage chrome, no focus trap or page-wide key handling.
   embedded = false,
+  // Outside in the city: a Camera app (render function taking an onClose), the
+  // exit button's label, and a class that lets the stage fit short screens.
+  cameraApp = null,
+  exitLabel = 'Back to room',
 }, ref) {
   const rootRef = useRef(null);
   const modeRef = useRef(mode);
@@ -543,13 +547,13 @@ const PhoneScreen = forwardRef(function PhoneScreen({
   // The full-screen apps are DOM panels outside the phone's projected quad;
   // putting the phone down must close them or they stay over the room.
   useEffect(() => {
-    if (!interactive) setApp(current => (current === 'expense' || current === 'basketproof' || current === 'contact' || current === 'blackout' ? 'home' : current));
+    if (!interactive) setApp(current => (current === 'expense' || current === 'basketproof' || current === 'contact' || current === 'blackout' || current === 'camera' ? 'home' : current));
   }, [interactive]);
 
   // Deep links (/#/phone/<app>) arrive once the phone is in hand.
   useEffect(() => {
     const onOpen = (event) => {
-      const open = { focuslock: handleOpenFocusLock, expense: handleOpenExpense, basketproof: handleOpenBasket, contact: handleOpenContact, blackout: handleOpenBlackout }[event.detail?.app];
+      const open = { focuslock: handleOpenFocusLock, expense: handleOpenExpense, basketproof: handleOpenBasket, contact: handleOpenContact, blackout: handleOpenBlackout, camera: cameraApp ? handleOpenCamera : undefined }[event.detail?.app];
       open?.();
     };
     window.addEventListener('phone:open-app', onOpen);
@@ -568,6 +572,11 @@ const PhoneScreen = forwardRef(function PhoneScreen({
 
   function handleOpenContact() {
     setApp('contact');
+    onOpenApp?.();
+  }
+
+  function handleOpenCamera() {
+    setApp('camera');
     onOpenApp?.();
   }
 
@@ -716,7 +725,7 @@ const PhoneScreen = forwardRef(function PhoneScreen({
 
   return (
     <div
-      className={`phone-presentation phone-presentation--${mode}${embedded ? ' phone-presentation--embedded' : ''}`}
+      className={`phone-presentation phone-presentation--${mode}${embedded ? ' phone-presentation--embedded' : ''}${cameraApp ? ' phone-presentation--city' : ''}`}
       data-phone-mode={mode}
       role={stageMode && !embedded ? 'dialog' : undefined}
       aria-modal={stageMode && !embedded ? true : undefined}
@@ -837,6 +846,21 @@ const PhoneScreen = forwardRef(function PhoneScreen({
               </span>
               <span className="ps-label">Blackout</span>
             </button>
+
+            {cameraApp && (
+              <button
+                type="button"
+                className="ps-app-basket"
+                aria-label="Open Camera"
+                data-testid="phone-app-camera"
+                onClick={handleOpenCamera}
+              >
+                <span className="ps-tile-basket ps-tile-camera">
+                  <svg viewBox="0 0 100 100" aria-hidden="true" className="ps-glyph"><path d="M24 36 H36 L42 28 H58 L64 36 H76 V70 H24 Z" /><circle cx="50" cy="52" r="10" /></svg>
+                </span>
+                <span className="ps-label">Camera</span>
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -1749,6 +1773,17 @@ const PhoneScreen = forwardRef(function PhoneScreen({
           </button>
       </div>
 
+      {/* 9. CAMERA (city only) */}
+      {cameraApp && (
+        <div
+          className={`ps-full-app${app === 'camera' ? ' is-active' : ''}`}
+          aria-hidden={app !== 'camera'}
+          inert={app !== 'camera'}
+        >
+          {app === 'camera' && cameraApp(() => goHome())}
+        </div>
+      )}
+
       {/* 8. BLACKOUT */}
       <div
         className={`ps-full-app${app === 'blackout' ? ' is-active' : ''}`}
@@ -1796,7 +1831,7 @@ const PhoneScreen = forwardRef(function PhoneScreen({
               data-phone-stage-control="exit"
               onClick={() => onExit?.()}
             >
-              Back to room <span aria-hidden="true">↗</span>
+              {exitLabel} <span aria-hidden="true">↗</span>
             </button>
           </div>
         </div>
@@ -2064,6 +2099,7 @@ const css = `
 .ps-tile-expense { background: linear-gradient(160deg, #6FA0FF 0%, #2F5FD6 100%); }
 .ps-tile-basket { background: linear-gradient(160deg, #A678FF 0%, #6A35E8 100%); }
 .ps-tile-msg { background: linear-gradient(160deg, #5BE37A 0%, #1FA64A 100%); }
+.ps-tile-camera { background: linear-gradient(160deg, #475569 0%, #1E293B 100%); }
 .ps-tile-blackout { background: linear-gradient(160deg, #C2274A 0%, #6B0F2B 100%); }
 .ps-tile-fl .ps-glyph, .ps-tile-expense .ps-glyph, .ps-tile-basket .ps-glyph { stroke: #fff; stroke-width: 8; }
 .ps-tile-fl .ps-glyph > path:first-child, .ps-tile-basket .ps-glyph > path:first-child { fill: #fff; }
@@ -2945,6 +2981,12 @@ const css = `
   .phone-presentation--stage { align-items: flex-start; padding-block: 62px 18px; }
   .phone-screen.phone-screen--stage { width: clamp(280px, calc(100vw - 32px), 390px); max-height: none; }
   .phone-stage-chrome { position: fixed; }
+}
+@media (max-height: 520px) {
+  .phone-presentation--city.phone-presentation--stage { padding-block: 8px; align-items: center; }
+  .phone-presentation--city .phone-screen.phone-screen--stage { height: calc(100dvh - 16px); max-height: calc(100dvh - 16px); width: min(390px, calc(100vw - 32px)); }
+  .phone-presentation--city .phone-stage-heading { display: none; }
+  .phone-presentation--city .phone-stage-chrome { position: fixed; justify-content: flex-end; width: auto; left: auto; flex-direction: column; align-items: flex-end; top: 8px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .phone-stage-backdrop,

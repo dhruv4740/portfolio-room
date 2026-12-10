@@ -6,7 +6,7 @@ export const isMuted = () => { try { return localStorage.getItem(KEY) === '1'; }
 
 export function createAudio() {
   let ctx = null, master = null, eng = null, squeal = null, nbuf = null, muted = isMuted(), dead = false;
-  const dbg = { engine: 0, squeal: 0, thuds: 0, steps: 0, doors: 0, stepVol: 0, horns: 0, checks: 0, finishes: 0 };
+  const dbg = { shutters: 0, engine: 0, squeal: 0, thuds: 0, steps: 0, doors: 0, stepVol: 0, horns: 0, checks: 0, finishes: 0 };
   let lastThud = 0, lastN = -1, lastHorn = 0;
   const g = () => (ctx ? ctx.currentTime : 0);
 
@@ -84,6 +84,11 @@ export function createAudio() {
     door() {
       if (!ctx || ctx.state !== 'running') return; dbg.doors++;
       burst(0.09, 900, 1.5, 0.28, 'bandpass', 0.6); tone(95, 48, 0.2, 0.4); setTimeout(() => { if (ctx && ctx.state === 'running') burst(0.05, 2400, 3, 0.12, 'bandpass'); }, 70);
+    },
+    // Camera shutter: two short clicks. Silent when muted.
+    shutter() {
+      if (!ctx || ctx.state !== 'running' || muted) return; dbg.shutters++;
+      burst(0.035, 3200, 1.2, 0.3, 'highpass'); setTimeout(() => { if (ctx && ctx.state === 'running' && !muted) burst(0.06, 1800, 1.5, 0.22, 'bandpass', 0.5); }, 55);
     },
     // A short two-tone car horn (about 0.35 s). Silent when muted, and at most one every 1.2 s.
     horn() {
