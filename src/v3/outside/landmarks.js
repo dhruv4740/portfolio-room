@@ -200,11 +200,9 @@ export function buildLandmarks({ bake, scene, colliders, signs, low }) {
   };
   P.home = (f, p, row) => {
     const { add } = f;
-    add(geo.box(9, 4.6, 8), M.stone, 0, 2.3, 3); add(geo.box(9.6, 0.4, 8.6), M.metal, 0, 4.8, 3);
-    add(geo.box(1.8, 1.4, 0.1), M.warm, -2.7, 2.6, 7.02); add(geo.box(1.8, 1.4, 0.1), M.warm, 2.7, 2.6, 7.02);
-    doorway(add, 0, 7.0, M.warm);
-    const roof = new THREE.CylinderGeometry(3.4, 3.4, 8.2, 3); roof.rotateX(Math.PI / 2); roof.scale(1.4, 0.55, 1); add(roof, M.slate, 0, 5.3, 3);
-    label(f.add, row, 6, 1.3, 0, 3.95, 7.1);
+    // A doorway in the facade of the building on the road edge, flush with the wall (local +z points at the road).
+    doorway(add, 0, 0, M.warm);
+    label(f.add, row, 3, 0.7, 0, 3.75, 0.06);
   };
 
   // The landmark stands off to one side and a little behind the billboard, so the billboard never hides it from the road.

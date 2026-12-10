@@ -37,7 +37,7 @@ export const PLACES = [
     const cx = BX[d.bi], cz = BZ[d.bj], [fx, fz] = FRONT[d.front];
     return { ...d, cx, cz, rot: ROT[d.front], px: cx, pz: cz + fz * (B / 2 - 6), tx: cx, tz: cz + fz * (B / 2 + R / 2) };
   }),
-  { id: 'home', name: 'Home', home: true, cx: 4, cz: ZE + 9, rot: Math.PI, px: 4, pz: ZE - 4, tx: 4, tz: ZE - 2.2 },
+  { id: 'home', name: 'Home', home: true, cx: 4, cz: ZE, rot: Math.PI, px: 4, pz: ZE - 4, tx: 4, tz: ZE - 2.2 },
 ];
 // Every place the map can route to: the 5 project districts first, then the places.
 export const DESTS = [...DISTRICTS.map((d) => ({ ...d, name: null, px: d.cx, pz: d.cz })), ...PLACES.map((p, i) => ({ ...p, k: DISTRICTS.length + i }))];

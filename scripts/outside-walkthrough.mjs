@@ -272,7 +272,7 @@ async function raceChecks(p, tag, shot) {
     const fading = await p.locator('.outside-fade.on').count();
     await p.waitForTimeout(450);
     const f = await faced(k);
-    must(!(await p.locator('[data-testid="outside-map"]').count()) && f.d < 2 && f.dot > 10, `${tag} Jump to ${id === 'home' ? 'Home' : 'district ' + (+id + 1)} moves the car to the road in front of it, facing it, and closes the map (${f.d.toFixed(1)} m off, fade ${fading ? 'seen' : 'not seen'})`);
+    must(!(await p.locator('[data-testid="outside-map"]').count()) && f.d < 2 && f.dot > (id === 'home' ? 2 : 10), `${tag} Jump to ${id === 'home' ? 'Home' : 'district ' + (+id + 1)} moves the car to the road in front of it, facing it, and closes the map (${f.d.toFixed(1)} m off, fade ${fading ? 'seen' : 'not seen'})`);
   }
   // On foot.
   await ev(() => window.__outside.carAction()); await p.waitForTimeout(500);
