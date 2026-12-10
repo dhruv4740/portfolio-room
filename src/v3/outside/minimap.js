@@ -78,14 +78,18 @@ export function drawMini(canvas, S, info, race) {
   const cs = canvas.clientWidth || px;
   // Markers in screen space, clamped to the rim when out of range.
   const toScr = (x, z) => { const dx = x - S.x, dz = z - S.z; return [c + (dx * cos - dz * sin) * k, c + (dx * sin + dz * cos) * k]; };
-  if (cs >= 140) { // street names, upright, anchored where each road is closest to the car; skipped on the small phone minimap
-    const fs = Math.round(px * 0.064), boxes = [];
+  if (cs >= 140) { // street names: each street once, at the visible stretch nearest the car; never over the arrow, the N marker or each other
+    const fs = Math.round(px * 0.064), nxs = c + Math.sin(th) * rad * 0.86, nys = c - Math.cos(th) * rad * 0.86, best = new Map();
     for (const [n, m] of EDGES) {
       const ax = NODES[n][0], az = NODES[n][1], bx = NODES[m][0], bz = NODES[m][1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz;
-      const t = Math.max(0.12, Math.min(0.88, ((S.x - ax) * dx + (S.z - az) * dz) / L2)), [sx, sy] = toScr(ax + dx * t, az + dz * t), name = edgeName(n, m);
-      if (Math.hypot(sx - c, sy - c) > rad * 0.8) continue;
-      const hw = name.length * fs * 0.3, hh = fs * 0.6; if (boxes.some((q) => Math.abs(q[0] - sx) < q[2] + hw && Math.abs(q[1] - sy) < q[3] + hh)) continue;
-      boxes.push([sx, sy, hw, hh]); label(ctx, name, sx, sy, fs, 0, '#d8cfae');
+      const t = Math.max(0.12, Math.min(0.88, ((S.x - ax) * dx + (S.z - az) * dz) / L2)), [sx, sy] = toScr(ax + dx * t, az + dz * t), name = edgeName(n, m), d = Math.hypot(sx - c, sy - c);
+      if (d > rad * 0.8 || (best.get(name) && best.get(name).d <= d)) continue;
+      best.set(name, { sx, sy, d });
+    }
+    const boxes = [[c, c, fs * 0.9, fs * 0.9], [nxs, nys, fs * 0.8, fs * 0.8]];
+    for (const [name, q] of [...best].sort((u, v) => u[1].d - v[1].d)) {
+      const hw = name.length * fs * 0.3, hh = fs * 0.6; if (boxes.some((o) => Math.abs(o[0] - q.sx) < o[2] + hw && Math.abs(o[1] - q.sy) < o[3] + hh)) continue;
+      boxes.push([q.sx, q.sy, hw, hh]); label(ctx, name, q.sx, q.sy, fs, 0, '#d8cfae');
     }
   }
   const mark = (x, z, r, draw) => {
@@ -124,9 +128,25 @@ export function drawFull(canvas, S, info, race) {
   if (race?.active) { ctx.strokeStyle = 'rgba(232,220,192,0.55)'; ctx.lineWidth = 2 / s; ctx.setLineDash([6 / s, 6 / s]); path(ctx, race.loop); ctx.stroke(); ctx.setLineDash([]); }
   routeLine(ctx, info?.pts, 4, s); ctx.restore();
   const fs = Math.round(canvas.width / (canvas.clientWidth || canvas.width) * 9.5);
-  for (const A of AREAS) label(ctx, A.name.split('').join(String.fromCharCode(8202)), ox + A.x * s, oz + (A.z + (A.name === 'ORCHARD PARK' ? 9 : 0)) * s, fs * 1.15, 0, A.name === 'HARBOUR' ? '#8fd0ff' : 'rgba(243,236,216,0.62)');
-  const best = new Map(); for (const [n, m] of EDGES) { const len = Math.abs(NODES[n][0] - NODES[m][0]) + Math.abs(NODES[n][1] - NODES[m][1]), k = edgeName(n, m); if (!best.has(k) || best.get(k).len < len) best.set(k, { n, m, len }); }
-  for (const [name, e] of best) { const hor = isHor(e.n, e.m); label(ctx, name, ox + (NODES[e.n][0] + NODES[e.m][0]) / 2 * s, oz + (NODES[e.n][1] + NODES[e.m][1]) / 2 * s, fs, hor ? 0 : -Math.PI / 2, '#d8cfae'); }
+  const dprF = canvas.width / (canvas.clientWidth || canvas.width), sp = (t) => (canvas.clientWidth < 520 ? t : t.split('').join(String.fromCharCode(8202)));
+  for (const A of AREAS) {
+    if (A.name === 'ORCHARD PARK') { label(ctx, sp('ORCHARD'), ox + 20 * s, oz + (A.z - 8) * s, fs * 1.15, 0, 'rgba(243,236,216,0.62)'); label(ctx, sp('PARK'), ox + 20 * s, oz + (A.z + 9) * s, fs * 1.15, 0, 'rgba(243,236,216,0.62)'); continue; }
+    label(ctx, sp(A.name), ox + A.x * s, oz + A.z * s, fs * 1.15, 0, A.name === 'HARBOUR' ? '#8fd0ff' : 'rgba(243,236,216,0.62)');
+  }
+  { // street names: the longest stretch of each street, slid along the road if the arrow or the route would sit under the text
+    const best = new Map(); for (const [n, m] of EDGES) { const len = Math.abs(NODES[n][0] - NODES[m][0]) + Math.abs(NODES[n][1] - NODES[m][1]), k = edgeName(n, m); if (!best.has(k) || best.get(k).len < len) best.set(k, { n, m, len }); }
+    const px0 = ox + S.x * s, pz0 = oz + S.z * s, rp = (info?.pts || []).flatMap((q, i, a) => (i ? [0.25, 0.5, 0.75, 1].map((f) => ({ x: a[i - 1].x + (q.x - a[i - 1].x) * f, z: a[i - 1].z + (q.z - a[i - 1].z) * f })) : [q]));
+    for (const [name, e] of best) {
+      const hor = isHor(e.n, e.m), hw = (name.length * fs * 0.3) * (hor ? 1 : 0) + fs * 0.7, hh = hor ? fs * 0.7 : name.length * fs * 0.3;
+      let pos = null;
+      for (const t of [0.5, 0.3, 0.7, 0.18, 0.82]) {
+        const x = ox + (NODES[e.n][0] + (NODES[e.m][0] - NODES[e.n][0]) * t) * s, y = oz + (NODES[e.n][1] + (NODES[e.m][1] - NODES[e.n][1]) * t) * s;
+        const hit = (Math.abs(px0 - x) < hw + fs * 1.2 && Math.abs(pz0 - y) < hh + fs * 1.2) || rp.some((q) => Math.abs(ox + q.x * s - x) < hw + 3 * dprF && Math.abs(oz + q.z * s - y) < hh + 3 * dprF);
+        if (!hit) { pos = [x, y]; break; }
+      }
+      if (pos) label(ctx, name, pos[0], pos[1], fs, hor ? 0 : -Math.PI / 2, '#d8cfae'); // no clear stretch: the name is skipped rather than drawn under the arrow or the route
+    }
+  }
   const dpr = canvas.width / (canvas.clientWidth || canvas.width), pr = 11 * dpr;
   for (const D of DISTRICTS) pin(ctx, ox + D.cx * s, oz + D.cz * s, pr, String(D.k + 1));
   for (const P of PLACES) placeIcon(ctx, P.id, ox + P.px * s, oz + P.pz * s, pr);

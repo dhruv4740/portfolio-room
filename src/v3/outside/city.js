@@ -93,7 +93,7 @@ export const AREAS = [
   { name: 'DOWNTOWN', x: BLOCKS.find((b) => b.kind === 'downtown').cx, z: BLOCKS.find((b) => b.kind === 'downtown').cz },
   { name: 'ORCHARD PARK', x: BLOCKS.find((b) => b.kind === 'park').cx, z: BLOCKS.find((b) => b.kind === 'park').cz },
   { name: 'HARBOUR', x: (XW + XE) / 2, z: ZN - 22 },
-  { name: 'EASTGATE', x: 123, z: -45 },
+  { name: 'EASTGATE', x: 126, z: -36 },
   { name: 'WESTEND', x: -97.5, z: 5.5 },
   { name: 'SOUTHSIDE', x: 82, z: 59 },
 ];
