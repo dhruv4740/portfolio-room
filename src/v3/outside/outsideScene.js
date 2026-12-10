@@ -110,19 +110,6 @@ function vcol(g, hex, k = 1) {
   for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3);
   g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g;
 }
-// Paint on a plaza floor: a pattern per district, in local plaza coordinates (x along the road, z towards it), centred on (0, 14.5). Returns flat geometries.
-function plazaPattern(k) {
-  const out = [], fl = (g) => g.rotateX(-Math.PI / 2), C = 14.5;
-  const bar = (w, d, x, z, ry = 0) => { const g = fl(new THREE.PlaneGeometry(w, d)); g.rotateY(ry); g.translate(x, 0, z); out.push(g); };
-  const ring = (r0, r1, x = 0, z = C, t0 = 0, tl = Math.PI * 2) => { const g = fl(new THREE.RingGeometry(r0, r1, 40, 1, t0, tl)); g.translate(x, 0, z); out.push(g); };
-  if (k === 0) { [3, 5, 7.2, 9.4, 11.8].forEach((h, i) => bar(2.4, h, -8.8 + i * 4.4, 20 - h / 2)); bar(21, 0.6, 0, 20.6); }
-  if (k === 1) { ring(6.2, 7, 0, C); for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6; bar(0.5, i % 3 ? 0.9 : 1.6, Math.sin(a) * 5.4, C - Math.cos(a) * 5.4, -a); } bar(0.55, 4.8, 0, C - 2.4); bar(0.7, 3.2, 1.4, C - 0.9, -0.9); ring(0, 0.8); }
-  if (k === 2) { ring(6.2, 7); ring(4.1, 4.6); for (const dz of [-1.7, 0, 1.7]) bar(5.2, 0.7, 0, C + dz); bar(0.7, 5.6, 0, C); }
-  if (k === 3) { for (const r of [2.2, 4.6, 7]) ring(r, r + 0.5); ring(0, 7.2, 0, C, 0.3, 0.7); bar(15, 0.4, 0, C); bar(0.4, 15, 0, C); }
-  if (k === 4) { for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) if ((i + j) % 2 === 0) bar(3.2, 3.2, -4.8 + i * 3.2, C - 4.8 + j * 3.2); bar(14, 0.5, 0, C - 6.6); bar(14, 0.5, 0, C + 6.6); }
-  return out;
-}
-
 function signTexture(title, level, col = PAL.lamp) {
   const c = cv(1024, 512), x = c.getContext('2d');
   x.fillStyle = '#101b34'; x.fillRect(0, 0, 1024, 512);
@@ -237,14 +224,12 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
   const unit = new THREE.BoxGeometry(1, 1, 1);
   inst(unit, new THREE.MeshLambertMaterial({ color: '#262c3c' }), bpad);
   inst(unit, new THREE.MeshLambertMaterial({ color: PAL.kerb }), rims);
-  // District plazas: open lots with a warm floor, an accent ring and corner pylons.
+  // District plazas: open lots with a warm floor and an accent ring (no benches, posts or painted bars).
   inst(flat(B, B), new THREE.MeshLambertMaterial({ color: '#2b2020' }), plaza.map((b) => [b.cx, 0.035, b.cz, 1, 1, 1, 0]));
   // Each plaza is painted in its district colour (instance colours, so still one draw call per kind).
   const dOf = (b) => DISTRICTS.find((D) => D.cx === b.cx && D.cz === b.cz), tint = (m, cols) => { const c = new THREE.Color(); cols.forEach((h, n) => m.setColorAt(n, c.set(h))); m.instanceColor.needsUpdate = true; return m; };
   tint(inst(new THREE.RingGeometry(7.5, 8.5, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffffff' }), plaza.map((b) => [b.cx, 0.045, b.cz, 1, 1, 1, 0])), plaza.map((b) => dOf(b).accent));
   inst(flat(44, 44), new THREE.MeshBasicMaterial({ map: radialTex('255,95,31'), transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending }), plaza.map((b) => [b.cx, 0.05, b.cz, 1, 1, 1, 0]));
-  for (const b of plaza) for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const px = b.cx + sx * (B / 2 - 3), pz = b.cz + sz * (B / 2 - 3); colliders.push({ minX: px - 0.3, maxX: px + 0.3, minZ: pz - 0.3, maxZ: pz + 0.3 }); }
-  tint(inst(unit, new THREE.MeshBasicMaterial({ color: '#ffffff' }), plaza.flatMap((b) => [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sz]) => [b.cx + sx * (B / 2 - 3), 2, b.cz + sz * (B / 2 - 3), 0.4, 4, 0.4, 0]))), plaza.flatMap((b) => [0, 1, 2, 3].map(() => dOf(b).accent)));
 
   // Buildings: facade textures with small framed windows, ground-floor shopfronts, parapets, balconies. All baked into one mesh per material.
   const buckets = new Map();
@@ -252,9 +237,9 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     g.updateMatrixWorld(true);
     g.traverse((o) => { if (!o.isMesh) return; const ge = o.geometry.clone(); ge.applyMatrix4(o.matrixWorld); const a = buckets.get(o.material) || []; a.push(ge); buckets.set(o.material, a); });
   };
-  // Painted plaza patterns and street furniture in each district colour: all merged, two draw calls in total.
+  // Merged painted shapes (the race start line) and vertex-coloured trim: two draw calls in total.
   const paintMat = new THREE.MeshBasicMaterial({ vertexColors: true }), trimMat = new THREE.MeshBasicMaterial({ vertexColors: true });
-  const paintGeos = DISTRICTS.flatMap((D) => plazaPattern(D.k).map((g) => { vcol(g, D.accent, 0.7); g.rotateY(D.rot); g.translate(D.cx, 0, D.cz); return g.translate(0, 0.07, 0); }));
+  const paintGeos = [];
   // Chequered start line across the road at the race start (flat, painted in the same merged mesh).
   for (let q = 0; q < 12; q++) for (let row = 0; row < 2; row++) {
     const al = !!RACE.start.ry, g = flat(al ? 0.6 : 1, al ? 1 : 0.6); vcol(g, (q + row) % 2 ? '#e8dcc0' : '#1a2233', 0.9); // al: the road runs along x
@@ -262,14 +247,6 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     paintGeos.push(g);
   }
   const paintMesh = new THREE.Mesh(mergeGeometries(paintGeos), paintMat); paintMesh.renderOrder = 1; scene.add(paintMesh);
-  for (const D of DISTRICTS) {
-    const g = new THREE.Group(); g.position.set(D.cx, 0, D.cz); g.rotation.y = D.rot;
-    const piece = (geo, x, y, z, k = 0.65) => { const m = new THREE.Mesh(vcol(geo, D.accent, k), trimMat); m.position.set(x, y, z); g.add(m); };
-    const wcol = (lx, lz, hx, hz) => { const wx = D.cx + lx * Math.cos(D.rot) + lz * Math.sin(D.rot), wz = D.cz - lx * Math.sin(D.rot) + lz * Math.cos(D.rot), sw = Math.abs(Math.sin(D.rot)) > 0.5; colliders.push({ minX: wx - (sw ? hz : hx), maxX: wx + (sw ? hz : hx), minZ: wz - (sw ? hx : hz), maxZ: wz + (sw ? hx : hz) }); };
-    for (const x of [-15, -10, 10, 15]) { piece(new THREE.BoxGeometry(2.6, 1, 1.4), x, 0.5, 19.6); piece(new THREE.BoxGeometry(2.2, 0.25, 1), x, 1.12, 19.6, 0.85); wcol(x, 19.6, 1.3, 0.7); }
-    for (const x of [-12.5, 12.5]) { piece(new THREE.BoxGeometry(0.2, 8, 0.2), x, 4, 21.8, 0.5); piece(new THREE.BoxGeometry(1.2, 2.2, 0.08), x + 0.7, 6.9, 21.8, 0.85); wcol(x, 21.8, 0.35, 0.35); }
-    bake(g);
-  }
   const districtNear = (x, z) => { let best = null, bd = 60; for (const D of DISTRICTS) { const d = Math.hypot(x - D.cx, z - D.cz); if (d < bd) { bd = d; best = D; } } return best; };
   const cell = low ? 64 : 96, aniso = low ? 1 : 4;
   const wallMats = WALLS.map((_, i) => { const t = facadeTextures(i, 11 + i * 12, cell, aniso); return new THREE.MeshLambertMaterial({ map: t.map, emissiveMap: t.emissiveMap, emissive: '#ffffff', emissiveIntensity: low ? 0.85 : 1 }); });
@@ -339,10 +316,11 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
   }
   // No lamp head close to the spawn camera: up close it fills the corner as an orange blob.
   for (let n = lampPos.length - 1; n >= 0; n--) if (Math.hypot(lampPos[n][0] + 17, lampPos[n][1] - (ZE - 0.6)) < 19) lampPos.splice(n, 1);
-  for (const [x, z] of lampPos) colliders.push({ minX: x - 0.25, maxX: x + 0.25, minZ: z - 0.25, maxZ: z + 0.25 });
   const poleMat = new THREE.MeshLambertMaterial({ color: '#1d2740' });
-  inst(new THREE.CylinderGeometry(0.1, 0.14, 6, 6), poleMat, lampPos.map(([x, z]) => [x, 3, z]));
-  inst(new THREE.SphereGeometry(0.4, 8, 6), new THREE.MeshBasicMaterial({ color: PAL.lamp }), lampPos.map(([x, z]) => [x, 6.2, z]));
+  // Lamp posts are not solid: the car knocks them over (pole and head are instances that tip about the base), and they stand up again later.
+  const lampPole = inst(new THREE.CylinderGeometry(0.1, 0.14, 6, 6), poleMat, lampPos.map(([x, z]) => [x, 3, z]));
+  const lampHead = inst(new THREE.SphereGeometry(0.4, 8, 6), new THREE.MeshBasicMaterial({ color: PAL.lamp }), lampPos.map(([x, z]) => [x, 6.2, z]));
+  const lampFall = []; // { n, t, dx, dz }
   inst(flat(low ? 13 : 16, low ? 13 : 16), new THREE.MeshBasicMaterial({ map: radialTex('255,154,77'), transparent: true, opacity: low ? 0.4 : 0.5, depthWrite: false, blending: THREE.AdditiveBlending }), lampPos.map(([x, z]) => [x, 0.05, z]));
   // High only: faint streaks of lamp light on the wet road, pointing at the camera, plus real lights near the car.
   let streaks = null; const beamMats = []; const lights = [], nearD = [0, 0, 0, 0], nearI = [0, 0, 0, 0], strk = { x: 1e9, z: 1e9, dirty: true };
@@ -367,7 +345,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
   });
   const lm = buildLandmarks({ bake, scene, colliders, signs, low });
   const avoid = [[-10, ZE - 2.2, 8], ...lm.info.landmarks.map((l) => [l.x, l.z, l.r || 12]), ...DISTRICTS.map((D) => [D.sx, D.sz, 8]), ...DISTRICTS.flatMap((D) => [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => [D.cx + a * (B / 2 - 3), D.cz + b * (B / 2 - 3), 3]))];
-  const OWN = { x: -10, z: ZE - 2.2, h: Math.PI / 2 };
+  const OWN = { x: -17, z: ZE - 2.2, h: -Math.PI / 2 }; // parked along the kerb west of the crossing, driver door on the pavement side
   const parkedSpots = pickParked(lv, lampPos, rand(31), OWN);
   avoid.push(...parkedSpots.map((q) => [q.x, q.z, 3.2]));
   const play = buildPlay({ scene, low, lampPos, avoid });
@@ -442,6 +420,20 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
   car.visible = false; // the detailed car is drawn only while it is driven; every parked car is an instance
   const paintCar = (hex) => { C.body.color.set(hex); C.body.emissive.set(hex).multiplyScalar(0.45); veh.setColor(driven || veh.ownV, hex); if (!driven || driven === veh.ownV) lm.setCarColor(hex); };
   if (carColor) paintCar(carColor);
+  // The driver door swings open on the car being entered or left. One panel on a hinge, drawn only while it moves (instances cannot swing).
+  const doorMat = new THREE.MeshLambertMaterial({ color: '#f6e3b0', emissive: '#7d6840' }), doorPiv = new THREE.Group(), doorHinge = new THREE.Group();
+  const doorPanel = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.62, 1.15), doorMat); doorPanel.position.set(0, 0, -0.58); doorHinge.position.set(0.84, 0.76, 0.52); doorHinge.add(doorPanel); doorPiv.add(doorHinge); doorPiv.visible = false; scene.add(doorPiv);
+  const DOOR_OPEN = 1.1; let door = null; // { v, a, dir (+1 opening, -1 closing, 0 held), hold }
+  function doorStart(v, open) { doorMat.color.set(v.color); doorMat.emissive.set(v.color).multiplyScalar(0.45); door = { v, a: open ? DOOR_OPEN : 0, dir: open ? 0 : 1, hold: open ? 0.4 : 0 }; doorPiv.visible = true; }
+  function doorClose() { if (door) { door.dir = -1; door.hold = 0; } }
+  function doorStep(dt) {
+    if (!door) return;
+    if (door.dir === 0 && (door.hold -= dt) <= 0) door.dir = -1;
+    door.a = Math.max(0, Math.min(DOOR_OPEN, door.a + door.dir * dt / 0.24 * DOOR_OPEN));
+    if (door.dir > 0 && door.a >= DOOR_OPEN) door.dir = 99; // fully open: waits for doorClose
+    if (door.dir === -1 && door.a <= 0) { door = null; doorPiv.visible = false; return; }
+    doorPiv.position.set(door.v.x, door.v.y || 0, door.v.z); doorPiv.rotation.y = door.v.h; doorHinge.rotation.y = -door.a;
+  }
   const cone = new THREE.Mesh(new THREE.PlaneGeometry(8, 16), new THREE.MeshBasicMaterial({ map: coneTex(), transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
   cone.geometry.rotateX(Math.PI / 2); cone.position.set(0, 0.07, 10); car.add(cone);
   const rear = new THREE.Mesh(new THREE.PlaneGeometry(5, 5), new THREE.MeshBasicMaterial({ map: radialTex('255,60,30'), transparent: true, opacity: 0.18, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
@@ -449,7 +441,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
   if (high) { const sl = new THREE.SpotLight('#fff1c9', 160, 34, 0.55, 0.7, 1.5); sl.position.set(0, 0.8, 1.9); sl.target.position.set(0, 0, 14); car.add(sl, sl.target); }
   const S = { x: OWN.x, z: OWN.z, h: OWN.h, vx: 0, vz: 0, steer: 0, y: 0, vy: 0, air: false, impact: 0 };
   // The player on foot: a position, a heading (forward is (sin h, cos h)) and a signed speed. F is whatever the HUD, route and prompts follow.
-  const W = { x: OWN.x - 3.2, z: ZE - 1.4, h: Math.PI / 2, vx: 0, vz: 0, y: 0, sp: 0 };
+  const W = { x: OWN.x, z: ZE - 0.6, h: Math.PI, vx: 0, vz: 0, y: 0, sp: 0 };
   let F = W, onFoot = true, trans = null, hint = null, rideKey = '', goT = 0, actor = null, peds = null, cast = null, loadErr = null;
   let airT = 0, riseV = 0, bestAir = 0, lastAir = 0, pitch = 0; car.rotation.order = 'YXZ';
   const input = { left: 0, right: 0, go: 0, brake: 0, run: 0, ax: 0, ay: 0, hb: 0 }; // ax, ay: analog stick (-1..1); hb: handbrake
@@ -521,6 +513,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
   // Pushes a circle (the car, a person) out of every collider. Returns the closing speed of the hardest hit.
   // Cars (car = true) lose the normal speed, keep most of the tangential speed and rebound only a little (15 %, capped at 0.6 m/s).
   const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  let hardHits = 0; // closing hits on a wall or other hard collider (test counter)
   function collide(st = S, R = CAR_R, kb = 1, damp = 1, car = false) {
     let hit = 0;
     for (const b of colliders) {
@@ -537,17 +530,46 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
       const vn = st.vx * n[0] + st.vz * n[1];
       if (vn < 0) {
         if (car) {
-          const sp = Math.hypot(st.vx, st.vz) || 1, e = Math.min(0.15 * -vn, 0.6), keep = 1 - 0.35 * (-vn / sp);
-          st.vx = (st.vx - vn * n[0]) * keep + e * n[0]; st.vz = (st.vz - vn * n[1]) * keep + e * n[1]; hit = Math.max(hit, -vn);
+          const sp = Math.hypot(st.vx, st.vz) || 1, e = Math.min(0.15 * -vn, 0.6), keep = 1 - 0.15 * Math.min(1, 2 * -vn / sp); // glancing: the sliding speed is scaled by 0.85 at 45 degrees and steeper, by less at shallower angles
+          st.vx = (st.vx - vn * n[0]) * keep + e * n[0]; st.vz = (st.vz - vn * n[1]) * keep + e * n[1]; hit = Math.max(hit, -vn); if (-vn > 0.6) hardHits++;
           if (b.maxX - b.minX < 2 && b.maxZ - b.minZ < 2) { // a pole or post: a glancing or head-on hit rolls off to the nearer side instead of sticking
             const tx = -n[1], tz = n[0], vt0 = st.vx * tx + st.vz * tz, sd = Math.abs(vt0) > 0.3 ? Math.sign(vt0) : Math.sign((st.x - (b.minX + b.maxX) / 2) * tx + (st.z - (b.minZ + b.maxZ) / 2) * tz) || 1, vt = vt0 * sd, want = Math.min(2.4, 1.6 + 0.1 * -vn);
             if (vt < want) { st.vx += (want - vt) * tx * sd; st.vz += (want - vt) * tz * sd; }
           }
-          if (st.h !== undefined && Math.hypot(st.vx, st.vz) > 1.5) st.h += wrap(Math.atan2(st.vx, st.vz) - st.h) * 0.3; // a glancing hit swings the nose along the wall
+          if (st.h !== undefined && Math.hypot(st.vx, st.vz) > 1.5) st.h += wrap(Math.atan2(st.vx, st.vz) - st.h) * (0.25 + 0.6 * Math.min(1, Math.max(0, (1 - -vn / sp) / 0.3))); // a glancing hit swings the nose along the wall (mostly), a head-on one barely turns it
         } else { st.vx -= kb * vn * n[0]; st.vz -= kb * vn * n[1]; st.vx *= damp; st.vz *= damp; }
       }
     }
     return hit;
+  }
+
+  // Lamp posts: the car tips one over (it falls away from the car over ~0.7 s and costs 5 % speed), and it stands up again after 30 s or when far away.
+  const lampQ = new THREE.Quaternion(), lampV = new THREE.Vector3(), lampAx = new THREE.Vector3(), lampO = new THREE.Object3D(), lampDown = new Uint8Array(lampPos.length);
+  function lampSet(n, a, dx, dz) {
+    const [x, z] = lampPos[n]; lampAx.set(dz, 0, -dx); lampQ.setFromAxisAngle(lampAx, a); const s = Math.sin(a);
+    for (const [m, h, r] of [[lampPole, 3, 0.14], [lampHead, 6.2, 0.4]]) {
+      lampV.set(0, h, 0).applyQuaternion(lampQ); lampO.position.set(x + lampV.x, lampV.y + r * s, z + lampV.z); lampO.quaternion.copy(lampQ); lampO.scale.set(1, 1, 1); lampO.updateMatrix(); m.setMatrixAt(n, lampO.matrix); m.instanceMatrix.needsUpdate = true;
+    }
+  }
+  function lampStep(dt) {
+    const sp = Math.hypot(S.vx, S.vz);
+    if (!onFoot && sp > 0.5 && S.y < 1.2) for (let n = 0; n < lampPos.length; n++) {
+      const dx = lampPos[n][0] - S.x, dz = lampPos[n][1] - S.z; if (lampDown[n] || dx > 1.8 || dx < -1.8 || dz > 1.8 || dz < -1.8 || dx * dx + dz * dz > 1.5 * 1.5) continue;
+      lampDown[n] = 1; const l = Math.hypot(dx, dz) || 1, ux = S.vx / sp * 0.7 + dx / l * 0.3, uz = S.vz / sp * 0.7 + dz / l * 0.3, ul = Math.hypot(ux, uz) || 1;
+      lampFall.push({ n, t: 0, dx: ux / ul, dz: uz / ul }); S.vx *= 0.95; S.vz *= 0.95; audio.clunk(); if (sp > 10) shake = Math.max(shake, 0.06);
+    }
+    for (let i = lampFall.length - 1; i >= 0; i--) {
+      const f = lampFall[i]; f.t += dt;
+      if (f.t > 30 || Math.hypot(lampPos[f.n][0] - F.x, lampPos[f.n][1] - F.z) > 110) { lampSet(f.n, 0, 1, 0); lampDown[f.n] = 0; lampFall.splice(i, 1); continue; }
+      if (f.t < 0.9) { const u = Math.min(1, f.t / 0.8); lampSet(f.n, 1.52 * u * u, f.dx, f.dz); }
+    }
+  }
+  // The player on foot still bumps into a lamp post (a 0.3 m circle), unless it is lying down.
+  function poleOut(st, R) {
+    for (let n = 0; n < lampPos.length; n++) {
+      const dx = st.x - lampPos[n][0]; if (dx > 1.2 || dx < -1.2 || lampDown[n]) continue; const dz = st.z - lampPos[n][1], d = Math.hypot(dx, dz), m = R + 0.15;
+      if (d < m && d > 1e-6) { st.x = lampPos[n][0] + dx / d * m; st.z = lampPos[n][1] + dz / d * m; }
+    }
   }
 
   // The car. Forward speed: strong pull off the line, easing to about 17.6 m/s (63 km/h). Steering is capped by lateral grip,
@@ -578,7 +600,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     S.vx = vf2 * f2x + vl2 * r2x; S.vz = vf2 * f2z + vl2 * r2z;
     S.x += S.vx * dt; S.z += S.vz * dt;
     const imp = Math.max(collide(S, CAR_R, 1, 1, true), veh.bump(S));
-    S.impact = imp; if (imp > 2) audio.thud(imp); if (imp > 8) shake = Math.max(shake, Math.min(0.5, 0.12 + imp * 0.02));
+    S.impact = Math.max(imp, S.impact - 40 * dt); if (imp > 2) audio.thud(imp); if (imp > 8) shake = Math.max(shake, Math.min(0.5, 0.12 + imp * 0.02));
     // Height: the car follows a ramp up, leaves the top edge with the speed it was climbing at, and lands under gravity.
     const g = rampHeight(S.x, S.z);
     if (S.air) {
@@ -609,14 +631,21 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
   const WALK = 1.6, RUN = 4.5;
   function simFoot(dt) {
     if (trans) {
-      const k = 1 - Math.exp(-dt / 0.07);
+      const k = 1 - Math.exp(-dt / 0.07), v = trans.v;
       if (trans.phase === 'walk') {
         const q = trans.path[trans.i], dx = q[0] - W.x, dz = q[1] - W.z, d = Math.hypot(dx, dz);
-        if (d < 0.3) { if (trans.i < trans.path.length - 1) trans.i++; else { trans.phase = 'turn'; trans.t2 = 0; actor?.play('Interact'); } }
-        else { W.vx += (dx / d * 3.2 - W.vx) * k; W.vz += (dz / d * 3.2 - W.vz) * k; W.h += wrap(Math.atan2(dx, dz) - W.h) * Math.min(1, dt * 14); }
+        if (d < 0.3) { if (trans.i < trans.path.length - 1) trans.i++; else { trans.phase = 'open'; trans.t2 = 0; doorStart(v, false); audio.door(); actor?.play('Interact'); } }
+        else {
+          const ex = dx / d * 4.2 - W.vx, ez = dz / d * 4.2 - W.vz, el = Math.hypot(ex, ez), ma = 14 * dt; if (el > ma) { W.vx += ex / el * ma; W.vz += ez / el * ma; } else { W.vx += ex; W.vz += ez; }
+          W.h += wrap(Math.atan2(dx, dz) - W.h) * (1 - Math.exp(-dt / 0.06));
+        }
+        trans.stuck = Math.hypot(W.vx, W.vz) < 0.5 && d >= 0.3 ? (trans.stuck || 0) + dt : 0;
+        if (trans.stuck > 0.4 || trans.t > 3.5) { if (trans.jack && !trans.drv) v.jacked = false; trans = null; hint = null; rideKey = ''; W.vx = W.vz = 0; W.sp = 0; actor?.update(dt, 0); return; } // blocked: the walk to the door is cancelled
       } else {
-        W.vx -= W.vx * k; W.vz -= W.vz * k; trans.t2 += dt; W.h += wrap(Math.atan2(trans.v.x - W.x, trans.v.z - W.z) - W.h) * Math.min(1, dt * 10);
-        if (trans.t2 > 0.5) { enterCar(trans.v); return; }
+        W.vx -= W.vx * k; W.vz -= W.vz * k; trans.t2 += dt; W.h += wrap(Math.atan2(v.x - W.x, v.z - W.z) - W.h) * Math.min(1, dt * 10);
+        if (trans.phase === 'open' && trans.t2 > 0.3) { trans.phase = 'in'; trans.t2 = 0; }
+        else if (trans.phase === 'in') { W.vx = (v.x - W.x) * 6; W.vz = (v.z - W.z) * 6; if (trans.t2 > 0.24) { actor.holder.visible = false; doorClose(); trans.phase = 'close'; trans.t2 = 0; } }
+        else if (trans.phase === 'close' && trans.t2 > 0.24) { enterCar(v); return; }
       }
       W.x += W.vx * dt; W.z += W.vz * dt; W.sp = Math.hypot(W.vx, W.vz); W.y = rampHeight(W.x, W.z); actor?.update(dt, W.sp); return;
     }
@@ -627,11 +656,13 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     const sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw);
     const dx = sy * iy - cy * ix, dz = cy * iy + sy * ix; // forward (sy, cy) and right (-cy, sy) of the camera
     const run = mag > 0 && (analog ? mag > 0.85 : !!input.run), spd = mag === 0 ? 0 : run ? RUN : WALK * (analog ? Math.min(1, mag / 0.45) : 1);
-    const dl = Math.hypot(dx, dz) || 1, k = 1 - Math.exp(-dt / 0.07);
-    W.vx += (dx / dl * spd - W.vx) * k; W.vz += (dz / dl * spd - W.vz) * k;
-    if (mag > 0) W.h += wrap(Math.atan2(dx, dz) - W.h) * Math.min(1, dt * 14);
+    // Velocity is pulled to the wanted velocity by a limited acceleration (8 m/s^2 speeding up, 12 slowing down: 0 to run in about 0.55 s),
+    // and the body turns to face where it goes with a ~0.08 s time constant (95 % of a 90 degree turn in about 0.25 s).
+    const dl = Math.hypot(dx, dz) || 1, wx = dx / dl * spd, wz = dz / dl * spd, ex = wx - W.vx, ez = wz - W.vz, el = Math.hypot(ex, ez), sp0 = Math.hypot(W.vx, W.vz), ma = (spd >= sp0 ? 8 : 12) * dt;
+    if (el > ma) { W.vx += ex / el * ma; W.vz += ez / el * ma; } else { W.vx = wx; W.vz = wz; }
+    if (mag > 0) W.h += wrap(Math.atan2(dx, dz) - W.h) * (1 - Math.exp(-dt / 0.08));
     W.x += W.vx * dt; W.z += W.vz * dt;
-    collide(W, 0.38, 1, 1); veh.pushOut(W, 0.38, 1, 1);
+    collide(W, 0.38, 1, 1); poleOut(W, 0.38); veh.pushOut(W, 0.38, 1, 1);
     W.sp = Math.hypot(W.vx, W.vz); W.y = rampHeight(W.x, W.z);
     actor?.update(dt, W.sp);
   }
@@ -640,15 +671,16 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     if (trans) {
       trans.t += dt;
       if (trans.jack && !trans.drv && trans.t > 0.25 && peds) { trans.drv = peds.spawnDriver(trans.v, W) || true; }
-      if (trans.t > 4) enterCar(trans.v);
+      if (trans.t > 4) { enterCar(trans.v); doorClose(); }
     }
-    if (onFoot) simFoot(dt); else { sim(dt); play.update(dt, S, () => audio.clunk()); }
-    veh.step(dt, onFoot ? null : S, onFoot ? W : null);
+    if (onFoot) simFoot(dt); else { sim(dt); play.update(dt, S, () => audio.clunk()); } lampStep(dt);
+    veh.step(dt, onFoot ? null : S, onFoot ? W : null); doorStep(dt);
     peds?.update(dt, F, onFoot ? null : S, veh.moving());
   }
   function enterCar(v) {
     if (v.role === 'traffic') { veh.jack(v); onCarjack?.(); }
     Object.assign(S, { x: v.x, z: v.z, h: v.h, vx: 0, vz: 0, steer: 0, y: 0, vy: 0, air: false });
+    if (door && door.v !== v) { door = null; doorPiv.visible = false; }
     v.driven = true; if (v.role !== 'own') veh.park(v); v.driven = true; driven = v;
     C.body.color.set(v.color); C.body.emissive.set(v.color).multiplyScalar(0.45);
     car.visible = true; if (actor) actor.holder.visible = false;
@@ -668,7 +700,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     Object.assign(W, { x: q[0], z: q[1], h: S.h, vx: 0, vz: 0, sp: 0, y: 0 });
     const v = driven; v.x = S.x; v.z = S.z; v.h = S.h; v.driven = false; driven = null;
     S.vx = S.vz = 0; S.steer = 0; car.visible = false; actor.holder.visible = true; onFoot = true; F = W; rideKey = ''; actor.busy = 0; cam.yaw = S.h; cam.pitch = 0.22; cam.idle = 9;
-    audio.door();
+    audio.door(); doorStart(v, true); // the door swings open beside the character, then shuts behind them
     if (race) { raceQuit('exit'); onToast?.('Race cancelled'); }
     return true;
   }
@@ -722,10 +754,10 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
   // Checkpoint race. The gates are one InstancedMesh (start line gate when idle, the next gate and a dimmer one after it while racing).
   const RN = RACE.cps.length;
   let race = null, raceReady = false, snapCam = false;
-  const gateGeo = mergeGeometries([[0.5, 5.2, 0.5, -4.6, 2.6], [0.5, 5.2, 0.5, 4.6, 2.6], [9.7, 0.5, 0.5, 0, 5.45], [9.2, 0.06, 0.9, 0, 0.06]].map(([w, h, d, x, y]) => new THREE.BoxGeometry(w, h, d).translate(x, y, 0)));
+  const gateGeo = mergeGeometries([[0.14, 5.2, 0.14, -4.6, 2.6], [0.14, 5.2, 0.14, 4.6, 2.6], [9.3, 0.55, 0.06, 0, 5.0], [9.2, 0.06, 0.9, 0, 0.06]].map(([w, h, d, x, y]) => new THREE.BoxGeometry(w, h, d).translate(x, y, 0)));
   const gate = new THREE.InstancedMesh(gateGeo, new THREE.MeshBasicMaterial({ color: '#ffffff', fog: false }), 2);
   gate.frustumCulled = false; gate.count = 1; scene.add(gate);
-  const GCOL = { start: '#e8dcc0', next: '#ff8a3d', after: '#5a3322' }, gc = new THREE.Color();
+  const GCOL = { start: '#46526e', next: '#ff8a3d', after: '#5a3322' }, gc = new THREE.Color();
   function setGates() {
     const list = !race ? [[RACE.start, GCOL.start]] : [[RACE.cps[race.i], race.i === RN - 1 ? GCOL.start : GCOL.next], ...(race.i + 1 < RN ? [[RACE.cps[race.i + 1], GCOL.after]] : [])];
     list.forEach(([c, col], n) => { dummy.position.set(c.x, 0, c.z); dummy.rotation.set(0, c.ry, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); gate.setMatrixAt(n, dummy.matrix); gate.setColorAt(n, gc.set(col)); });
@@ -785,7 +817,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     C.rig.rotation.x += ((braking ? 0.025 : 0) - C.rig.rotation.x) * Math.min(1, dt * 8);
     C.tail.color.copy(lit ? tailOn : tailOff); rear.material.opacity = lit ? 0.6 : 0.18;
     carU.value.set(F.x, 0, F.z);
-    audio.update({ sp: spd, top: CAR_TOP, throttle: input.go ? 1 : 0, slip: S.vx * -Math.cos(S.h) + S.vz * Math.sin(S.h), hb: !!input.hb, inCar: !onFoot, live: mode === 'drive' && !paused });
+    audio.update({ sp: spd, top: CAR_TOP, throttle: input.go ? 1 : 0, slip: S.vx * -Math.cos(S.h) + S.vz * Math.sin(S.h), hb: !!input.hb, inCar: !onFoot, live: mode === 'drive' && !paused, rev: vf < -0.4 });
     if (onFoot && mode === 'drive' && !paused) audio.foot(actor, W.sp > 0.3);
     if (wp) { marker.rotation.y += dt * 1.6; marker.position.y = 4 + Math.sin(now / 400) * 0.4; ribTex.offset.x -= dt * 0.9; }
     if (mode === 'drive') {
@@ -794,11 +826,12 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
       let tf; cam.idle += dt;
       if (onFoot) {
         // After ~2 s without a drag the camera eases back behind a walking player (not when they walk toward it).
-        if (cam.idle > 2 && W.sp > 0.8) { const dd = wrap(W.h - cam.yaw); if (Math.abs(dd) < 1.9) cam.yaw += dd * (1 - Math.exp(-dt * 2.5)); }
+        if (cam.idle > 1.2 && W.sp > 0.8) { const dd = wrap(W.h - cam.yaw); if (Math.abs(dd) < 1.9) cam.yaw += dd * (1 - Math.exp(-dt * 2)); }
         const d = 4.2 + 2.6 * tall, cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch), sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw);
         const t = clipCam(F.x, F.z, F.x - sy * d * cp, F.z - cy * d * cp);
         want.set(F.x - sy * d * cp * t, Math.max(0.6, 1.3 + W.y + d * sp * t + 0.5 * (1 - t) + 1.2 * tall), F.z - cy * d * cp * t); wantLook.set(F.x + sy * 0.8, 1.3 + W.y, F.z + cy * 0.8);
-        const kk = snapCam ? 1 : 1 - Math.exp(-dt * 9); camPos.lerp(want, kk); camLook.lerp(wantLook, kk); tf = 60 + 3 * Math.min(1, fspd / 4.5);
+        const kk = snapCam ? 1 : 1 - Math.exp(-dt * 5.5); camPos.lerp(want, kk); camLook.lerp(wantLook, Math.min(1, kk * 1.5)); tf = 60 + 3 * Math.min(1, fspd / 4.5);
+        { const t2 = clipCam(F.x, F.z, camPos.x, camPos.z); if (t2 < 0.93) { camPos.x = F.x + (camPos.x - F.x) * t2; camPos.z = F.z + (camPos.z - F.z) * t2; } } // the lagging camera never ends up inside a building
       } else {
         // Chase camera: the heading it follows lags the car a little, it looks into the turn, and a drag swings it round and back after ~1.5 s.
         cam.ch += wrap(S.h - cam.ch) * (1 - Math.exp(-dt * 4.5));
@@ -886,6 +919,10 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
       // Puts every pedestrian between dmin and dmax metres of (x, z).
       gatherPeds(x, z, dmin = 8, dmax = 40) { peds?.scatter({ x, z }, dmin, dmax); },
       agePropsForTest(sec) { play.ageAll(sec); },
+      // Runs n physics steps of dt seconds without rendering (scripted drives); hardHits counts closing hits on walls, since the last reset.
+      simSteps(n, dt, each) { for (let i = 0; i < n; i++) { if (each) each(i); stepWorld(dt); } },
+      hardHits(reset) { const v = hardHits; if (reset) hardHits = 0; return v; },
+      lampsDown: () => lampFall.length,
       honkCount: () => veh.honkCount(),
       carjackToast() { onCarjack?.(); },
       stagePed(i, x, z, dir, run) { return peds ? peds.stage(i, x, z, dir, run) : false; },
