@@ -2,10 +2,11 @@
 // (tinted body parts, untinted trim), so any number of cars costs two draw calls. Traffic follows the road graph in right-hand lanes.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { NODES, EDGES, rampHeight } from './city.js';
+import { NODES, EDGES, NX, RWX, RWZ, LANE, rampHeight, isHor, isBlv, crossHalf, laneOffsets } from './city.js';
 import { glow } from './glow.js';
 
-export const LANE = 1.8, PARK = 4.0; // lateral offsets from a road centre line (ramps sit inside 2.5, lamps stand at 5.2)
+export { LANE };
+export const PARK = 4.0; // lateral offsets from a road centre line (ramps sit inside 2.5, lamps stand at 5.2); the boulevard has its own lanes (city.js)
 export const CAP = { high: { traffic: 9, parked: 8 }, medium: { traffic: 6, parked: 6 }, low: { traffic: 3, parked: 4 } };
 const TINTS = ['#d6453a', '#2fb5a8', '#3f6fd8', '#8a63d2', '#f6e3b0', '#e8a23a', '#6a7280', '#4aa35a', '#d96ba0'];
 const nb = Array.from({ length: NODES.length }, () => []);
@@ -20,6 +21,7 @@ export function pickParked(level, lampPos, r, keep) {
   const out = [];
   for (let k = 0; k < 400 && out.length < CAP[level].parked; k++) {
     let [a, b] = pick(r, EDGES); if (r() < 0.5) [a, b] = [b, a];
+    if (isBlv(a, b)) continue; // the boulevard's lanes stay clear
     const sg = seg(a, b), s = 16 + r() * (sg.len - 32), [x, z] = lanePt(sg, s, PARK);
     if (lampPos.some(([lx, lz]) => Math.hypot(x - lx, z - lz) < 3.4) || out.some((q) => Math.hypot(x - q.x, z - q.z) < 8) || Math.hypot(x - keep.x, z - keep.z) < 9) continue;
     out.push({ x, z, h: Math.atan2(sg.dx, sg.dz) });
@@ -56,16 +58,16 @@ export function createVehicles({ scene, level, C, parked, own, r, collide, onHon
   const tailPool = new THREE.InstancedMesh(new THREE.PlaneGeometry(4, 4).rotateX(-Math.PI / 2).translate(0, 0, -2.8), padMat('255,60,30', 64, 64), cap);
   for (const m of [headPool, tailPool]) { m.frustumCulled = false; m.count = 0; m.renderOrder = 2; scene.add(m); }
   const list = [], o = new THREE.Object3D(), col = new THREE.Color();
-  const add = (role, x, z, h, color) => { const v = { role, x, z, h, y: 0, color, driven: false, v: 0, a: -1, b: -1, next: -1, wait: 0, ghost: 0, jacked: false, vx: 0, vz: 0, stun: 0, blk: 0, honked: false, nh: 0, id: list.length }; list.push(v); return v; };
+  const add = (role, x, z, h, color) => { const v = { role, x, z, h, y: 0, color, driven: false, v: 0, a: -1, b: -1, ln: LANE, nln: LANE, next: -1, wait: 0, ghost: 0, jacked: false, vx: 0, vz: 0, stun: 0, blk: 0, honked: false, nh: 0, id: list.length }; list.push(v); return v; };
   const ownV = add('own', own.x, own.z, own.h, own.color);
   parked.forEach((p) => add('parked', p.x, p.z, p.h, pick(r, TINTS)));
   const place = (v, far) => { // put a traffic car on a random road stretch, away from junctions and from `far` (x, z, min distance)
     for (let k = 0; k < 60; k++) {
       let [a, b] = pick(r, EDGES); if (r() < 0.5) [a, b] = [b, a];
-      const sg = seg(a, b), s = 14 + r() * (sg.len - 28), [x, z] = lanePt(sg, s, LANE);
+      const sg = seg(a, b), s = 14 + r() * (sg.len - 28), ln = pick(r, laneOffsets(a, b)), [x, z] = lanePt(sg, s, ln);
       if (far && Math.hypot(x - far.x, z - far.z) < far.d) continue;
       if (list.some((q) => q !== v && q.role === 'traffic' && Math.hypot(x - q.x, z - q.z) < 12)) continue;
-      Object.assign(v, { role: 'traffic', x, z, h: Math.atan2(sg.dx, sg.dz), a, b, next: -1, v: 0, wait: 0, blk: 0, honked: false, ghost: 0, jacked: false, driven: false, vx: 0, vz: 0, stun: 0 }); return true;
+      Object.assign(v, { role: 'traffic', x, z, h: Math.atan2(sg.dx, sg.dz), a, b, ln, nln: ln, next: -1, v: 0, wait: 0, blk: 0, honked: false, ghost: 0, jacked: false, driven: false, vx: 0, vz: 0, stun: 0 }); return true;
     }
     return false;
   };
@@ -76,11 +78,11 @@ export function createVehicles({ scene, level, C, parked, own, r, collide, onHon
 
   function stepTraffic(v, dt, ob) {
     const g = sg(v); let s = (v.x - g.ax) * g.dx + (v.z - g.az) * g.dz;
-    if (v.next < 0 && s > g.len - 16) { const opts = nb[v.b].filter((n) => n !== v.a); v.next = opts.length ? pick(r, opts) : v.a; }
+    if (v.next < 0 && s > g.len - 16) { const opts = nb[v.b].filter((n) => n !== v.a); v.next = opts.length ? pick(r, opts) : v.a; v.nln = pick(r, laneOffsets(v.b, v.next)); }
     // Onto the next road once past the junction centre (a right turn never gets past it along the old road, so also switch once the car is beside it and ahead on the new one).
-    if (v.next >= 0) { const g2 = seg(v.b, v.next); if (s > g.len || (s > g.len - 3 && (v.x - g2.ax) * g2.dx + (v.z - g2.az) * g2.dz > 0)) { v.a = v.b; v.b = v.next; v.next = -1; return stepTraffic(v, dt, ob); } }
+    if (v.next >= 0) { const g2 = seg(v.b, v.next); if (s > g.len || (s > g.len - 3 && (v.x - g2.ax) * g2.dx + (v.z - g2.az) * g2.dz > 0)) { v.a = v.b; v.b = v.next; v.next = -1; v.ln = v.nln; return stepTraffic(v, dt, ob); } }
     const L = 5 + v.v * 0.5, ts = s + L; let tx, tz;
-    if (ts <= g.len || v.next < 0) [tx, tz] = lanePt(g, ts, LANE); else [tx, tz] = lanePt(seg(v.b, v.next), ts - g.len, LANE);
+    if (ts <= g.len || v.next < 0) [tx, tz] = lanePt(g, ts, v.ln); else [tx, tz] = lanePt(seg(v.b, v.next), ts - g.len, v.nln);
     const dh = wrap(Math.atan2(tx - v.x, tz - v.z) - v.h); v.h += Math.max(-2.2, Math.min(2.2, dh * 4)) * dt;
     const fx = Math.sin(v.h), fz = Math.cos(v.h); let vObs = 99, byCar = false; v.why = 0;
     for (const q of ob) { // the car, person or player ahead in this lane: stop `gap` metres short of it (car length plus clearance)
@@ -89,15 +91,15 @@ export function createVehicles({ scene, level, C, parked, own, r, collide, onHon
       if (df > 0 && df < 20 && Math.abs(dl) < q.w) { const lim = Math.sqrt(Math.max(0, df - q.gap) * 12); if (lim < vObs) { vObs = lim; byCar = !!q.cardrv; v.why = q.cardrv ? 10 + q.ref.id : 2; } }
     }
     // Junctions: wait on the stop line (8 m short of the centre) while something is in the box, or a car on another arm is nearer the centre.
-    const dn = g.len - s;
-    if (dn > 7.5 && dn < 24 && v.ghost <= 0) {
-      const [nx, nz] = NODES[v.b]; let hold = 0;
+    const dn = g.len - s, sd = crossHalf(v.b, isHor(v.a, v.b)) + 2; // the stop line is just short of the crossing road
+    if (dn > sd - 0.5 && dn < sd + 16 && v.ghost <= 0) {
+      const [nx, nz] = NODES[v.b], bw = RWX[v.b % NX] / 2 + 1, bh = RWZ[(v.b / NX) | 0] / 2 + 1; let hold = 0;
       for (const q of ob) {
         if (q.ref === v) continue;
-        if (Math.abs(q.x - nx) < 7 && Math.abs(q.z - nz) < 7) hold = Math.max(hold, q.ref ? 2 : 1);
+        if (Math.abs(q.x - nx) < bw && Math.abs(q.z - nz) < bh) hold = Math.max(hold, q.ref ? 2 : 1);
         else if (q.ref && q.ref.b === v.b && q.ref.a !== v.a) { const g2 = seg(q.ref.a, q.ref.b), d2 = g2.len - ((q.x - g2.ax) * g2.dx + (q.z - g2.az) * g2.dz); if (d2 < 24 && (d2 < dn - 0.5 || (d2 <= dn + 0.5 && q.ref.id < v.id))) hold = Math.max(hold, 2); }
       }
-      if (hold) { const lim = Math.sqrt(Math.max(0, dn - 8) * 12); if (lim < vObs) { vObs = lim; byCar = hold === 2; v.why = 100 + hold; } }
+      if (hold) { const lim = Math.sqrt(Math.max(0, dn - sd) * 12); if (lim < vObs) { vObs = lim; byCar = hold === 2; v.why = 100 + hold; } }
     }
     const vt = Math.min(8.5 * (1 - 0.55 * Math.min(1, Math.abs(dh))), vObs);
     const pv = v.v; v.v += Math.max(-10 * dt, Math.min(3.5 * dt, vt - v.v)); v.brk = v.v < 0.6 || v.v < pv - 0.02;
@@ -119,7 +121,8 @@ export function createVehicles({ scene, level, C, parked, own, r, collide, onHon
       for (const [p, q] of EDGES) for (const [a, b] of [[p, q], [q, p]]) {
         const g = seg(a, b); if (Math.abs(wrap(Math.atan2(g.dx, g.dz) - h)) > 0.1) continue;
         const s = (x - g.ax) * g.dx + (z - g.az) * g.dz, off = -(x - g.ax) * g.dz + (z - g.az) * g.dx;
-        if (s > 0 && s < g.len && Math.abs(off - LANE) < 0.6) { Object.assign(v, { x, z, h, a, b, next: -1, v: 0, wait: 0, ghost: 0, blk: 0, honked: false, stun: 0, vx: 0, vz: 0 }); return true; }
+        const ln = laneOffsets(a, b).find((q) => Math.abs(off - q) < 0.6);
+        if (s > 0 && s < g.len && ln !== undefined) { Object.assign(v, { x, z, h, a, b, ln, nln: ln, next: -1, v: 0, wait: 0, ghost: 0, blk: 0, honked: false, stun: 0, vx: 0, vz: 0 }); return true; }
       }
       return false;
     },

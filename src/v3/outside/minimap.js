@@ -1,5 +1,5 @@
 // 2D canvas drawing for the circular minimap and the full city map. No three.js; reads the car state and the current route.
-import { B, XS, ZS, XE, ZE, BLOCKS, DISTRICTS, PLACES } from './city.js';
+import { XW, XE, ZN, ZE, BLOCKS, DISTRICTS, PLACES, EDGES, NODES } from './city.js';
 
 const ACCENT = '#FF5F1F';
 const COL = { road: '#3a4560', block: '#171e31', plaza: '#4a2a1c', bg: '#0b1222', rim: '#e8dcc0' };
@@ -8,8 +8,8 @@ function path(ctx, pts) { ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo
 
 // World layer in world units (the caller sets the transform): roads, blocks, plazas.
 function world(ctx) {
-  ctx.fillStyle = COL.road; ctx.fillRect(-XE, -ZE, 2 * XE, 2 * ZE);
-  for (const b of BLOCKS) { ctx.fillStyle = b.plaza ? COL.plaza : COL.block; ctx.fillRect(b.cx - B / 2, b.cz - B / 2, B, B); }
+  ctx.fillStyle = COL.road; ctx.fillRect(XW, ZN, XE - XW, ZE - ZN);
+  for (const b of BLOCKS) { ctx.fillStyle = b.plaza ? COL.plaza : COL.block; ctx.fillRect(b.x0, b.z0, b.w, b.d); }
 }
 function routeLine(ctx, pts, w, scale) {
   if (!pts || pts.length < 2) return;
@@ -90,14 +90,13 @@ export function drawMini(canvas, S, info, race) {
 }
 
 // Whole city. Returns the transform so clicks can be mapped back to world metres.
-export function mapTransform(canvas) { const m = canvas.width * 0.03, s = (canvas.width - 2 * m) / (2 * XE); return { m, s, ox: canvas.width / 2, oz: canvas.height / 2 }; }
+export function mapTransform(canvas) { const m = canvas.width * 0.03, s = (canvas.width - 2 * m) / (XE - XW); return { m, s, ox: canvas.width / 2 - (XW + XE) / 2 * s, oz: canvas.height / 2 - (ZN + ZE) / 2 * s }; }
 export function drawFull(canvas, S, info, race) {
   const ctx = canvas.getContext('2d'), { s, ox, oz } = mapTransform(canvas);
   ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.fillStyle = COL.bg; ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.save(); ctx.translate(ox, oz); ctx.scale(s, s); world(ctx);
   ctx.strokeStyle = '#8d8668'; ctx.globalAlpha = 0.35; ctx.lineWidth = 0.5; ctx.setLineDash([3, 4]);
-  for (const x of XS) { ctx.beginPath(); ctx.moveTo(x, ZS[0]); ctx.lineTo(x, ZS[3]); ctx.stroke(); }
-  for (const z of ZS) { ctx.beginPath(); ctx.moveTo(XS[0], z); ctx.lineTo(XS[4], z); ctx.stroke(); }
+  for (const [n, m] of EDGES) { ctx.beginPath(); ctx.moveTo(NODES[n][0], NODES[n][1]); ctx.lineTo(NODES[m][0], NODES[m][1]); ctx.stroke(); }
   ctx.setLineDash([]); ctx.globalAlpha = 1;
   if (race?.active) { ctx.strokeStyle = 'rgba(232,220,192,0.55)'; ctx.lineWidth = 2 / s; ctx.setLineDash([6 / s, 6 / s]); path(ctx, race.loop); ctx.stroke(); ctx.setLineDash([]); }
   routeLine(ctx, info?.pts, 4, s); ctx.restore();
