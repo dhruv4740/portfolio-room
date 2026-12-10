@@ -484,7 +484,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
   const doorMat = new THREE.MeshLambertMaterial({ color: '#f6e3b0', emissive: '#7d6840' }), doorPiv = new THREE.Group(), doorHinge = new THREE.Group();
   const doorPanel = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.62, 1.15), doorMat); doorPanel.position.set(0, 0, -0.58); doorHinge.position.set(0.84, 0.76, 0.52); doorHinge.add(doorPanel); doorPiv.add(doorHinge); doorPiv.visible = false; scene.add(doorPiv);
   const DOOR_OPEN = 1.1; let door = null; // { v, a, dir (+1 opening, -1 closing, 0 held), hold }
-  function doorStart(v, open) { doorMat.color.set(v.color); doorMat.emissive.set(v.color).multiplyScalar(0.45); door = { v, a: open ? DOOR_OPEN : 0, dir: open ? 0 : 1, hold: open ? 0.4 : 0 }; doorPiv.visible = true; }
+  function doorStart(v, open, mir) { doorMat.color.set(v.color); doorMat.emissive.set(v.color).multiplyScalar(0.45); door = { v, m: mir ? -1 : 1, a: open ? DOOR_OPEN : 0, dir: open ? 0 : 1, hold: open ? 0.4 : 0 }; doorPiv.visible = true; }
   function doorClose() { if (door) { door.dir = -1; door.hold = 0; } }
   function doorStep(dt) {
     if (!door) return;
@@ -492,7 +492,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     door.a = Math.max(0, Math.min(DOOR_OPEN, door.a + door.dir * dt / 0.24 * DOOR_OPEN));
     if (door.dir > 0 && door.a >= DOOR_OPEN) door.dir = 99; // fully open: waits for doorClose
     if (door.dir === -1 && door.a <= 0) { door = null; doorPiv.visible = false; return; }
-    doorPiv.position.set(door.v.x, door.v.y || 0, door.v.z); doorPiv.rotation.y = door.v.h; doorHinge.rotation.y = -door.a;
+    doorPiv.position.set(door.v.x, door.v.y || 0, door.v.z); doorPiv.rotation.y = door.v.h; doorPiv.scale.x = door.m; doorHinge.rotation.y = -door.a;
   }
   const cone = new THREE.Mesh(new THREE.PlaneGeometry(8, 16), new THREE.MeshBasicMaterial({ map: coneTex(), transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
   cone.geometry.rotateX(Math.PI / 2); cone.position.set(0, 0.07, 10); car.add(cone);
@@ -699,7 +699,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
       const k = 1 - Math.exp(-dt / 0.07), v = trans.v;
       if (trans.phase === 'walk') {
         const q = trans.path[trans.i], dx = q[0] - W.x, dz = q[1] - W.z, d = Math.hypot(dx, dz);
-        if (d < 0.3) { if (trans.i < trans.path.length - 1) trans.i++; else { trans.phase = 'open'; trans.t2 = 0; doorStart(v, false); audio.door(); actor?.play('Interact'); } }
+        if (d < 0.3) { if (trans.i < trans.path.length - 1) trans.i++; else { trans.phase = 'open'; trans.t2 = 0; doorStart(v, false, trans.mir); audio.door(); actor?.play('Interact'); } }
         else {
           const ex = dx / d * 4.2 - W.vx, ez = dz / d * 4.2 - W.vz, el = Math.hypot(ex, ez), ma = 14 * dt; if (el > ma) { W.vx += ex / el * ma; W.vz += ez / el * ma; } else { W.vx += ex; W.vz += ez; }
           W.h += wrap(Math.atan2(dx, dz) - W.h) * (1 - Math.exp(-dt / 0.06));
@@ -776,8 +776,10 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     const v = veh.nearest(W.x, W.z, NEAR_CAR); if (!v) return false;
     const fx = Math.sin(v.h), fz = Math.cos(v.h), lx = Math.cos(v.h), lz = -Math.sin(v.h), door = [v.x + lx * 1.5, v.z + lz * 1.5];
     const side = (W.x - v.x) * lx + (W.z - v.z) * lz, sg = (W.x - v.x) * fx + (W.z - v.z) * fz < 0 ? -1 : 1;
-    const path = side > -0.3 ? [door] : [[v.x + fx * sg * 3.4 + lx * 1.5, v.z + fz * sg * 3.4 + lz * 1.5], door];
-    trans = { t: 0, v, jack: v.role === 'traffic', drv: null, path, i: 0, phase: 'walk', t2: 0 };
+    // Passenger side: go to the near door and slide across (the door swings on that side). If a wall is in the way, walk round to the driver door.
+    const pd = [v.x - lx * 1.5, v.z - lz * 1.5], mir = side <= -0.3 && !colliders.some((b) => pd[0] > b.minX - 0.45 && pd[0] < b.maxX + 0.45 && pd[1] > b.minZ - 0.45 && pd[1] < b.maxZ + 0.45);
+    const path = mir ? [pd] : side > -0.3 ? [door] : [[v.x + fx * sg * 3.4 + lx * 1.5, v.z + fz * sg * 3.4 + lz * 1.5], door];
+    trans = { mir, t: 0, v, jack: v.role === 'traffic', drv: null, path, i: 0, phase: 'walk', t2: 0 };
     if (trans.jack) { v.jacked = true; v.v = 0; }
     return true;
   }
@@ -994,6 +996,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
       simSteps(n, dt, each) { for (let i = 0; i < n; i++) { if (each) each(i); stepWorld(dt); } },
       hardHits(reset) { const v = hardHits; if (reset) hardHits = 0; return v; },
       lampsDown: () => lampFall.length,
+      doorInfo: () => (door ? { a: door.a, m: door.m } : null),
       honkCount: () => veh.honkCount(),
       carjackToast() { onCarjack?.(); },
       stagePed(i, x, z, dir, run) { return peds ? peds.stage(i, x, z, dir, run) : false; },

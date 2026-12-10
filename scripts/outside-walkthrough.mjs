@@ -815,9 +815,15 @@ async function footChecks(p, tag, touch, quality, shot, charReq) {
   const w2 = await pos(), dd = Math.hypot(w2.x - cs.x, w2.z - cs.z);
   must(r.onFoot && dd > 1.3 && dd < 5 && (await cinfo(p)).player.visible && !(await p.evaluate(([x, z]) => window.__outside.blocked(x, z), [w2.x, w2.z])), `${tag} F again gets out beside the car, clear of colliders (${dd.toFixed(1)} m)`);
   // Right side of the car: the character walks round to the driver door.
-  await beside(2.6, -1); await p.waitForTimeout(300); await carKey(p, touch);
-  for (let n = 0; n < 80 && (await ride(p)).onFoot; n++) await p.waitForTimeout(50);
-  must(!(await ride(p)).onFoot, `${tag} F from the passenger side walks round and gets in`);
+  // Right side of the car: the character takes the near (passenger) door, the door swings on that side, and the whole entry takes 1.5 s or less (was 3.35 s walking round).
+  await beside(2.6, -1); await p.waitForTimeout(300);
+  const pe = await p.evaluate(async (shotMid) => { const o = window.__outside, t0 = performance.now(); o.carAction(); let open = 0, mir = 0; while (o.ride().onFoot && performance.now() - t0 < 4000) { const d = o.doorInfo(); if (d && d.a > 0.5) { open = 1; mir = d.m; } await new Promise(requestAnimationFrame); } return { ms: Math.round(performance.now() - t0), open, mir, onFoot: o.ride().onFoot }; });
+  must(!pe.onFoot && pe.ms <= 1500 && pe.open === 1 && pe.mir === -1, `${tag} F from the passenger side takes the near door and gets in (${pe.ms} ms, door swung on the passenger side: ${pe.open && pe.mir === -1})`);
+  if (!touch && !quality) { // the same entry again, to photograph the open door
+    await p.evaluate(() => { const o = window.__outside; o.state.vx = o.state.vz = 0; o.carAction(); }); await p.waitForTimeout(500);
+    await beside(2.6, -1); await p.waitForTimeout(300); await p.evaluate(() => window.__outside.carAction()); await p.waitForTimeout(520); await p.screenshot({ path: `${OUT}/c-passenger-door.png` });
+    for (let n = 0; n < 60 && (await ride(p)).onFoot; n++) await p.waitForTimeout(50);
+  }
   await p.evaluate(() => { window.__outside.state.vx = window.__outside.state.vz = 0; window.__outside.carAction(); }); await p.waitForTimeout(400);
   // Exit with the driver side against a wall: the character still lands outside every collider.
   const ex = await p.evaluate(async () => { const o = window.__outside, s = o.state; o.ownCar(); await new Promise((r) => setTimeout(r, 200)); Object.assign(s, { x: 63, z: 3, h: 0, vx: 0, vz: 0 });
