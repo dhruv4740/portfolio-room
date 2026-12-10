@@ -1,4 +1,4 @@
-// Synthesised sound for the outside scene: a procedural engine (outside-engine.js), oscillators and filtered noise only, no files.
+// Synthesised sound for the outside scene: a procedural engine (engine-worklet.js), oscillators and filtered noise only, no files.
 // The AudioContext is created by start(), which is called from a user gesture (Step out). nothing exists before that or in the room.
 import { createGearbox } from './gearbox.js';
 const KEY = 'v3:outside-muted';
@@ -20,9 +20,9 @@ export function createAudio() {
     master = ctx.createGain(); master.gain.value = muted ? 0 : VOL; master.connect(ctx.destination);
     nbuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const d = nbuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    // Engine: a firing-pulse model (public/outside-engine.js) in an AudioWorklet; rpm comes from a gearbox. A ScriptProcessor runs the same code if the worklet cannot load.
+    // Engine: a firing-pulse model (engine-worklet.js, loaded through a Vite-hashed URL) in an AudioWorklet; rpm comes from a gearbox. A ScriptProcessor runs the same code if the worklet cannot load.
     const out = ctx.createGain(); out.gain.value = 0; out.connect(master); eng = { out, node: null, dsp: null, sp: null, p: { rpm: 800, thr: 0, rev: 0, vol: 0 } };
-    const url = '/outside-engine.js', c0 = ctx;
+    const url = new URL('./engine-worklet.js', import.meta.url).href, c0 = ctx;
     (async () => {
       try {
         await c0.audioWorklet.addModule(url); if (ctx !== c0) return;

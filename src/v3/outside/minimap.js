@@ -1,21 +1,36 @@
 // 2D canvas drawing for the circular minimap and the full city map. No three.js; reads the car state and the current route.
-import { B, XS, ZS, XE, ZE, BLOCKS, DISTRICTS, PLACES } from './city.js';
+import { XW, XE, ZN, ZE, ZS, NX, BLV, MED, BLOCKS, DISTRICTS, PLACES, EDGES, NODES, AREAS, STREETS_X, STREETS_Z, isBlv, isHor } from './city.js';
 
 const ACCENT = '#FF5F1F';
-const COL = { road: '#3a4560', block: '#171e31', plaza: '#4a2a1c', bg: '#0b1222', rim: '#e8dcc0' };
+const COL = { road: '#3a4560', block: '#171e31', plaza: '#4a2a1c', tall: '#2a3350', park: '#1d4a2d', median: '#2f6b3d', quay: '#4b5675', water: '#14508a', bg: '#0b1222', rim: '#e8dcc0', route: '#ffd23f', text: '#f3ecd8' };
 
 function path(ctx, pts) { ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.z) : ctx.moveTo(p.x, p.z))); }
 
-// World layer in world units (the caller sets the transform): roads, blocks, plazas.
+// World layer in world units (the caller sets the transform): water, roads, the boulevard median, blocks, the park, centre lines.
 function world(ctx) {
-  ctx.fillStyle = COL.road; ctx.fillRect(-XE, -ZE, 2 * XE, 2 * ZE);
-  for (const b of BLOCKS) { ctx.fillStyle = b.plaza ? COL.plaza : COL.block; ctx.fillRect(b.cx - B / 2, b.cz - B / 2, B, B); }
+  ctx.fillStyle = COL.water; ctx.fillRect(XW - 90, ZN - 170, XE - XW + 180, 170);
+  ctx.fillStyle = COL.road; ctx.fillRect(XW, ZN, XE - XW, ZE - ZN);
+  ctx.fillStyle = COL.quay; ctx.fillRect(XW, ZN, XE - XW, ZS[0] - 6 - ZN);
+  for (const b of BLOCKS) { ctx.fillStyle = b.kind === 'park' ? COL.park : b.plaza ? COL.plaza : b.kind === 'downtown' ? COL.tall : COL.block; ctx.fillRect(b.x0, b.z0, b.w, b.d); }
+  const pk = BLOCKS.find((b) => b.kind === 'park');
+  if (pk) { ctx.strokeStyle = '#cdbf8e'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(pk.x0 + 4, pk.cz); ctx.lineTo(pk.x1 - 4, pk.cz); ctx.moveTo(-13, pk.z0 + 3); ctx.lineTo(-13, pk.z1 - 3); ctx.stroke(); ctx.fillStyle = '#3fb6ff'; ctx.beginPath(); ctx.arc(-13, pk.cz, 4, 0, 7); ctx.fill(); }
+  ctx.fillStyle = COL.median;
+  for (const [n, m] of EDGES) if (isBlv(n, m)) ctx.fillRect(Math.min(NODES[n][0], NODES[m][0]), ZS[BLV] - MED / 2, Math.abs(NODES[n][0] - NODES[m][0]), MED);
+  ctx.strokeStyle = '#8d8668'; ctx.globalAlpha = 0.4; ctx.lineWidth = 0.5; ctx.setLineDash([3, 4]);
+  for (const [n, m] of EDGES) { if (isBlv(n, m)) continue; ctx.beginPath(); ctx.moveTo(NODES[n][0], NODES[n][1]); ctx.lineTo(NODES[m][0], NODES[m][1]); ctx.stroke(); }
+  ctx.setLineDash([]); ctx.globalAlpha = 1;
 }
+// Text with a dark halo so it reads on any fill.
+function label(ctx, txt, x, y, fs, rot, col) {
+  ctx.save(); ctx.translate(x, y); if (rot) ctx.rotate(rot); ctx.font = `600 ${fs}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round'; ctx.lineWidth = fs * 0.3; ctx.strokeStyle = 'rgba(11,18,34,0.92)'; ctx.strokeText(txt, 0, 0); ctx.fillStyle = col || COL.text; ctx.fillText(txt, 0, 0); ctx.restore();
+}
+const edgeName = (n, m) => (isHor(n, m) ? STREETS_Z[(n / NX) | 0] : STREETS_X[n % NX]);
 function routeLine(ctx, pts, w, scale) {
   if (!pts || pts.length < 2) return;
   ctx.lineJoin = 'round'; ctx.lineCap = 'round'; path(ctx, pts);
-  ctx.strokeStyle = 'rgba(255,95,31,0.35)'; ctx.lineWidth = w * 2.4 / scale; ctx.stroke();
-  ctx.strokeStyle = ACCENT; ctx.lineWidth = w / scale; ctx.stroke();
+  ctx.strokeStyle = 'rgba(11,18,34,0.9)'; ctx.lineWidth = w * 1.9 / scale; ctx.stroke();
+  ctx.strokeStyle = COL.route; ctx.lineWidth = w / scale; ctx.stroke();
 }
 function arrow(ctx, s) {
   ctx.fillStyle = '#fff3d6'; ctx.strokeStyle = '#0b1222'; ctx.lineWidth = 1.5; ctx.beginPath();
@@ -60,8 +75,23 @@ export function drawMini(canvas, S, info, race) {
   const th = -Math.PI / 2 - Math.atan2(Math.cos(S.h), Math.sin(S.h)), cos = Math.cos(th), sin = Math.sin(th);
   ctx.save(); ctx.translate(c, c); ctx.rotate(th); ctx.scale(k, k); ctx.translate(-S.x, -S.z);
   world(ctx); routeLine(ctx, info?.pts, 3.4, k); ctx.restore();
+  const cs = canvas.clientWidth || px;
   // Markers in screen space, clamped to the rim when out of range.
   const toScr = (x, z) => { const dx = x - S.x, dz = z - S.z; return [c + (dx * cos - dz * sin) * k, c + (dx * sin + dz * cos) * k]; };
+  if (cs >= 140) { // street names: each street once, at the visible stretch nearest the car; never over the arrow, the N marker or each other
+    const fs = Math.round(px * 0.064), nxs = c + Math.sin(th) * rad * 0.86, nys = c - Math.cos(th) * rad * 0.86, best = new Map();
+    for (const [n, m] of EDGES) {
+      const ax = NODES[n][0], az = NODES[n][1], bx = NODES[m][0], bz = NODES[m][1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz;
+      const t = Math.max(0.12, Math.min(0.88, ((S.x - ax) * dx + (S.z - az) * dz) / L2)), [sx, sy] = toScr(ax + dx * t, az + dz * t), name = edgeName(n, m), d = Math.hypot(sx - c, sy - c);
+      if (d > rad * 0.8 || (best.get(name) && best.get(name).d <= d)) continue;
+      best.set(name, { sx, sy, d });
+    }
+    const boxes = [[c, c, fs * 0.9, fs * 0.9], [nxs, nys, fs * 0.8, fs * 0.8]];
+    for (const [name, q] of [...best].sort((u, v) => u[1].d - v[1].d)) {
+      const hw = name.length * fs * 0.3, hh = fs * 0.6; if (boxes.some((o) => Math.abs(o[0] - q.sx) < o[2] + hw && Math.abs(o[1] - q.sy) < o[3] + hh)) continue;
+      boxes.push([q.sx, q.sy, hw, hh]); label(ctx, name, q.sx, q.sy, fs, 0, '#d8cfae');
+    }
+  }
   const mark = (x, z, r, draw) => {
     let [sx, sy] = toScr(x, z); const dx = sx - c, dy = sy - c, d = Math.hypot(dx, dy), lim = rad - r - 2;
     const out = d > lim;
@@ -90,17 +120,33 @@ export function drawMini(canvas, S, info, race) {
 }
 
 // Whole city. Returns the transform so clicks can be mapped back to world metres.
-export function mapTransform(canvas) { const m = canvas.width * 0.03, s = (canvas.width - 2 * m) / (2 * XE); return { m, s, ox: canvas.width / 2, oz: canvas.height / 2 }; }
+export function mapTransform(canvas) { const m = canvas.width * 0.03, s = (canvas.width - 2 * m) / (XE - XW); return { m, s, ox: canvas.width / 2 - (XW + XE) / 2 * s, oz: canvas.height / 2 - (ZN - 14 + ZE) / 2 * s }; }
 export function drawFull(canvas, S, info, race) {
   const ctx = canvas.getContext('2d'), { s, ox, oz } = mapTransform(canvas);
   ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.fillStyle = COL.bg; ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.save(); ctx.translate(ox, oz); ctx.scale(s, s); world(ctx);
-  ctx.strokeStyle = '#8d8668'; ctx.globalAlpha = 0.35; ctx.lineWidth = 0.5; ctx.setLineDash([3, 4]);
-  for (const x of XS) { ctx.beginPath(); ctx.moveTo(x, ZS[0]); ctx.lineTo(x, ZS[3]); ctx.stroke(); }
-  for (const z of ZS) { ctx.beginPath(); ctx.moveTo(XS[0], z); ctx.lineTo(XS[4], z); ctx.stroke(); }
-  ctx.setLineDash([]); ctx.globalAlpha = 1;
   if (race?.active) { ctx.strokeStyle = 'rgba(232,220,192,0.55)'; ctx.lineWidth = 2 / s; ctx.setLineDash([6 / s, 6 / s]); path(ctx, race.loop); ctx.stroke(); ctx.setLineDash([]); }
   routeLine(ctx, info?.pts, 4, s); ctx.restore();
+  const fs = Math.round(canvas.width / (canvas.clientWidth || canvas.width) * 9.5);
+  const dprF = canvas.width / (canvas.clientWidth || canvas.width), sp = (t) => (canvas.clientWidth < 520 ? t : t.split('').join(String.fromCharCode(8202)));
+  for (const A of AREAS) {
+    if (A.name === 'ORCHARD PARK') { label(ctx, sp('ORCHARD'), ox + 20 * s, oz + (A.z - 8) * s, fs * 1.15, 0, 'rgba(243,236,216,0.62)'); label(ctx, sp('PARK'), ox + 20 * s, oz + (A.z + 9) * s, fs * 1.15, 0, 'rgba(243,236,216,0.62)'); continue; }
+    label(ctx, sp(A.name), ox + A.x * s, oz + A.z * s, fs * 1.15, 0, A.name === 'HARBOUR' ? '#8fd0ff' : 'rgba(243,236,216,0.62)');
+  }
+  { // street names: the longest stretch of each street, slid along the road if the arrow or the route would sit under the text
+    const best = new Map(); for (const [n, m] of EDGES) { const len = Math.abs(NODES[n][0] - NODES[m][0]) + Math.abs(NODES[n][1] - NODES[m][1]), k = edgeName(n, m); if (!best.has(k) || best.get(k).len < len) best.set(k, { n, m, len }); }
+    const px0 = ox + S.x * s, pz0 = oz + S.z * s, rp = (info?.pts || []).flatMap((q, i, a) => (i ? [0.25, 0.5, 0.75, 1].map((f) => ({ x: a[i - 1].x + (q.x - a[i - 1].x) * f, z: a[i - 1].z + (q.z - a[i - 1].z) * f })) : [q]));
+    for (const [name, e] of best) {
+      const hor = isHor(e.n, e.m), hw = (name.length * fs * 0.3) * (hor ? 1 : 0) + fs * 0.7, hh = hor ? fs * 0.7 : name.length * fs * 0.3;
+      let pos = null;
+      for (const t of [0.5, 0.3, 0.7, 0.18, 0.82]) {
+        const x = ox + (NODES[e.n][0] + (NODES[e.m][0] - NODES[e.n][0]) * t) * s, y = oz + (NODES[e.n][1] + (NODES[e.m][1] - NODES[e.n][1]) * t) * s;
+        const hit = (Math.abs(px0 - x) < hw + fs * 1.2 && Math.abs(pz0 - y) < hh + fs * 1.2) || rp.some((q) => Math.abs(ox + q.x * s - x) < hw + 3 * dprF && Math.abs(oz + q.z * s - y) < hh + 3 * dprF);
+        if (!hit) { pos = [x, y]; break; }
+      }
+      if (pos) label(ctx, name, pos[0], pos[1], fs, hor ? 0 : -Math.PI / 2, '#d8cfae'); // no clear stretch: the name is skipped rather than drawn under the arrow or the route
+    }
+  }
   const dpr = canvas.width / (canvas.clientWidth || canvas.width), pr = 11 * dpr;
   for (const D of DISTRICTS) pin(ctx, ox + D.cx * s, oz + D.cz * s, pr, String(D.k + 1));
   for (const P of PLACES) placeIcon(ctx, P.id, ox + P.px * s, oz + P.pz * s, pr);
