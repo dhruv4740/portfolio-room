@@ -124,7 +124,7 @@ export function drawFull(canvas, S, info, race) {
   if (race?.active) { ctx.strokeStyle = 'rgba(232,220,192,0.55)'; ctx.lineWidth = 2 / s; ctx.setLineDash([6 / s, 6 / s]); path(ctx, race.loop); ctx.stroke(); ctx.setLineDash([]); }
   routeLine(ctx, info?.pts, 4, s); ctx.restore();
   const fs = Math.round(canvas.width / (canvas.clientWidth || canvas.width) * 9.5);
-  for (const A of AREAS) label(ctx, A.name.split('').join(String.fromCharCode(8202)), ox + A.x * s, oz + A.z * s, fs * 1.15, 0, A.name === 'HARBOUR' ? '#8fd0ff' : 'rgba(243,236,216,0.62)');
+  for (const A of AREAS) label(ctx, A.name.split('').join(String.fromCharCode(8202)), ox + A.x * s, oz + (A.z + (A.name === 'ORCHARD PARK' ? 9 : 0)) * s, fs * 1.15, 0, A.name === 'HARBOUR' ? '#8fd0ff' : 'rgba(243,236,216,0.62)');
   const best = new Map(); for (const [n, m] of EDGES) { const len = Math.abs(NODES[n][0] - NODES[m][0]) + Math.abs(NODES[n][1] - NODES[m][1]), k = edgeName(n, m); if (!best.has(k) || best.get(k).len < len) best.set(k, { n, m, len }); }
   for (const [name, e] of best) { const hor = isHor(e.n, e.m); label(ctx, name, ox + (NODES[e.n][0] + NODES[e.m][0]) / 2 * s, oz + (NODES[e.n][1] + NODES[e.m][1]) / 2 * s, fs, hor ? 0 : -Math.PI / 2, '#d8cfae'); }
   const dpr = canvas.width / (canvas.clientWidth || canvas.width), pr = 11 * dpr;
