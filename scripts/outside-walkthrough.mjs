@@ -583,6 +583,18 @@ async function noFlagChecks() {
   must(ex.flag === undefined && ex.hooks.length === 0 && ex.real, `no test flag: the scene exposes none of the test hooks (found: ${ex.hooks.join(',') || 'none'}; real API present ${ex.real})`);
   await ctx.close();
 }
+  // Pedestrians walk round lamp posts, not through them: one is staged 2.5 m before a pole on its kerb loop and walks past it.
+  const lp = await run(() => { const o = window.__outside, s = o.state; o.hideTraffic(true);
+    const L = []; for (let n = 0; n < 400; n++) { const q = o.lampAt(n); if (!q) break; L.push(q); } L.sort((a, b) => Math.hypot(a.x - s.x, a.z - s.z) - Math.hypot(b.x - s.x, b.z - s.z));
+    for (const q of L.slice(0, 40)) {
+      if (!o.stagePed(0, q.x, q.z, 1, false)) continue; const a = o.charInfo().peds[0]; if (Math.hypot(a.x - q.x, a.z - q.z) > 0.7) continue;
+      const ux = Math.sin(a.h), uz = Math.cos(a.h); o.stagePed(0, a.x - ux * 2.5, a.z - uz * 2.5, 1, false); let minD = 99, fin = null;
+      o.simSteps(300, 1 / 60, () => { const r = o.charInfo().peds[0]; fin = { x: r.x + r.ox, z: r.z + r.oz }; minD = Math.min(minD, Math.hypot(fin.x - q.x, fin.z - q.z)); });
+      return { lamp: q, minD, past: (fin.x - q.x) * ux + (fin.z - q.z) * uz };
+    }
+    return null; });
+  must(lp && lp.minD >= 0.5 && lp.past > 0.5, `${tag} a pedestrian walks round a lamp post, not through it (closest ${lp && lp.minD.toFixed(2)} m, ${lp && lp.past.toFixed(1)} m past it)`);
+  if (lp) { await p.evaluate((q) => { const o = window.__outside, s = o.state; Object.assign(s, { x: q.x - 9, z: q.z, h: Math.PI / 2, vx: 0, vz: 0 }); o.stagePed(0, q.x, q.z, 1, false); }, lp.lamp); await p.waitForTimeout(500); await p.screenshot({ path: `${OUT}/b-ped-lamp.png` }); }
 // Round C: the intro fly-over and the job chain. A fresh context with no intro flag, so the first step out plays the fly-over.
 const MSHOT = process.env.MSHOT || 'C:/dev/projects/portfolio-room-worktrees/pf-missions/tmp-shots/c';
 async function missionChecks(touch) {

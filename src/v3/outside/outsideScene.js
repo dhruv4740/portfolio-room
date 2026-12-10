@@ -785,7 +785,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
   Promise.all([import('./characters.js'), import('./people.js')]).then(async ([ch, pe]) => {
     cast = await ch.loadCast(ch.CAST[lv]); if (disposed) return;
     actor = new ch.Actor(cast, ch.PLAYER, { height: 1.78 }); actor.holder.visible = onFoot; scene.add(actor.holder);
-    peds = pe.createPeds({ scene, cast, level: lv, collide: pedCollide, r: rand(97) }); peds.scatter(W, 14, 70);
+    peds = pe.createPeds({ scene, cast, level: lv, collide: pedCollide, poles: { pos: lampPos, down: lampDown }, r: rand(97) }); peds.scatter(W, 14, 70);
     if (mode === 'drive' && !driven && !onFoot) { /* started in the car before the characters arrived */ }
   }).catch((e) => { loadErr = String(e); console.warn('outside characters failed', e); });
 
