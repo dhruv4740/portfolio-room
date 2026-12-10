@@ -345,7 +345,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
   });
   const lm = buildLandmarks({ bake, scene, colliders, signs, low });
   const avoid = [[-10, ZE - 2.2, 8], ...lm.info.landmarks.map((l) => [l.x, l.z, l.r || 12]), ...DISTRICTS.map((D) => [D.sx, D.sz, 8]), ...DISTRICTS.flatMap((D) => [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => [D.cx + a * (B / 2 - 3), D.cz + b * (B / 2 - 3), 3]))];
-  const OWN = { x: -10, z: ZE - 2.2, h: Math.PI / 2 };
+  const OWN = { x: -17, z: ZE - 2.2, h: -Math.PI / 2 }; // parked along the kerb west of the crossing, driver door on the pavement side
   const parkedSpots = pickParked(lv, lampPos, rand(31), OWN);
   avoid.push(...parkedSpots.map((q) => [q.x, q.z, 3.2]));
   const play = buildPlay({ scene, low, lampPos, avoid });
@@ -441,7 +441,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
   if (high) { const sl = new THREE.SpotLight('#fff1c9', 160, 34, 0.55, 0.7, 1.5); sl.position.set(0, 0.8, 1.9); sl.target.position.set(0, 0, 14); car.add(sl, sl.target); }
   const S = { x: OWN.x, z: OWN.z, h: OWN.h, vx: 0, vz: 0, steer: 0, y: 0, vy: 0, air: false, impact: 0 };
   // The player on foot: a position, a heading (forward is (sin h, cos h)) and a signed speed. F is whatever the HUD, route and prompts follow.
-  const W = { x: OWN.x - 3.2, z: ZE - 1.4, h: Math.PI / 2, vx: 0, vz: 0, y: 0, sp: 0 };
+  const W = { x: OWN.x, z: ZE - 0.6, h: Math.PI, vx: 0, vz: 0, y: 0, sp: 0 };
   let F = W, onFoot = true, trans = null, hint = null, rideKey = '', goT = 0, actor = null, peds = null, cast = null, loadErr = null;
   let airT = 0, riseV = 0, bestAir = 0, lastAir = 0, pitch = 0; car.rotation.order = 'YXZ';
   const input = { left: 0, right: 0, go: 0, brake: 0, run: 0, ax: 0, ay: 0, hb: 0 }; // ax, ay: analog stick (-1..1); hb: handbrake
@@ -754,10 +754,10 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
   // Checkpoint race. The gates are one InstancedMesh (start line gate when idle, the next gate and a dimmer one after it while racing).
   const RN = RACE.cps.length;
   let race = null, raceReady = false, snapCam = false;
-  const gateGeo = mergeGeometries([[0.5, 5.2, 0.5, -4.6, 2.6], [0.5, 5.2, 0.5, 4.6, 2.6], [9.7, 0.5, 0.5, 0, 5.45], [9.2, 0.06, 0.9, 0, 0.06]].map(([w, h, d, x, y]) => new THREE.BoxGeometry(w, h, d).translate(x, y, 0)));
+  const gateGeo = mergeGeometries([[0.14, 5.2, 0.14, -4.6, 2.6], [0.14, 5.2, 0.14, 4.6, 2.6], [9.3, 0.55, 0.06, 0, 5.0], [9.2, 0.06, 0.9, 0, 0.06]].map(([w, h, d, x, y]) => new THREE.BoxGeometry(w, h, d).translate(x, y, 0)));
   const gate = new THREE.InstancedMesh(gateGeo, new THREE.MeshBasicMaterial({ color: '#ffffff', fog: false }), 2);
   gate.frustumCulled = false; gate.count = 1; scene.add(gate);
-  const GCOL = { start: '#e8dcc0', next: '#ff8a3d', after: '#5a3322' }, gc = new THREE.Color();
+  const GCOL = { start: '#46526e', next: '#ff8a3d', after: '#5a3322' }, gc = new THREE.Color();
   function setGates() {
     const list = !race ? [[RACE.start, GCOL.start]] : [[RACE.cps[race.i], race.i === RN - 1 ? GCOL.start : GCOL.next], ...(race.i + 1 < RN ? [[RACE.cps[race.i + 1], GCOL.after]] : [])];
     list.forEach(([c, col], n) => { dummy.position.set(c.x, 0, c.z); dummy.rotation.set(0, c.ry, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); gate.setMatrixAt(n, dummy.matrix); gate.setColorAt(n, gc.set(col)); });
