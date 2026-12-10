@@ -3,7 +3,7 @@
 //   BASE=http://localhost:4173 node scripts/outside-walkthrough.mjs [outDir]
 import { chromium } from 'playwright';
 import fs from 'fs';
-import { DISTRICTS, DESTS, snap, XS, ZS, XW, XE, ZN, ZE, EDGES, NODES, isBlv, BLV_LANES } from '../src/v3/outside/city.js';
+import { STREETS_X, STREETS_Z, DISTRICTS, DESTS, snap, XS, ZS, XW, XE, ZN, ZE, EDGES, NODES, isBlv, BLV_LANES } from '../src/v3/outside/city.js';
 import { RACE } from '../src/v3/outside/race.js';
 const BASE = process.env.BASE || 'http://localhost:4173';
 const OUT = process.argv[2] || 'C:/dev/projects/portfolio-room-worktrees/pf-outside-city/shots/city-r1b';
@@ -328,6 +328,15 @@ async function phoneMap(p, shot) {
   must(/Full page/.test(await p.locator('[data-testid="outside-panel"]').textContent()), '390 tapping Open shows the project panel');
   await p.locator('[data-testid="outside-panel-close"]').tap(); await p.waitForTimeout(300);
   must(!(await p.locator('[data-testid="outside-panel"]').count()), '390 Close closes the panel');
+  // The 108 px corner map names the street the car is on, one label, clear of the N marker and the arrow.
+  for (const [x, z, want] of [[XS[2], (ZS[2] + ZS[3]) / 2, STREETS_X[2]], [(XS[2] + XS[3]) / 2, ZS[2], STREETS_Z[2]], [XS[4], (ZS[0] + ZS[1]) / 2, STREETS_X[4]]]) {
+    await p.evaluate(([x, z]) => { const s = window.__outside.state; Object.assign(s, { x, z, h: 0.6 * x % 6, vx: 0, vz: 0 }); }, [x, z]); await p.waitForTimeout(500);
+    const m = await p.evaluate(() => { const c = document.querySelector('[data-testid="outside-minimap"] canvas'); return { w: c.clientWidth, street: c.dataset.street, box: JSON.parse(c.dataset.streetBox || 'null'), north: JSON.parse(c.dataset.north || 'null') }; });
+    const hit = (b, cx, cy, r) => Math.abs(b[0] - cx) < b[2] + r && Math.abs(b[1] - cy) < b[3] + r, ok = m.box && m.north && !hit(m.box, m.north[0], m.north[1], 0.04) && !hit(m.box, 0.5, 0.5, 0.04) && m.box[0] - m.box[2] > 0.08 && m.box[0] + m.box[2] < 0.92;
+    must(m.w < 140 && m.street === want && ok, `390 the phone corner map names the street (${m.street}, expected ${want}), clear of the N marker and the arrow`);
+    if (want === STREETS_X[2]) await p.locator('[data-testid="outside-minimap"]').screenshot({ path: `${OUT}/d-corner-map-${want.replace(/ /g, '-')}.png` });
+  }
+  await p.screenshot({ path: `${OUT}/d-corner-map-phone.png` });
   await p.evaluate(() => window.__outside.clearWaypoint());
 }
 

@@ -92,6 +92,17 @@ export function drawMini(canvas, S, info, race) {
       boxes.push([q.sx, q.sy, hw, hh]); label(ctx, name, q.sx, q.sy, fs, 0, '#d8cfae');
     }
   }
+  else { // the small phone map: just the name of the street the car is on, below the arrow, or above it if the N marker is there
+    let best = 1e9, name = '';
+    for (const [n, m] of EDGES) {
+      const ax = NODES[n][0], az = NODES[n][1], dx = NODES[m][0] - ax, dz = NODES[m][1] - az, t = Math.max(0, Math.min(1, ((S.x - ax) * dx + (S.z - az) * dz) / (dx * dx + dz * dz))), d = Math.hypot(S.x - ax - dx * t, S.z - az - dz * t);
+      if (d < best) { best = d; name = edgeName(n, m); }
+    }
+    let fs = Math.round(px * 0.09); ctx.font = `600 ${fs}px system-ui, sans-serif`; const tw = ctx.measureText(name).width, lim = rad * 1.5; if (tw > lim) fs = Math.floor(fs * lim / tw);
+    const hw = Math.min(tw, lim) / 2, hh = fs * 0.6, nxs = c + Math.sin(th) * rad * 0.86, nys = c - Math.cos(th) * rad * 0.86;
+    const clash = (y) => Math.abs(nxs - c) < hw + fs * 0.8 && Math.abs(nys - y) < hh + fs * 0.8, y = clash(c + rad * 0.5) ? c - rad * 0.5 : c + rad * 0.5;
+    label(ctx, name, c, y, fs, 0, '#d8cfae'); canvas.dataset.street = name; canvas.dataset.streetBox = JSON.stringify([c / px, y / px, hw / px, hh / px]);
+  }
   const mark = (x, z, r, draw) => {
     let [sx, sy] = toScr(x, z); const dx = sx - c, dy = sy - c, d = Math.hypot(dx, dy), lim = rad - r - 2;
     const out = d > lim;
@@ -116,7 +127,7 @@ export function drawMini(canvas, S, info, race) {
   const nx = c + Math.sin(th) * rad, ny = c - Math.cos(th) * rad;
   ctx.fillStyle = COL.rim; ctx.font = `700 ${Math.round(px * 0.075)}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText('N', c + (nx - c) * 0.86, c + (ny - c) * 0.86);
-  canvas.dataset.view = view.toFixed(1); canvas.dataset.edge = JSON.stringify(edge); canvas.dataset.places = String(shown);
+  canvas.dataset.north = JSON.stringify([(c + (nx - c) * 0.86) / px, (c + (ny - c) * 0.86) / px]); canvas.dataset.view = view.toFixed(1); canvas.dataset.edge = JSON.stringify(edge); canvas.dataset.places = String(shown);
 }
 
 // Whole city. Returns the transform so clicks can be mapped back to world metres.
