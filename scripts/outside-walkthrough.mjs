@@ -228,7 +228,7 @@ async function raceChecks(p, tag, shot) {
   const stored = await ev(() => parseFloat(localStorage.getItem('v3:outside-race-best')));
   const shownT = await p.locator('[data-testid="outside-race-done-time"]').textContent(), shownB = await p.locator('[data-testid="outside-race-done-best"]').textContent();
   must(stored > 0 && /^\d:\d\d\.\d\d$/.test(shownT) && shownT === shownB, `${tag} finishing stores the best time (${stored.toFixed(2)} s, card shows ${shownT} and best ${shownB})`);
-  must(!(await ev(() => window.__outside.routeInfo().wp)), `${tag} the race route is cleared at the finish`);
+  must(await ev(() => { const w = window.__outside.routeInfo().wp, n = +document.querySelector('[data-testid="outside-job"]').dataset.job; return !!w && !w.race && w.d === n - 2; }), `${tag} the job route is back at the finish`);
   await shot('13-race-finish');
   await p.keyboard.press('Escape'); await p.waitForTimeout(250);
   must(!(await p.locator('[data-testid="outside-race-done"]').count()) && await p.locator('[data-testid="outside"]').count() === 1, `${tag} Escape closes the finish card and stays outside`);
@@ -243,7 +243,7 @@ async function raceChecks(p, tag, shot) {
   const start = async () => { await put(RACE.start.x - 2, RACE.start.z); await p.waitForTimeout(450); await p.keyboard.press('r'); await p.waitForTimeout(250); };
   await start(); must(await hud() === 1, `${tag} race running again`);
   await p.keyboard.press('Escape'); await p.waitForTimeout(250);
-  must(await hud() === 0 && !(await ev(() => window.__outside.routeInfo().wp)) && await p.locator('[data-testid="outside"]').count() === 1, `${tag} Esc quits the race, clears the HUD and the route, and stays outside`);
+  must(await hud() === 0 && await ev(() => { const w = window.__outside.routeInfo().wp, n = +document.querySelector('[data-testid="outside-job"]').dataset.job; return !!w && !w.race && w.d === n - 2; }) && await p.locator('[data-testid="outside"]').count() === 1, `${tag} Esc quits the race, clears the HUD, brings the job route back, and stays outside`);
   await start(); await p.locator('[data-testid="outside-race-quit"]').click(); await p.waitForTimeout(250);
   must(await hud() === 0 && !(await ev(() => window.__outside.raceInfo().active)), `${tag} the Quit race button clears the HUD`);
   await start(); await ev(() => window.__outside.carAction()); await p.waitForTimeout(500);
