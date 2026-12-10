@@ -574,15 +574,6 @@ async function p2Checks(p, tag) {
     const r = { honks: o.trafficInfo()[0].nh - h0, horns: o.audio.debug().horns - a0 }; o.audio.setMuted(false); return r; });
   must(mu.honks === 1 && mu.horns === 0, `${tag} a muted game plays no horn (requested ${mu.honks}, played ${mu.horns})`);
   await p.evaluate(() => { const o = window.__outside; o.hideTraffic(true); Object.assign(o.state, { x: -100, z: 29.5, h: Math.PI / 2, vx: 0, vz: 0 }); });
-}
-async function noFlagChecks() {
-  const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }), p = await ctx.newPage();
-  await p.addInitScript(() => { try { localStorage.setItem('v3:surface-override', 'scan'); localStorage.setItem('v3:seen-intro', '1'); localStorage.setItem('v3:outside-intro-seen', '1'); sessionStorage.setItem('v3:arrival-seen', '1'); } catch {} });
-  await toRoom(p); await stepOut(p);
-  const ex = await p.evaluate(() => { const o = window.__outside; return { flag: window.__OUTSIDE_TEST__, hooks: ['hideTraffic', 'rigPedHit', 'ownCar', 'actorRef', 'blocked', 'gatherPeds', 'agePropsForTest', 'honkCount', 'putTraffic', 'trafficInfo', 'carjackToast'].filter((k) => o[k] !== undefined), real: typeof o.carAction === 'function' && typeof o.stats === 'function' }; });
-  must(ex.flag === undefined && ex.hooks.length === 0 && ex.real, `no test flag: the scene exposes none of the test hooks (found: ${ex.hooks.join(',') || 'none'}; real API present ${ex.real})`);
-  await ctx.close();
-}
   // Pedestrians walk round lamp posts, not through them: one is staged 2.5 m before a pole on its kerb loop and walks past it.
   const lp = await run(() => { const o = window.__outside, s = o.state; o.hideTraffic(true);
     const L = []; for (let n = 0; n < 400; n++) { const q = o.lampAt(n); if (!q) break; L.push(q); } L.sort((a, b) => Math.hypot(a.x - s.x, a.z - s.z) - Math.hypot(b.x - s.x, b.z - s.z));
@@ -595,6 +586,15 @@ async function noFlagChecks() {
     return null; });
   must(lp && lp.minD >= 0.5 && lp.past > 0.5, `${tag} a pedestrian walks round a lamp post, not through it (closest ${lp && lp.minD.toFixed(2)} m, ${lp && lp.past.toFixed(1)} m past it)`);
   if (lp) { await p.evaluate((q) => { const o = window.__outside, s = o.state; Object.assign(s, { x: q.x - 9, z: q.z, h: Math.PI / 2, vx: 0, vz: 0 }); o.stagePed(0, q.x, q.z, 1, false); }, lp.lamp); await p.waitForTimeout(500); await p.screenshot({ path: `${OUT}/b-ped-lamp.png` }); }
+}
+async function noFlagChecks() {
+  const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }), p = await ctx.newPage();
+  await p.addInitScript(() => { try { localStorage.setItem('v3:surface-override', 'scan'); localStorage.setItem('v3:seen-intro', '1'); localStorage.setItem('v3:outside-intro-seen', '1'); sessionStorage.setItem('v3:arrival-seen', '1'); } catch {} });
+  await toRoom(p); await stepOut(p);
+  const ex = await p.evaluate(() => { const o = window.__outside; return { flag: window.__OUTSIDE_TEST__, hooks: ['hideTraffic', 'rigPedHit', 'ownCar', 'actorRef', 'blocked', 'gatherPeds', 'agePropsForTest', 'honkCount', 'putTraffic', 'trafficInfo', 'carjackToast'].filter((k) => o[k] !== undefined), real: typeof o.carAction === 'function' && typeof o.stats === 'function' }; });
+  must(ex.flag === undefined && ex.hooks.length === 0 && ex.real, `no test flag: the scene exposes none of the test hooks (found: ${ex.hooks.join(',') || 'none'}; real API present ${ex.real})`);
+  await ctx.close();
+}
 // Round C: the intro fly-over and the job chain. A fresh context with no intro flag, so the first step out plays the fly-over.
 const MSHOT = process.env.MSHOT || 'C:/dev/projects/portfolio-room-worktrees/pf-missions/tmp-shots/c';
 async function missionChecks(touch) {
