@@ -21,6 +21,13 @@ const PLACE_UI = {
   garage: { key: 'change your car colour', btn: 'Change car colour' },
   home: { key: 'go back inside', btn: 'Go back inside' },
 };
+// Jobs: job 1 is getting in the car, then one job per project in district order. Saved so a return visit carries on.
+const JOBS_KEY = 'v3:outside-jobs', FLY_KEY = 'v3:outside-intro-seen';
+const loadJobs = () => { try { const j = JSON.parse(localStorage.getItem(JOBS_KEY) || 'null'); if (j && Array.isArray(j.done)) return { car: !!j.car, done: j.done.filter((k) => Number.isInteger(k) && k >= 0 && k < DISTRICTS.length) }; } catch { /* storage blocked or bad data */ } return { car: false, done: [] }; };
+const saveJobs = (j) => { try { localStorage.setItem(JOBS_KEY, JSON.stringify(j)); } catch { /* storage blocked */ } };
+const nextJob = (j) => { if (!j.car) return { car: true, n: 1 }; const k = DISTRICTS.findIndex((_, i) => !j.done.includes(i)); return k < 0 ? null : { k, n: k + 2 }; };
+const JOB_TOTAL = DISTRICTS.length + 1;
+const reducedMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const CAR_BTN = { enter: 'Get in', jack: 'Take this car', exit: 'Get out' };
 const CAR_KEY = { enter: 'Get in', jack: 'Take this car', exit: 'Get out' };
 const landscapeOk = () => { try { return sessionStorage.getItem('v3:outside-landscape-ok') === '1'; } catch { return false; } };
@@ -79,7 +86,9 @@ export default function Outside({ onExit }) {
   const [mapOpen, setMapOpen] = useState(false);
   const [intro, setIntro] = useState(() => !introSeen());
   const [panel, setPanel] = useState(null);
-  const [found, setFound] = useState(0);
+  const [jobs, setJobs] = useState(loadJobs), jobsRef = useRef(jobs), [banner, setBanner] = useState(null), bannerT = useRef(0);
+  const [fly, setFly] = useState(false), flyRef = useRef(false);
+  jobsRef.current = jobs; flyRef.current = fly;
   const best = useRef(parseFloat((() => { try { return sessionStorage.getItem('v3:outside-best'); } catch { return '0'; } })() || '0') || 0);
   const [bestShown, setBestShown] = useState(best.current);
   const [askOpen, setAskOpen] = useState(false);
@@ -92,7 +101,7 @@ export default function Outside({ onExit }) {
   const rotate = touch && portrait && !rotOk;
   const look = useRef(null);
   const colorIdx = useRef(carIdx()), askRef = useRef(false);
-  const foundSet = useRef(new Set()), nearRef = useRef(null), introRef = useRef(false), panelRef = useRef(null);
+  const nearRef = useRef(null), introRef = useRef(false), panelRef = useRef(null);
   const mini = useRef(null), full = useRef(null), firstDest = useRef(null);
   const modeRef = useRef(mode), mapRef = useRef(false), toastT = useRef(0);
   modeRef.current = mode; mapRef.current = mapOpen; introRef.current = intro; askRef.current = askOpen; panelRef.current = panel; nearRef.current = near;
@@ -116,13 +125,22 @@ export default function Outside({ onExit }) {
     return () => window.removeEventListener('v3:graphics', sync);
   }, []);
 
-  // The first time a district is reached it counts as found.
+  // Reaching a district finishes its job, in any order. The chain then carries on with the first job still open.
+  const titleOf = (k) => signs[k]?.title;
+  const finishJob = useCallback((j, doneLabel) => {
+    jobsRef.current = j; setJobs(j); saveJobs(j);
+    const nx = nextJob(j); api.current?.audio.finish();
+    if (doneLabel) { clearTimeout(bannerT.current); setBanner({ text: doneLabel, id: Date.now() }); bannerT.current = setTimeout(() => setBanner(null), 3200); }
+    if (!(touch && window.innerWidth <= 640)) showToast(nx ? `Next: ${nx.car ? 'Get in the car' : signs[nx.k]?.title}` : 'All jobs done'); // on a portrait phone the card already names the next job
+  }, [showToast, signs, touch]);
   const onNear = useCallback((s) => {
     setNear(s);
-    if (!s || s.place || foundSet.current.has(s.slug)) return;
-    foundSet.current.add(s.slug); setFound(foundSet.current.size);
-    showToast(foundSet.current.size >= DISTRICTS.length ? 'All found. Open the map to see them again.' : `Found ${s.title}`);
-  }, [showToast]);
+    if (!s || s.place) return;
+    const k = signs.findIndex((q) => q.id === s.id), j = jobsRef.current;
+    if (k < 0 || j.done.includes(k)) return;
+    finishJob({ car: j.car, done: [...j.done, k] }, s.title);
+  }, [signs, finishJob]);
+  useEffect(() => () => clearTimeout(bannerT.current), []);
 
   // A jump with decent airtime shows a short toast. The best airtime is kept for the visit.
   const onStunt = useCallback((sec) => {
@@ -139,7 +157,7 @@ export default function Outside({ onExit }) {
 
   // One scene per quality level, so Low really has fewer lamps and lights.
   useEffect(() => {
-    const scene = createOutside({ canvas: canvas.current, level, signs, carColor: CAR_COLORS[colorIdx.current][1], onStunt, onNear: onNear, touch, onMode: setMode, onSpeed: setSpeed, onRoute: setRoute, onRide: setRide, onToast: showToast, onCarjack, onRace });
+    const scene = createOutside({ canvas: canvas.current, level, signs, carColor: CAR_COLORS[colorIdx.current][1], onStunt, onNear: onNear, touch, onMode: setMode, onSpeed: setSpeed, onRoute: setRoute, onRide: setRide, onFly: () => setFly(false), onToast: showToast, onCarjack, onRace });
     api.current = scene; window.__outside = scene;
     return () => { scene.dispose(); if (window.__outside === scene) window.__outside = null; api.current = null; };
   }, [level, signs, showToast, onNear, onStunt, onCarjack, onRace, touch]);
@@ -183,6 +201,11 @@ export default function Outside({ onExit }) {
   }, [level]);
 
   const goTo = (k) => { if (!raceRef.current.active) api.current?.setWaypoint(0, 0, k); };
+  // Job 1 is done once the player is in a car. The route always points at the first open district job.
+  useEffect(() => { if (mode === 'drive' && !ride.onFoot && !jobs.car) finishJob({ car: true, done: jobs.done }); }, [mode, ride.onFoot, jobs, finishJob]);
+  const cur = nextJob(jobs), curK = cur && !cur.car ? cur.k : -1;
+  useEffect(() => { if (mode === 'drive' && curK >= 0) api.current?.setWaypoint(0, 0, curK); else if (mode === 'drive' && curK < 0 && jobs.car) api.current?.clearWaypoint(); }, [mode, curK, jobs.car, level]);
+  useEffect(() => { api.current?.setCarMarker(mode === 'drive' && !jobs.car && !fly && ride.onFoot); }, [mode, jobs.car, fly, ride.onFoot, level]);
   const startRace = useCallback(() => { api.current?.raceStart(); }, []);
   const quitRace = useCallback(() => { api.current?.raceQuit(); }, []);
   // Jump: a short fade, the teleport, then the map closes (about 300 ms in all).
@@ -199,7 +222,15 @@ export default function Outside({ onExit }) {
     if (w.x >= XW - 10 && w.x <= XE + 10 && w.z >= ZN - 10 && w.z <= ZE + 10) a.setWaypoint(w.x, w.z);
   };
 
-  const drive = useCallback(() => { api.current?.drive(); }, []);
+  const drive = useCallback(() => {
+    if (modeRef.current === 'walk' && api.current) {
+      let seen = false; try { seen = localStorage.getItem(FLY_KEY) === '1'; localStorage.setItem(FLY_KEY, '1'); } catch { /* storage blocked */ }
+      if (!seen && !reducedMotion()) { flyRef.current = true; setFly(true); api.current.startFly(); }
+    }
+    api.current?.drive();
+  }, []);
+  const skipFly = useCallback(() => { api.current?.endFly(); setFly(false); }, []);
+  const resetJobs = () => { const j = { car: !ride.onFoot, done: [] }; jobsRef.current = j; setJobs(j); saveJobs(j); setBanner(null); showToast(j.car ? `Next: ${titleOf(0)}` : 'Next: Get in the car'); };
   const startDriving = useCallback(() => { if (touch) tryLandscape(); try { sessionStorage.setItem('v3:outside-intro', '1'); } catch { /* storage blocked */ } setIntro(false); drive(); }, [drive, touch]);
   const openProject = useCallback(() => {
     const s = nearRef.current; if (!s || modeRef.current !== 'drive') return;
@@ -226,6 +257,7 @@ export default function Outside({ onExit }) {
     const typing = (t) => t instanceof Element && t.closest('input,textarea,select,[contenteditable]');
     const down = (e) => {
       if (typing(e.target) || askRef.current || document.getElementById('ask-card')?.classList.contains('open')) return;
+      if (flyRef.current) { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) skipFly(); return; }
       if ((e.key === 'n' || e.key === 'N') && !e.metaKey && !e.ctrlKey && !e.altKey && !e.repeat) { e.preventDefault(); e.stopImmediatePropagation(); muteRef.current(); return; }
       if (introRef.current && (e.key === 'Enter' || e.key === ' ' || e.key === 'e' || e.key === 'E')) { e.preventDefault(); e.stopImmediatePropagation(); startDriving(); return; }
       if (e.key === 'Escape') {
@@ -260,7 +292,7 @@ export default function Outside({ onExit }) {
     const blur = () => { if (api.current) Object.keys(api.current.input).forEach((k) => { api.current.input[k] = 0; }); };
     window.addEventListener('keydown', down, true); window.addEventListener('keyup', up, true); window.addEventListener('blur', blur);
     return () => { delete document.body.dataset.outside; window.removeEventListener('keydown', down, true); window.removeEventListener('keyup', up, true); window.removeEventListener('blur', blur); };
-  }, [onExit, drive, startDriving, openProject]);
+  }, [onExit, drive, startDriving, openProject, skipFly]);
 
   const hold = (k) => ({
     onPointerDown: (e) => { e.preventDefault(); try { e.currentTarget.setPointerCapture?.(e.pointerId); } catch { /* synthetic or already released pointer */ } if (api.current) api.current.input[k] = 1; },
@@ -270,7 +302,7 @@ export default function Outside({ onExit }) {
   });
 
   return (
-    <div className="outside-root" data-testid="outside" data-mode={mode} data-level={level} data-best={bestShown.toFixed(2)}>
+    <div className="outside-root" data-testid="outside" data-mode={mode} data-fly={fly ? '1' : undefined} data-level={level} data-best={bestShown.toFixed(2)}>
       <canvas key={level} ref={canvas} className="outside-canvas" aria-label="A night city with a car to drive" onPointerDown={lookDown} onPointerMove={lookMove} onPointerUp={lookEnd} onPointerCancel={lookEnd} onContextMenu={(e) => e.preventDefault()} />
       <button type="button" className="btn btn-secondary outside-back" data-testid="outside-back" onClick={onExit}>Back inside</button>
       <button type="button" className="btn btn-secondary btn-icon outside-mute" data-testid="outside-mute" aria-pressed={muted} aria-label={muted ? 'Unmute sound (N)' : 'Mute sound (N)'} title={muted ? 'Unmute (N)' : 'Mute (N)'} onClick={() => muteRef.current()}>
@@ -306,6 +338,11 @@ export default function Outside({ onExit }) {
           </div>
         </div>
       )}
+      {fly && (
+        <div className="outside-fly" data-testid="outside-fly" onPointerDown={(e) => { e.preventDefault(); skipFly(); }} onContextMenu={(e) => e.preventDefault()}>
+          <button type="button" className="btn btn-secondary outside-flyskip" data-testid="outside-fly-skip" onPointerDown={(e) => e.stopPropagation()} onClick={skipFly}>Skip</button>
+        </div>
+      )}
       {mode === 'walk' && !intro && (
         <div className="outside-drive">
           <p>Your car is parked at the kerb.</p>
@@ -327,7 +364,14 @@ export default function Outside({ onExit }) {
               <button type="button" className="btn btn-secondary" data-testid="outside-race-quit" onClick={quitRace}>Quit race</button>
             </div>
           )}
-          <p className="outside-found" data-testid="outside-found">Projects found {found}/{DISTRICTS.length}</p>
+          {!fly && !race.active && (
+            <div className="outside-job" data-testid="outside-job" data-found={jobs.done.length} data-job={cur ? cur.n : 'done'}>
+              {cur ? <p className="outside-job-t">Job {cur.n} of {JOB_TOTAL} · {cur.car ? 'Get in the car' : `Drive to ${titleOf(cur.k)}`}</p> : <p className="outside-job-t">All jobs done</p>}
+              {cur && !cur.car && route && route.idx === cur.k && <p className="outside-job-d" data-testid="outside-job-dist">{route.remaining} m</p>}
+              {!cur && <p className="outside-job-d">{touch ? 'Race the lap. Drive to the start arch and tap Race' : 'Race the lap. Drive to the start arch and press R'}</p>}
+            </div>
+          )}
+          {banner && !fly && <p key={banner.id} className="outside-banner" data-testid="outside-banner" aria-live="polite"><span>Job done</span><b>{banner.text}</b></p>}
           {!ride.onFoot && <p className="outside-speed" data-testid="outside-speed"><b>{speed}</b><i>km/h</i></p>}
           {taken > 0 && <p key={taken} className="outside-taken" data-testid="outside-taken" aria-live="polite">Car taken</p>}
           <div className="outside-toasts" aria-live="polite">
@@ -355,6 +399,7 @@ export default function Outside({ onExit }) {
               <p className="outside-map-note" data-testid="outside-map-note">{race.active ? 'Route and Jump are off during a race.' : route ? `Route set, ${route.remaining} m` : `Pick a place, or ${touch ? 'tap' : 'click'} a road to set a waypoint`}</p>
               <div className="outside-map-actions">
                 <button type="button" className="btn btn-secondary" disabled={!route || race.active} onClick={() => api.current?.clearWaypoint()}>Clear route</button>
+                <button type="button" className="btn btn-secondary" data-testid="outside-reset-jobs" onClick={resetJobs}>Reset jobs</button>
                 <button type="button" className="btn btn-primary" data-testid="outside-map-close" onClick={() => setMapOpen(false)}>Close</button>
               </div>
             </div>
@@ -369,15 +414,15 @@ export default function Outside({ onExit }) {
           <button type="button" className="btn btn-secondary outside-hb" aria-label="Handbrake" data-testid="outside-hb" {...hold('hb')}>Handbrake</button>
         </div>
       )}
-      {ride.hint && !panel && mode === 'drive' && !mapOpen && !intro && (
+      {ride.hint && !panel && mode === 'drive' && !mapOpen && !intro && !fly && (
         touch
           ? <button type="button" className={`btn btn-primary outside-carbtn${ride.onFoot ? ' foot' : ''}`} data-testid="outside-car" onClick={() => api.current?.carAction()}>{CAR_BTN[ride.hint]}</button>
           : <p className={`outside-carkey${(near && !panel) || race.ready ? ' stack' : ''}`} data-testid="outside-car"><kbd>F</kbd>{CAR_KEY[ride.hint]}</p>
       )}
-      {race.ready && !race.active && !raceDone && !panel && mode === 'drive' && !mapOpen && !intro && (touch
+      {race.ready && !race.active && !raceDone && !panel && mode === 'drive' && !mapOpen && !intro && !fly && (touch
         ? <button type="button" className="btn btn-primary outside-racebtn" data-testid="outside-race-start" onClick={startRace}>Race</button>
         : <div className="outside-prompt" data-testid="outside-race-prompt" aria-live="polite"><p>Press <kbd>R</kbd> to start the race</p></div>)}
-      {near && !panel && mode === 'drive' && !mapOpen && !intro && (
+      {near && !panel && mode === 'drive' && !mapOpen && !intro && !fly && (
         <div className="outside-prompt" data-testid="outside-prompt" aria-live="polite">
           {touch
             ? <button type="button" className="btn btn-primary" data-testid="outside-open" onClick={openProject}>{near.place ? PLACE_UI[near.id].btn : `Open ${near.title}`}</button>
@@ -450,7 +495,16 @@ body[data-outside] .escape-link { display:none !important; }
 .outside-pad-r { position:absolute; right:14px; bottom:130px; display:grid; gap:12px; }
 .outside-card-kicker { margin:0; font-size:12px; color:#ffb067; }
 .outside-card-line { margin:0 0 10px; font:400 14px/1.45 system-ui, sans-serif; }
-.outside-found { position:absolute; top:62px; left:12px; margin:0; padding:6px 14px; border-radius:999px; font-size:13px; background:rgba(13,16,17,.75); border:1px solid #555b59; font-variant-numeric:tabular-nums; }
+.outside-job { position:absolute; top:62px; left:12px; max-width:min(340px, calc(100vw - 200px)); padding:8px 14px; border-radius:14px; font-size:13px; background:rgba(13,16,17,.8); border:1px solid #FF5F1F; font-variant-numeric:tabular-nums; }
+.outside-job p { margin:0; }
+.outside-job-t { font-weight:600; line-height:1.3; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.outside-job-d { margin-top:2px !important; font-size:12px; color:#ffb067; line-height:1.3; }
+.outside-banner { position:absolute; left:50%; top:112px; transform:translateX(-50%); z-index:3; margin:0; padding:10px 22px; border-radius:16px; display:grid; gap:2px; justify-items:center; text-align:center; background:rgba(13,16,17,.9); border:1px solid #FF5F1F; pointer-events:none; max-width:calc(100vw - 32px); }
+.outside-banner span { font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:#ffb067; }
+.outside-banner b { font:600 18px/1.25 system-ui, sans-serif; }
+.outside-fly { position:absolute; inset:0; z-index:7; cursor:pointer; touch-action:none; }
+.outside-flyskip { position:absolute; right:12px; bottom:max(24px, env(safe-area-inset-bottom)); min-width:88px; min-height:44px; }
+.outside-root[data-fly] .outside-mini, .outside-root[data-fly] .outside-speed, .outside-root[data-fly] .outside-stick, .outside-root[data-fly] .outside-pad, .outside-root[data-fly] .outside-carbtn, .outside-root[data-fly] .outside-toasts { visibility:hidden; }
 .outside-prompt { position:absolute; left:50%; bottom:max(28px, env(safe-area-inset-bottom)); transform:translateX(-50%); z-index:2; }
 .outside-carkey { position:absolute; left:50%; bottom:max(28px, env(safe-area-inset-bottom)); transform:translateX(-50%); z-index:2; margin:0; padding:7px 16px; border-radius:999px; font-size:14px; background:rgba(13,16,17,.85); border:1px solid #555b59; white-space:nowrap; }
 .outside-carkey.stack { bottom:max(76px, calc(env(safe-area-inset-bottom) + 58px)); }
@@ -516,9 +570,10 @@ kbd { display:inline-block; min-width:22px; padding:1px 6px; margin-right:3px; b
   .outside-turn { top:209px; right:10px; font-size:12px; }
   .outside-route { top:172px; right:10px; max-width:190px; font-size:12px; }
   .outside-toasts { top:266px; }
-  .outside-found { top:54px; left:10px; font-size:12px; padding:4px 10px; }
+  .outside-job { top:54px; left:10px; max-width:calc(100vw - 134px); font-size:12px; padding:5px 10px; }
+  .outside-banner { left:10px; top:150px; transform:none; max-width:calc(100vw - 134px); padding:8px 14px; }
   .outside-race { top:92px; left:10px; transform:none; gap:8px; padding:4px 6px 4px 10px; font-size:12px; flex-wrap:wrap; border-radius:16px; max-width:calc(100vw - 150px); white-space:normal; }
-  .outside-prompt { left:10px; right:136px; transform:none; top:90px; bottom:auto; }
+  .outside-prompt { left:10px; right:136px; transform:none; top:104px; bottom:auto; }
   .outside-prompt .btn { width:100%; min-height:38px; height:auto; padding:6px 12px; font-size:13px; }
   .outside-panel-card h2 { font-size:19px; }
   .outside-map { place-items:start center; }
@@ -530,7 +585,8 @@ kbd { display:inline-block; min-width:22px; padding:1px 6px; margin-right:3px; b
 /* Landscape phones (915x412, 844x390): minimap and route top right, joystick bottom left, actions bottom right, speed and prompt bottom centre. */
 @media (pointer:coarse) and (max-height:500px) {
   .outside-back { top:10px; left:10px; }
-  .outside-found { top:62px; left:10px; font-size:12px; padding:4px 10px; }
+  .outside-job { top:62px; left:10px; max-width:min(300px, calc(100vw - 240px)); font-size:12px; padding:4px 10px; }
+  .outside-banner { top:62px; left:50%; transform:translateX(-50%); max-width:none; }
   .outside-mini { top:62px; right:10px; width:96px; height:96px; }
   .outside-route { top:62px; right:116px; max-width:200px; font-size:12px; }
   .outside-turn { top:98px; right:116px; font-size:12px; }
