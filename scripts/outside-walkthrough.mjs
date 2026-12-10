@@ -312,7 +312,7 @@ async function phoneMap(p, shot) {
     const nm = Object.keys(bb), bad2 = []; for (let i = 0; i < nm.length; i++) for (let j = i + 1; j < nm.length; j++) { const a = bb[nm[i]], c = bb[nm[j]]; if (a.x < c.x + c.width && a.x + a.width > c.x && a.y < c.y + c.height && a.y + a.height > c.y) bad2.push(nm[i] + '/' + nm[j]); }
     must(bb.route && bb.turn && bb.speed && !bad2.length, '390 no HUD overlaps while routed (' + nm.join(',') + ') ' + bad2.join(' '));
     const cb = await chevBad(p); must(cb.bad === 0, `390 no chevron behind the car or under the camera on the phone route (${cb.n} drawn)`); }
-  await p.evaluate(() => { const o = window.__outside, s = o.state; o.setWaypoint(0, 0, 1); s.x = -80; s.z = -29.5; s.h = -Math.PI / 2; s.vx = s.vz = 0; });
+  await p.evaluate(() => { const o = window.__outside, s = o.state; o.setWaypoint(0, 0, 1); s.x = -92; s.z = -28.3; s.h = -Math.PI / 2; s.vx = s.vz = 0; });
   await p.locator('[data-testid="outside-open"]').waitFor({ timeout: 4000 }); await p.waitForTimeout(800); await shot('10-phone-route');
   const sel = { back: '[data-testid="outside-back"]', mute: '[data-testid="outside-mute"]', gear: '.gfx-gear', minimap: '[data-testid="outside-minimap"]', route: '[data-testid="outside-route"]', speed: '[data-testid="outside-speed"]', found: '[data-testid="outside-found"]', card: '[data-testid="outside-open"]', carbtn: '.outside-carbtn', padL: '.outside-pad-l', padR: '.outside-pad-r', ask: '#ask-pill-root, #ask-wrap' };
   const bx = {}; for (const [k, q] of Object.entries(sel)) { const l = p.locator(q).first(); if (await l.count() && await l.isVisible()) bx[k] = await l.boundingBox(); }
@@ -420,7 +420,7 @@ async function playChecks(p, tag, touch, shot) {
   must(info0.length >= 40, `${tag} props exist (${info0.length})`);
   const lamps = await p.evaluate(() => { const o = []; for (let i = 0; i < 400; i++) { const l = window.__outside.lampAt(i); if (!l) break; o.push(l); } return o; });
   const clear = (q) => !lamps.some((l) => Math.abs(l.z - q.z) < 4 && l.x > q.x - 9 && l.x < q.x + 14);
-  const target = info0.find((q) => q.type === 'cone' && Math.abs(q.x) < 100 && Math.abs(q.z) < 85 && [29.5, 88.5].some((r) => Math.abs(q.z - r) < 5.8) && [-136, -59, -13, 59, 105, 155].every((x) => Math.abs(q.x - x) > 8) && clear(q));
+  const pickC = (zs) => info0.find((q) => q.type === 'cone' && Math.abs(q.x) < 140 && Math.abs(q.z) < 105 && zs.some((r) => Math.abs(q.z - r) < 5.8) && [-136, -59, -13, 59, 105, 155].every((x) => Math.abs(q.x - x) > 8) && clear(q)), target = pickC([29.5, 88.5]) || pickC([-98.5]);
   const tx = target.x, tz = target.z, hh = Math.PI / 2;
   await put(tx - 7, tz, hh, 14); await hold(true); await p.waitForTimeout(900);
   const after = await p.evaluate((i) => ({ q: window.__outside.propInfo()[i], v: Math.hypot(window.__outside.state.vx, window.__outside.state.vz) }), info0.indexOf(target));
@@ -441,22 +441,22 @@ async function feelChecks(p, tag, shot) {
   await p.evaluate(() => { const o = window.__outside; o.hideTraffic(true); o.input.go = 0; o.input.brake = 0; o.input.left = 0; o.input.right = 0; });
   // Round B: every road is driven as maximal runs of existing edges (so the removed segments and the T-junctions are respected).
   // The boulevard has four lanes, driven at all four offsets; every other road has two. The waterfront promenade is the first east-west line.
-  const runs = []; { const seen = new Set(); for (const [a, b] of EDGES) { if (seen.has(a + ':' + b)) continue; const hor = NODES[a][1] === NODES[b][1]; const k = hor ? 'z' : 'x', c = NODES[a][hor ? 1 : 0], u = (n) => NODES[n][hor ? 0 : 1]; const line = EDGES.filter(([q, r]) => (NODES[q][1] === NODES[r][1]) === hor && NODES[q][hor ? 1 : 0] === c).map(([q, r]) => [u(q), u(r), isBlv(q, r)]).sort((m, n) => m[0] - n[0]);
+  const runs = []; { const seen = new Set(); for (const [a, b] of EDGES) { if (seen.has(NODES[a][1] === NODES[b][1] ? 'z' + NODES[a][1] : 'x' + NODES[a][0])) continue; const hor = NODES[a][1] === NODES[b][1]; const k = hor ? 'z' : 'x', c = NODES[a][hor ? 1 : 0], u = (n) => NODES[n][hor ? 0 : 1]; const line = EDGES.filter(([q, r]) => (NODES[q][1] === NODES[r][1]) === hor && NODES[q][hor ? 1 : 0] === c).map(([q, r]) => [u(q), u(r), isBlv(q, r)]).sort((m, n) => m[0] - n[0]);
     let cur = null; for (const e of line) { if (cur && Math.abs(cur[1] - e[0]) < 0.01) cur[1] = e[1]; else { if (cur) runs.push({ hor, c, a: cur[0], b: cur[1], blv: cur[2] }); cur = [e[0], e[1], e[2]]; } } if (cur) runs.push({ hor, c, a: cur[0], b: cur[1], blv: cur[2] });
-    for (const [q, r] of EDGES) seen.add(q + ':' + r); } }
+    seen.add(hor ? 'z' + c : 'x' + c); } }
   const lanes = await p.evaluate(({ runs, BL }) => {
     const o = window.__outside, s = o.state, out = [];
     const drive = (name, ax, az, h, len, off) => {
-      const fx = Math.sin(h), fz = Math.cos(h), rx = -fz, rz = fx; let imp = 0; o.hardHits(true); const k0 = o.playStats().knocked, l0 = o.lampsDown();
+      const fx = Math.sin(h), fz = Math.cos(h), rx = -fz, rz = fx; let imp = 0, ix = ''; o.hardHits(true); const k0 = o.playStats().knocked, l0 = o.lampsDown();
       Object.assign(s, { x: ax + rx * off, z: az + rz * off, h, vx: fx * 12, vz: fz * 12, steer: 0, y: 0, vy: 0, air: false });
-      o.simSteps(Math.ceil(len / 12 * 30), 1 / 30, () => { const al = (s.x - ax) * fx + (s.z - az) * fz; s.h = h; s.x = ax + rx * off + fx * al; s.z = az + rz * off + fz * al; s.vx = fx * 12; s.vz = fz * 12; imp = Math.max(imp, s.impact); });
-      out.push({ name, off, hard: o.hardHits(true), imp, soft: (o.playStats().knocked - k0) + (o.lampsDown() - l0) });
+      o.simSteps(Math.ceil(len / 12 * 30), 1 / 30, () => { const al = (s.x - ax) * fx + (s.z - az) * fz; s.h = h; s.x = ax + rx * off + fx * al; s.z = az + rz * off + fz * al; s.vx = fx * 12; s.vz = fz * 12; if (s.impact > imp) { imp = s.impact; ix = Math.round(s.x) + ',' + Math.round(s.z); } });
+      out.push({ name, off, hard: o.hardHits(true), imp, ix, soft: (o.playStats().knocked - k0) + (o.lampsDown() - l0) });
     };
     for (const r of runs) { const offs = r.blv ? [-BL[1], -BL[0], BL[0], BL[1]] : [-1.8, 1.8]; for (const off of offs) { if (r.hor) drive(`z=${r.c}`, r.a + 1, r.c, Math.PI / 2, r.b - r.a - 2, off); else drive(`x=${r.c}`, r.c, r.a + 1, 0, r.b - r.a - 2, off); } }
     return out;
   }, { runs, BL: BLV_LANES });
   const bad = lanes.filter((l) => l.hard > 0 || l.imp > 0.6 || l.soft > 0);
-  must(lanes.length >= 20 && bad.length === 0, `${tag} a straight cruise (12 m/s = 43 km/h) the length of every road run (waterfront and boulevard included, boulevard at all 4 lane offsets), every lane, has 0 hard collisions and knocks over no prop or lamp (${lanes.length} drives${bad.length ? ', hits: ' + bad.map((l) => l.name + '@' + l.off + ':' + l.hard + '/' + l.imp.toFixed(1)).join(' ') : ''})`);
+  must(lanes.length >= 20 && bad.length === 0, `${tag} a straight cruise (12 m/s = 43 km/h) the length of every road run (waterfront and boulevard included, boulevard at all 4 lane offsets), every lane, has 0 hard collisions and knocks over no prop or lamp (${lanes.length} drives${bad.length ? ', hits: ' + bad.map((l) => l.name + '@' + l.off + ':' + l.hard + '/' + l.imp.toFixed(1) + '@' + l.ix + 's' + l.soft).join(' ') : ''})`);
   // 45 degrees into the west face of a block at 60 km/h: it should scrape along the wall and keep more than half its speed.
   const w = await p.evaluate(() => {
     const o = window.__outside, s = o.state, v0 = 60 / 3.6, h = Math.PI / 4; Object.assign(s, { x: 60, z: 3, h, vx: Math.sin(h) * v0, vz: Math.cos(h) * v0, steer: 0, y: 0, vy: 0, air: false }); o.hardHits(true); o.input.go = 1; // throttle held, so the car arrives at about 60 km/h
@@ -468,8 +468,8 @@ async function feelChecks(p, tag, shot) {
   // Through a bin and a cone: knocked over, over 85 % of the speed kept.
   for (const type of ['bin', 'cone']) {
     const r = await p.evaluate((type) => {
-      const o = window.__outside, s = o.state, ps = o.propInfo(), XSS = [-136, -59, -13, 59, 105, 155], ZSS = [29.5, 88.5];
-      const qi = ps.findIndex((q) => q.type === type && !q.knocked && ZSS.some((z) => Math.abs(q.hz - z - (q.hz > z ? 5.5 : -5.5)) < 0.01) && Math.abs(q.hx) < 100 && q.hx > -100), q = ps[qi];
+      const o = window.__outside, s = o.state, ps = o.propInfo(), XSS = [-136, -59, -13, 59, 105, 155], ZSS = [29.5];
+      const qi = ps.findIndex((q) => q.type === type && !q.knocked && ZSS.some((z) => Math.abs(q.hz - z - (q.hz > z ? 5.5 : -5.5)) < 0.01) && q.hx > -115 && q.hx < 140), q = ps[qi];
       if (!q) return { none: true };
       const z0 = ZSS.find((z) => Math.abs(q.hz - z - (q.hz > z ? 5.5 : -5.5)) < 0.01), sd = q.hz > z0 ? 1 : -1, v0 = 12;
       // The same approach twice: past the prop (zc 1.6 m from it, so it is hit) and as a control in the lane (no contact), so the drag is divided out.

@@ -6,7 +6,7 @@ import { NODES, EDGES, NX, RWX, RWZ, LANE, rampHeight, isHor, isBlv, crossHalf, 
 import { glow } from './glow.js';
 
 export { LANE };
-export const PARK = 4.0; // lateral offsets from a road centre line (ramps sit inside 2.5, lamps stand at 5.2); the boulevard has its own lanes (city.js)
+export const PARK = 4.8; // lateral offsets from a road centre line (ramps sit inside 2.5, lamps stand at 5.2); the boulevard has its own lanes (city.js)
 export const CAP = { high: { traffic: 9, parked: 8 }, medium: { traffic: 6, parked: 6 }, low: { traffic: 3, parked: 4 } };
 const TINTS = ['#d6453a', '#2fb5a8', '#3f6fd8', '#8a63d2', '#f6e3b0', '#e8a23a', '#6a7280', '#4aa35a', '#d96ba0'];
 const nb = Array.from({ length: NODES.length }, () => []);
