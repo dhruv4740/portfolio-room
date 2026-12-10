@@ -148,10 +148,12 @@ export function buildLandmarks({ bake, scene, colliders, signs, low }) {
 
   // ---- Place buildings: 14 m wide, 12 m deep, front at local +z, built flush with the kerb in a free block ----
   const P = {};
+  // A doorway set into the facade: thin frame, dark recessed door no taller than 2.6 m, a small lit fanlight above.
+  const doorway = (add, x, z, lit) => { add(geo.box(2.3, 2.7, 0.08), M.metal, x, 1.35, z); add(geo.box(1.9, 2.5, 0.2), M.dark, x, 1.25, z + 0.04); add(geo.box(1.5, 0.4, 0.1), lit, x, 2.95, z + 0.02); };
   P.resume = (f, p, row) => {
     const { add } = f;
     add(geo.box(14, 8, 12), M.cream, 0, 4, 0); add(geo.box(14.6, 0.5, 12.6), M.metal, 0, 8.2, 0);
-    add(geo.box(2.6, 3.2, 0.2), M.dark, -4, 1.6, 6.05); add(geo.box(3.2, 3.6, 0.1), M.warm, -4, 1.8, 6.0);
+    doorway(add, -4, 6.0, M.warm);
     for (const x of [-1, 3, 5.5]) add(geo.box(1.8, 1.8, 0.1), M.warm, x, 1.9, 6.05);
     for (const x of [-4.5, -1.5, 1.5, 4.5]) add(geo.box(2, 1.6, 0.1), M.warm, x, 6.9, 6.05);
     add(geo.box(0.4, 3.6, 0.4), M.metal, -2.2, 10.2, 0); add(geo.box(0.4, 3.6, 0.4), M.metal, 2.2, 10.2, 0);
@@ -163,7 +165,7 @@ export function buildLandmarks({ bake, scene, colliders, signs, low }) {
   P.post = (f, p, row) => {
     const { add } = f;
     add(geo.box(14, 7, 12), M.brick, 0, 3.5, 0); add(geo.box(14.6, 0.5, 12.6), M.slate, 0, 7.2, 0);
-    add(geo.box(2.6, 3.2, 0.2), M.dark, 4, 1.6, 6.05); add(geo.box(3.2, 3.6, 0.1), M.warm, 4, 1.8, 6.0);
+    doorway(add, 4, 6.0, M.warm);
     for (const x of [-5, -2.2, 0.6]) add(geo.box(2, 1.8, 0.1), M.warm, x, 1.9, 6.05);
     for (const x of [-4.5, -1.5, 1.5, 4.5]) add(geo.box(2, 1.5, 0.1), M.warm, x, 5.8, 6.05);
     add(geo.box(6.4, 4.4, 0.6), M.cream, 0, 9.9, 0);
@@ -174,7 +176,7 @@ export function buildLandmarks({ bake, scene, colliders, signs, low }) {
   P.ask = (f, p, row) => {
     const { add } = f;
     add(geo.box(14, 6, 12), M.slate, 0, 3, 0); add(geo.box(14.6, 0.5, 12.6), M.metal, 0, 6.2, 0);
-    add(geo.box(3.2, 3.2, 0.2), M.dark, -4, 1.6, 6.05); add(geo.box(3.8, 3.6, 0.1), M.glowTeal, -4, 1.8, 6.0);
+    doorway(add, -4, 6.0, M.glowTeal);
     for (const x of [0, 3.6, 6]) add(geo.box(2, 1.8, 0.1), M.glowTeal, x, 1.9, 6.05);
     add(geo.box(0.4, 3, 0.4), M.metal, -2, 8, 0); add(geo.box(0.4, 3, 0.4), M.metal, 2, 8, 0);
     add(geo.box(7.2, 4.4, 0.9), M.glowTeal, 0, 11.2, 0);
@@ -188,7 +190,7 @@ export function buildLandmarks({ bake, scene, colliders, signs, low }) {
     add(geo.box(8, 4.2, 0.2), M.metal, -1.5, 2.1, 6.05);
     for (const y of [0.8, 1.6, 2.4, 3.2, 4]) add(geo.box(8, 0.1, 0.05), M.slate, -1.5, y, 6.2);
     add(geo.box(8, 0.8, 0.2), swatch, -1.5, 4.9, 6.05);
-    add(geo.box(2.2, 3.2, 0.2), M.dark, 5.2, 1.6, 6.05);
+    doorway(add, 5.2, 6.0, M.warm);
     const gearParts = [new THREE.CylinderGeometry(1.9, 1.9, 0.7, 10)];
     for (let k = 0; k < 8; k++) { const t = geo.box(0.8, 0.8, 0.7); t.translate(2.3, 0, 0); t.rotateY(k * Math.PI / 4); gearParts.push(t); }
     const gear = new THREE.Mesh(mergeGeometries(gearParts), R.accent); gear.rotation.x = Math.PI / 2; gear.position.set(0, 10.6, 0); f.ga.add(gear);
@@ -198,9 +200,11 @@ export function buildLandmarks({ bake, scene, colliders, signs, low }) {
   };
   P.home = (f, p, row) => {
     const { add } = f;
-    add(geo.box(3.2, 3.8, 0.1), M.warm, 0, 1.9, 7.06); add(geo.box(2.6, 3.2, 0.2), M.dark, 0, 1.6, 7.12);
-    const roof = new THREE.CylinderGeometry(2.4, 2.4, 0.5, 3); roof.rotateX(-Math.PI / 2); roof.scale(1, 0.5, 1); add(roof, M.warm, 0, 6.4, 7.12);
-    label(f.add, row, 6, 1.3, 0, 4.9, 7.22);
+    add(geo.box(9, 4.6, 8), M.stone, 0, 2.3, 3); add(geo.box(9.6, 0.4, 8.6), M.metal, 0, 4.8, 3);
+    add(geo.box(1.8, 1.4, 0.1), M.warm, -2.7, 2.6, 7.02); add(geo.box(1.8, 1.4, 0.1), M.warm, 2.7, 2.6, 7.02);
+    doorway(add, 0, 7.0, M.warm);
+    const roof = new THREE.CylinderGeometry(3.4, 3.4, 8.2, 3); roof.rotateX(Math.PI / 2); roof.scale(1.4, 0.55, 1); add(roof, M.slate, 0, 5.3, 3);
+    label(f.add, row, 6, 1.3, 0, 3.95, 7.1);
   };
 
   // The landmark stands off to one side and a little behind the billboard, so the billboard never hides it from the road.
