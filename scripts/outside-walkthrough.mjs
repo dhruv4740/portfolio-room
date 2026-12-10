@@ -84,7 +84,7 @@ async function features(p, tag, shot) {
   const prompt = p.locator(touch ? '[data-testid="outside-open"]' : '[data-testid="outside-prompt"]'); await prompt.waitFor({ timeout: 3000 });
   must(await prompt.isVisible() && (await prompt.textContent()).length > 6, `${tag} arrival shows the open prompt: ${await prompt.textContent()}`);
   must(!(await p.locator('[data-testid="outside-route"]').isVisible()), `${tag} route pill clears on arrival`);
-  must(/found 1\/5/i.test(await p.locator('[data-testid="outside-found"]').textContent()), `${tag} counter shows 1/5: ${await p.locator('[data-testid="outside-found"]').textContent()}`);
+  must((await p.locator('[data-testid="outside-job"]').getAttribute('data-found')) === '1', `${tag} job counter shows 1 done`);
   await shot('8-arrival');
   // E (or the tap button) opens the in-game panel and pauses the car; Esc closes it and driving resumes.
   if (touch) await prompt.tap(); else await p.keyboard.press('e');
@@ -116,12 +116,12 @@ async function features(p, tag, shot) {
   // Entering a plaza for the first time counts it and shows a short toast.
   await p.evaluate(() => { const s = window.__outside.state; s.x = -88.5; s.z = 59; s.vx = s.vz = 0; });
   await p.locator('[data-testid="outside-toast"]').waitFor({ timeout: 3000 });
-  must(/Found/.test(await p.locator('[data-testid="outside-toast"]').textContent()), `${tag} found toast: ${await p.locator('[data-testid="outside-toast"]').textContent()}`);
-  must(/found 3\/5/i.test(await p.locator('[data-testid="outside-found"]').textContent()), `${tag} counter ticks to 3/5 (2 earlier plus this one)`);
+  must(/Next:/.test(await p.locator('[data-testid="outside-toast"]').textContent()), `${tag} next-job toast: ${await p.locator('[data-testid="outside-toast"]').textContent()}`);
+  must((await p.locator('[data-testid="outside-job"]').getAttribute('data-found')) === '3', `${tag} counter ticks to 3/5 (2 earlier plus this one)`);
   await p.evaluate(() => { const s = window.__outside.state; s.x = -59; s.z = 10; s.vx = s.vz = 0; }); await p.waitForTimeout(300);
   must(!(await p.locator('[data-testid="outside-prompt"]').count()), `${tag} prompt clears when leaving the plaza`);
   await p.evaluate(() => { const s = window.__outside.state; s.x = -88.5; s.z = 59; s.vx = s.vz = 0; }); await p.waitForTimeout(300);
-  must(/found 3\/5/i.test(await p.locator('[data-testid="outside-found"]').textContent()), `${tag} re-entering does not count twice`);
+  must((await p.locator('[data-testid="outside-job"]').getAttribute('data-found')) === '3', `${tag} re-entering does not count twice`);
   // Off route: the route is rebuilt from the car's new position.
   await p.evaluate(() => { window.__outside.setWaypoint(0, 0, 1); });
   const r0 = await info();
@@ -216,11 +216,12 @@ async function raceChecks(p, tag, shot) {
   }
   const sc2 = await ev(() => window.__outside.audio.debug().checks);
   must(sc2 - sc >= 5, `${tag} each checkpoint plays a sound (${sc2 - sc} pings)`);
+  const fin0 = await ev(() => window.__outside.audio.debug().finishes);
   const mu = await ev(() => { const o = window.__outside; o.audio.setMuted(true); return o.audio.debug().checks; });
   const lastC = RACE.cps[RACE.cps.length - 1];
   await put(lastC.x, lastC.z); await p.waitForTimeout(500);
   const sc3 = await ev(() => { const o = window.__outside, c = o.audio.debug(); o.audio.setMuted(false); return c; });
-  must(sc3.checks === mu && sc3.finishes === 0, `${tag} muted race plays no ping (${mu} -> ${sc3.checks}, finish sounds ${sc3.finishes})`);
+  must(sc3.checks === mu && sc3.finishes === fin0, `${tag} muted race plays no ping (${mu} -> ${sc3.checks}, finish sounds ${sc3.finishes - fin0})`);
   // Finish.
   await p.locator('[data-testid="outside-race-done"]').waitFor({ timeout: 3000 });
   must(await hud() === 0, `${tag} the race HUD clears at the finish`);
@@ -291,7 +292,7 @@ async function raceTouch(p, tag, shot) {
   must(await btn.isVisible() && /^Race$/.test((await btn.textContent()).trim()), `${tag} a Race button shows at the start line`);
   await btn.tap(); await p.waitForTimeout(400);
   must(await p.locator('[data-testid="outside-race"]').isVisible(), `${tag} tapping Race starts the race`);
-  const q2 = { race: '[data-testid="outside-race"]', back: '[data-testid="outside-back"]', mute: '[data-testid="outside-mute"]', found: '[data-testid="outside-found"]', mini: '[data-testid="outside-minimap"]', route: '[data-testid="outside-route"]', turn: '[data-testid="outside-turn"]', speed: '[data-testid="outside-speed"]' }, bb = {};
+  const q2 = { race: '[data-testid="outside-race"]', back: '[data-testid="outside-back"]', mute: '[data-testid="outside-mute"]', found: '[data-testid="outside-job"]', mini: '[data-testid="outside-minimap"]', route: '[data-testid="outside-route"]', turn: '[data-testid="outside-turn"]', speed: '[data-testid="outside-speed"]' }, bb = {};
   for (const [k, q] of Object.entries(q2)) { const l = p.locator(q).first(); if (await l.count() && await l.isVisible()) bb[k] = await l.boundingBox(); }
   const nm = Object.keys(bb), bad = []; for (let i = 0; i < nm.length; i++) for (let j = i + 1; j < nm.length; j++) { const a = bb[nm[i]], c = bb[nm[j]]; if (a.x < c.x + c.width && a.x + a.width > c.x && a.y < c.y + c.height && a.y + a.height > c.y) bad.push(`${nm[i]}/${nm[j]}`); }
   must(bb.race && !bad.length, `${tag} race HUD overlaps nothing (${nm.join(',')}) ${bad.join(' ')}`);
@@ -307,14 +308,14 @@ async function phoneMap(p, shot) {
   await p.locator('[data-testid="outside-map-close"]').tap(); await p.waitForTimeout(500);
   must(!(await p.locator('[data-testid="outside-map"]').count()), '390 map closes');
   { await p.waitForTimeout(600); await shot('9-phone-routed');
-    const q2 = { route: '[data-testid="outside-route"]', turn: '[data-testid="outside-turn"]', speed: '[data-testid="outside-speed"]', mini: '[data-testid="outside-minimap"]', back: '[data-testid="outside-back"]', mute: '[data-testid="outside-mute"]', found: '[data-testid="outside-found"]', gear: '.gfx-gear', carbtn: '.outside-carbtn', padL: '.outside-pad-l', padR: '.outside-pad-r' }, bb = {};
+    const q2 = { route: '[data-testid="outside-route"]', turn: '[data-testid="outside-turn"]', speed: '[data-testid="outside-speed"]', mini: '[data-testid="outside-minimap"]', back: '[data-testid="outside-back"]', mute: '[data-testid="outside-mute"]', found: '[data-testid="outside-job"]', gear: '.gfx-gear', carbtn: '.outside-carbtn', padL: '.outside-pad-l', padR: '.outside-pad-r' }, bb = {};
     for (const [k, q] of Object.entries(q2)) { const l = p.locator(q).first(); if (await l.count() && await l.isVisible()) bb[k] = await l.boundingBox(); }
     const nm = Object.keys(bb), bad2 = []; for (let i = 0; i < nm.length; i++) for (let j = i + 1; j < nm.length; j++) { const a = bb[nm[i]], c = bb[nm[j]]; if (a.x < c.x + c.width && a.x + a.width > c.x && a.y < c.y + c.height && a.y + a.height > c.y) bad2.push(nm[i] + '/' + nm[j]); }
     must(bb.route && bb.turn && bb.speed && !bad2.length, '390 no HUD overlaps while routed (' + nm.join(',') + ') ' + bad2.join(' '));
     const cb = await chevBad(p); must(cb.bad === 0, `390 no chevron behind the car or under the camera on the phone route (${cb.n} drawn)`); }
   await p.evaluate(() => { const o = window.__outside, s = o.state; o.setWaypoint(0, 0, 1); s.x = -92; s.z = -28.3; s.h = -Math.PI / 2; s.vx = s.vz = 0; });
   await p.locator('[data-testid="outside-open"]').waitFor({ timeout: 4000 }); await p.waitForTimeout(800); await shot('10-phone-route');
-  const sel = { back: '[data-testid="outside-back"]', mute: '[data-testid="outside-mute"]', gear: '.gfx-gear', minimap: '[data-testid="outside-minimap"]', route: '[data-testid="outside-route"]', speed: '[data-testid="outside-speed"]', found: '[data-testid="outside-found"]', card: '[data-testid="outside-open"]', carbtn: '.outside-carbtn', padL: '.outside-pad-l', padR: '.outside-pad-r', ask: '#ask-pill-root, #ask-wrap' };
+  const sel = { back: '[data-testid="outside-back"]', mute: '[data-testid="outside-mute"]', gear: '.gfx-gear', minimap: '[data-testid="outside-minimap"]', route: '[data-testid="outside-route"]', speed: '[data-testid="outside-speed"]', found: '[data-testid="outside-job"]', card: '[data-testid="outside-open"]', carbtn: '.outside-carbtn', padL: '.outside-pad-l', padR: '.outside-pad-r', ask: '#ask-pill-root, #ask-wrap' };
   const bx = {}; for (const [k, q] of Object.entries(sel)) { const l = p.locator(q).first(); if (await l.count() && await l.isVisible()) bx[k] = await l.boundingBox(); }
   const names = Object.keys(bx), hit = (a, c) => a.x < c.x + c.width && a.x + a.width > c.x && a.y < c.y + c.height && a.y + a.height > c.y, bad = [];
   for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) if (hit(bx[names[i]], bx[names[j]])) bad.push(names[i] + '/' + names[j]);
@@ -351,7 +352,7 @@ async function placeChecks(p, tag, touch, withHome) {
   const ri = await p.evaluate(() => window.__outside.routeInfo()); must(ri.wp && ri.wp.d === 8 && ri.total > 20, `${tag} Garage button routes to the garage (${Math.round(ri.total)} m)`);
   if (touch) await p.locator('[data-testid="outside-map-close"]').tap(); else await p.keyboard.press('m');
   await p.evaluate(() => window.__outside.clearWaypoint()); await p.waitForTimeout(300);
-  const foundBefore = await p.locator('[data-testid="outside-found"]').textContent();
+  const foundBefore = await p.locator('[data-testid="outside-job"]').getAttribute('data-found');
   const stop = (id) => p.evaluate(([x, z]) => { const s = window.__outside.state; Object.assign(s, { x, z, h: Math.PI / 2, vx: 0, vz: 0 }); }, STOP[id]);
   const prompt = touch ? p.locator('[data-testid="outside-open"]') : p.locator('[data-testid="outside-prompt"]');
   const act = async () => { if (touch) await p.locator('[data-testid="outside-open"]').tap(); else await p.keyboard.press('e'); };
@@ -359,7 +360,7 @@ async function placeChecks(p, tag, touch, withHome) {
   for (const id of ['resume', 'post', 'ask', 'garage']) {
     await away(); await stop(id); await prompt.waitFor({ timeout: 3000 });
     const tx = await prompt.textContent(); must(VERB[id].test(tx) && !/[—:]/.test(tx), `${tag} ${id} prompt appears when stopped there: "${tx}"`);
-    must((await p.locator('[data-testid="outside-found"]').textContent()) === foundBefore, `${tag} ${id} does not change the projects counter`);
+    must((await p.locator('[data-testid="outside-job"]').getAttribute('data-found')) === foundBefore, `${tag} ${id} does not change the projects counter`);
     if (id === 'resume') await shotRef.fn?.('place-prompt');
     if (id === 'resume' || id === 'post') {
       await act(); await p.locator('[data-testid="outside-panel"]').waitFor({ timeout: 3000 });
@@ -411,7 +412,7 @@ async function playChecks(p, tag, touch, shot) {
   const tt = await p.locator('[data-testid="outside-toast"]').textContent().catch(() => '');
   must(/^Stunt \d\.\d s/.test(tt), `${tag} stunt toast shows "${tt}"`);
   must(await p.evaluate(() => !!document.querySelector('[data-testid="outside"]').dataset.best && +document.querySelector('[data-testid="outside"]').dataset.best > 0), `${tag} best airtime kept`);
-  if (touch) { const bxs = {}; for (const [k, q] of Object.entries({ toast: '[data-testid="outside-toast"]', speed: '[data-testid="outside-speed"]', found: '[data-testid="outside-found"]', minimap: '[data-testid="outside-minimap"]', back: '[data-testid="outside-back"]', route: '[data-testid="outside-route"]', gear: '.gfx-gear' })) { const l = p.locator(q).first(); if (await l.count() && await l.isVisible()) bxs[k] = await l.boundingBox(); }
+  if (touch) { const bxs = {}; for (const [k, q] of Object.entries({ toast: '[data-testid="outside-toast"]', speed: '[data-testid="outside-speed"]', found: '[data-testid="outside-job"]', minimap: '[data-testid="outside-minimap"]', back: '[data-testid="outside-back"]', route: '[data-testid="outside-route"]', gear: '.gfx-gear' })) { const l = p.locator(q).first(); if (await l.count() && await l.isVisible()) bxs[k] = await l.boundingBox(); }
     const n = Object.keys(bxs), bad = []; for (let i = 0; i < n.length; i++) for (let j = i + 1; j < n.length; j++) { const u = bxs[n[i]], v = bxs[n[j]]; if (u.x < v.x + v.width && u.x + u.width > v.x && u.y < v.y + v.height && u.y + u.height > v.y) bad.push(n[i] + '/' + n[j]); }
     must(bxs.toast && !bad.length, `${tag} no HUD overlaps with the stunt toast (${n.join(',')}) ${bad.join(' ')}`); await shot('p2-toast'); }
   await hold(false);
@@ -576,10 +577,136 @@ async function p2Checks(p, tag) {
 }
 async function noFlagChecks() {
   const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }), p = await ctx.newPage();
-  await p.addInitScript(() => { try { localStorage.setItem('v3:surface-override', 'scan'); localStorage.setItem('v3:seen-intro', '1'); sessionStorage.setItem('v3:arrival-seen', '1'); } catch {} });
+  await p.addInitScript(() => { try { localStorage.setItem('v3:surface-override', 'scan'); localStorage.setItem('v3:seen-intro', '1'); localStorage.setItem('v3:outside-intro-seen', '1'); sessionStorage.setItem('v3:arrival-seen', '1'); } catch {} });
   await toRoom(p); await stepOut(p);
   const ex = await p.evaluate(() => { const o = window.__outside; return { flag: window.__OUTSIDE_TEST__, hooks: ['hideTraffic', 'rigPedHit', 'ownCar', 'actorRef', 'blocked', 'gatherPeds', 'agePropsForTest', 'honkCount', 'putTraffic', 'trafficInfo', 'carjackToast'].filter((k) => o[k] !== undefined), real: typeof o.carAction === 'function' && typeof o.stats === 'function' }; });
   must(ex.flag === undefined && ex.hooks.length === 0 && ex.real, `no test flag: the scene exposes none of the test hooks (found: ${ex.hooks.join(',') || 'none'}; real API present ${ex.real})`);
+  await ctx.close();
+}
+// Round C: the intro fly-over and the job chain. A fresh context with no intro flag, so the first step out plays the fly-over.
+const MSHOT = process.env.MSHOT || 'C:/dev/projects/portfolio-room-worktrees/pf-missions/tmp-shots/c';
+async function missionChecks(touch) {
+  const tag = touch ? 'jobs-390' : 'jobs-1440';
+  fs.mkdirSync(MSHOT, { recursive: true });
+  const ctx = await b.newContext({ viewport: touch ? { width: 390, height: 844 } : { width: 1440, height: 900 }, deviceScaleFactor: touch ? 2 : 1, hasTouch: touch, isMobile: touch });
+  const p = await ctx.newPage(), errors = []; p.on('pageerror', (e) => errors.push(e.message));
+  await p.addInitScript(() => { try { localStorage.setItem('v3:surface-override', 'scan'); localStorage.setItem('v3:seen-intro', '1'); sessionStorage.setItem('v3:arrival-seen', '1'); } catch {} });
+  await p.addInitScript(TEST_FLAG);
+  const shot = (n) => p.screenshot({ path: `${MSHOT}/${touch ? 'phone-' : ''}${n}.png` });
+  const job = p.locator('[data-testid="outside-job"]'), fly = p.locator('[data-testid="outside-fly"]');
+  const jtxt = async () => (await job.textContent()).replace(/\s+/g, ' ').trim();
+  const found = () => job.getAttribute('data-found');
+  const goto = async () => { await p.goto(touch ? `${BASE}/room/?room=phone#/` : `${BASE}/room/#/`); };
+  const toOutside = async () => {
+    await p.locator('.workspace-marker[data-object="outside"]').evaluate((el) => el.click());
+    await p.locator('[data-testid="outside"]').waitFor({ timeout: 20000 }); await p.waitForTimeout(3200);
+  };
+  const step = async () => {
+    if (await p.locator('[data-testid="outside-intro"]').count()) {
+      if (touch) { if (await p.locator('[data-testid="outside-rotate-anyway"]').count()) await p.locator('[data-testid="outside-rotate-anyway"]').tap(); await p.locator('[data-testid="outside-intro-start"]').tap(); } else await p.keyboard.press('Enter');
+    } else await p.locator('[data-testid="outside-drive"]').click();
+    await p.waitForFunction(() => document.querySelector('[data-testid="outside"]')?.dataset.mode === 'drive', null, { timeout: 5000 });
+  };
+  const back = async () => { await p.locator('[data-testid="outside-back"]').click(); await p.waitForFunction(() => !document.querySelector('[data-testid="outside"]'), null, { timeout: 5000 }); await p.waitForTimeout(1800); };
+  const at = (x, z) => p.evaluate(([x, z]) => { const s = window.__outside.state; Object.assign(s, { x, z, vx: 0, vz: 0 }); }, [x, z]);
+  const wpd = () => p.evaluate(() => { const w = window.__outside.routeInfo().wp; return w ? w.d : null; });
+  await toRoom(p);
+  // 1. First visit: the fly-over plays.
+  await toOutside(); await step();
+  await fly.waitFor({ timeout: 2000 }); const t0 = Date.now();
+  must(await fly.isVisible() && await p.evaluate(() => localStorage.getItem('v3:outside-intro-seen') === '1'), `${tag} the fly-over plays on the first step out and the flag is saved`);
+  await p.waitForTimeout(250); await shot('intro-1-start');
+  const sb = await p.locator('[data-testid="outside-fly-skip"]').boundingBox();
+  must(sb && sb.width >= 44 && sb.height >= 40 && /^Skip$/.test((await p.locator('[data-testid="outside-fly-skip"]').textContent()).trim()), `${tag} a Skip button is shown (${sb && Math.round(sb.width)}x${sb && Math.round(sb.height)})`);
+  const w0 = await p.evaluate(() => ({ x: window.__outside.walker.x, z: window.__outside.walker.z }));
+  await p.waitForTimeout(2600); await shot('intro-2-middle');
+  must(await fly.isVisible(), `${tag} still flying after ${Math.round((Date.now() - t0) / 1000)} s`);
+  const cam = await p.evaluate(() => window.__outside.navDebug().cam);
+  must(Math.hypot(cam.x - w0.x, cam.z - w0.z) > 30, `${tag} the camera is far from the player mid fly-over (${Math.round(Math.hypot(cam.x - w0.x, cam.z - w0.z))} m)`);
+  await p.waitForTimeout(2500); await shot('intro-3-end');
+  await fly.waitFor({ state: 'detached', timeout: 4000 });
+  const dt = (Date.now() - t0) / 1000; must(dt > 5 && dt < 8.5, `${tag} the fly-over ends by itself after about 6 s (${dt.toFixed(1)} s)`);
+  const w1 = await p.evaluate(() => ({ x: window.__outside.walker.x, z: window.__outside.walker.z }));
+  must(Math.hypot(w1.x - w0.x, w1.z - w0.z) < 0.2, `${tag} the player did not move during the fly-over`);
+  // 2. The first job.
+  await p.waitForTimeout(1200);
+  must(/Job 1 of 6/.test(await jtxt()) && /Get in the car/.test(await jtxt()) && !/[—:]/.test(await jtxt()), `${tag} the card says "${await jtxt()}"`);
+  must(await p.locator('[data-testid="outside-found"]').count() === 0, `${tag} the old "Projects found" pill is gone`);
+  await shot('job-1-get-in-car');
+  if (touch) await p.locator('[data-testid="outside-car"]').tap(); else await p.keyboard.press('f');
+  await p.waitForFunction(() => !window.__outside.ride().onFoot, null, { timeout: 8000 });
+  await p.waitForTimeout(500);
+  must(/Job 2 of 6 · Drive to /.test(await jtxt()), `${tag} getting in completes job 1 and starts job 2: "${await jtxt()}"`);
+  must(await wpd() === 0, `${tag} the route is set to the first district`);
+  must(/\d+ m/.test(await p.locator('[data-testid="outside-job-dist"]').textContent()), `${tag} the card shows a live distance: ${await p.locator('[data-testid="outside-job-dist"]').textContent()}`);
+  await p.evaluate(() => window.__outside.hideTraffic(true));
+  await p.evaluate(() => { const s = window.__outside.state; Object.assign(s, { x: -31, z: 29.5, h: -Math.PI / 2, vx: 0, vz: 0 }); }); await p.waitForTimeout(600);
+  if (!touch) { await p.keyboard.down('ArrowUp'); await p.waitForTimeout(1200); await p.keyboard.up('ArrowUp'); }
+  await p.waitForTimeout(300); await shot('job-2-mid-drive');
+  // 3. Arrival at the first district finishes its job.
+  const D = DISTRICTS;
+  await at(D[0].tx, D[0].tz); await p.locator('[data-testid="outside-banner"]').waitFor({ timeout: 3000 });
+  must(/Job done/.test(await p.locator('[data-testid="outside-banner"]').textContent()) && (await p.locator('[data-testid="outside-banner"]').textContent()).length > 12, `${tag} arrival banner: ${await p.locator('[data-testid="outside-banner"]').textContent()}`);
+  await p.waitForTimeout(300);
+  const dc = await p.evaluate(() => window.__outside.audio.debug().finishes);
+  must(dc >= 1, `${tag} the arrival sound played (${dc})`);
+  const prompt = p.locator(touch ? '[data-testid="outside-open"]' : '[data-testid="outside-prompt"]');
+  must(await prompt.isVisible(), `${tag} the open-project prompt is offered right away: ${await prompt.textContent()}`);
+  must(await found() === '1' && /Job 3 of 6/.test(await jtxt()) && await wpd() === 1, `${tag} job 2 is done, job 3 is next and routed (${await jtxt()})`);
+  must(/Next:/.test(await p.locator('[data-testid="outside-toast"]').textContent()), `${tag} toast: ${await p.locator('[data-testid="outside-toast"]').textContent()}`);
+  await shot('job-3-arrival');
+  if (touch) { // the card, banner and prompt must not cover the minimap, the route pill or each other
+    const sel = { job: '[data-testid="outside-job"]', banner: '[data-testid="outside-banner"]', prompt: '[data-testid="outside-open"]', mini: '[data-testid="outside-minimap"]', route: '[data-testid="outside-route"]', back: '[data-testid="outside-back"]', mute: '[data-testid="outside-mute"]', pad: '.outside-pad-l', padr: '.outside-pad-r' }, bb = {};
+    for (const [k, q] of Object.entries(sel)) { const l = p.locator(q).first(); if (await l.count() && await l.isVisible()) bb[k] = await l.boundingBox(); }
+    const nm = Object.keys(bb), bad = []; for (let i = 0; i < nm.length; i++) for (let j = i + 1; j < nm.length; j++) { const a = bb[nm[i]], c = bb[nm[j]]; if (a.x < c.x + c.width && a.x + a.width > c.x && a.y < c.y + c.height && a.y + a.height > c.y) bad.push(`${nm[i]}/${nm[j]}`); }
+    must(bb.job && bb.banner && !bad.length && bb.job.x + bb.job.width <= 390, `${tag} the job card fits and covers nothing (${nm.join(',')}) ${bad.join(' ')}`);
+  }
+  // 4. Progress survives a reload.
+  must(await p.evaluate(() => JSON.parse(localStorage.getItem('v3:outside-jobs')).done.join(',') === '0'), `${tag} progress is saved`);
+  await p.reload(); await toRoom(p); await toOutside(); await step();
+  must(!(await fly.count()), `${tag} no fly-over after a reload`);
+  await p.waitForTimeout(800);
+  must(await found() === '1' && /Job 3 of 6/.test(await jtxt()), `${tag} after a reload the card continues at "${await jtxt()}"`);
+  // 5. Out of order: district 3 first, then 1, then the rest.
+  await p.evaluate(() => { const o = window.__outside; o.hideTraffic(true); if (o.ride().onFoot) o.ownCar(); });
+  await p.waitForTimeout(400);
+  await at(D[3].cx, D[3].cz); await p.waitForTimeout(500);
+  must(await found() === '2' && /Job 3 of 6/.test(await jtxt()), `${tag} reaching district 3 early counts, job 3 stays open (${await jtxt()})`);
+  await at(D[1].cx, D[1].cz); await p.waitForTimeout(500);
+  must(await found() === '3' && /Job 4 of 6/.test(await jtxt()), `${tag} then district 1: the chain skips done jobs (${await jtxt()})`);
+  await p.waitForTimeout(3300);
+  await at(D[2].cx, D[2].cz); await p.waitForTimeout(500); await at(D[4].cx, D[4].cz); await p.waitForTimeout(600);
+  must(await found() === '5' && /All jobs done/.test(await jtxt()) && /Race the lap\. Drive to the start arch and (press R|tap Race)/.test(await jtxt()), `${tag} all done: "${await jtxt()}"`);
+  must(await p.evaluate(() => window.__outside.routeInfo().wp === null), `${tag} no route is forced after the last job`);
+  await p.waitForTimeout(3300); await p.evaluate(() => window.__outside.state.vx = 0); await at(-10, 29.5); await p.waitForTimeout(400); await shot('job-all-done');
+  // 6. The race is still there and still optional.
+  await p.evaluate(([x, z]) => { const s = window.__outside.state; Object.assign(s, { x, z, h: Math.PI / 2, vx: 0, vz: 0, y: 0 }); }, [RACE.start.x, RACE.start.z]);
+  await p.waitForTimeout(500);
+  if (touch) await p.locator('[data-testid="outside-race-start"]').tap(); else await p.keyboard.press('r');
+  await p.locator('[data-testid="outside-race"]').waitFor({ timeout: 3000 });
+  must(!(await job.count()), `${tag} the race starts, and the job card steps aside while it runs`);
+  if (touch) await p.locator('[data-testid="outside-race-quit"]').tap(); else await p.keyboard.press('Escape');
+  await p.waitForTimeout(400);
+  must(await job.count() === 1 && /All jobs done/.test(await jtxt()), `${tag} the card is back after the race`);
+  // 7. Jump still works from the map, and Reset jobs starts over.
+  await p.locator('[data-testid="outside-minimap"]').click(); await p.locator('[data-testid="outside-map"]').waitFor();
+  await p.locator('[data-testid="map-jump-2"]').scrollIntoViewIfNeeded(); await p.locator('[data-testid="map-jump-2"]').click(); await p.waitForTimeout(700);
+  const sj = await p.evaluate(() => window.__outside.state); must(Math.hypot(sj.x - D[2].tx, sj.z - D[2].tz) < 4, `${tag} Jump still works after the jobs`);
+  await p.locator('[data-testid="outside-minimap"]').click(); await p.locator('[data-testid="outside-map"]').waitFor();
+  await p.locator('[data-testid="outside-reset-jobs"]').scrollIntoViewIfNeeded(); await p.locator('[data-testid="outside-reset-jobs"]').click();
+  await p.locator('[data-testid="outside-map-close"]').click(); await p.waitForTimeout(500);
+  must(await found() === '0' && /Job 2 of 6/.test(await jtxt()), `${tag} Reset jobs starts the chain again (${await jtxt()})`);
+  // 8. A second visit has no fly-over. With the flag cleared it plays again, and any key skips it.
+  await back(); await toOutside(); await step(); await p.waitForTimeout(400);
+  must(!(await fly.count()), `${tag} a second visit has no fly-over`);
+  await back(); await p.evaluate(() => localStorage.removeItem('v3:outside-intro-seen')); await toOutside(); await step();
+  await fly.waitFor({ timeout: 2000 }); await p.waitForTimeout(600);
+  if (touch) await p.locator('[data-testid="outside-fly-skip"]').tap(); else await p.keyboard.press('ArrowUp');
+  await p.waitForTimeout(400);
+  must(!(await fly.count()), `${tag} ${touch ? 'tapping Skip' : 'a key'} ends the fly-over`);
+  const wk = await p.evaluate(() => window.__outside.walker.sp); must(wk < 0.3, `${tag} the skipping key did not walk the player`);
+  if (!touch) { await back(); await p.evaluate(() => localStorage.removeItem('v3:outside-intro-seen')); await toOutside(); await step(); await fly.waitFor({ timeout: 2000 }); await p.waitForTimeout(500); await p.locator('[data-testid="outside-fly-skip"]').click(); await p.waitForTimeout(300); must(!(await fly.count()), `${tag} the Skip button ends the fly-over`); }
+  must(!errors.length, `${tag} no page errors ${errors.slice(0, 2)}`);
   await ctx.close();
 }
 // The character round. These run in the real page with the real keys or buttons.
@@ -604,7 +731,7 @@ async function footChecks(p, tag, touch, quality, shot, charReq) {
   const put = (x, z, h) => p.evaluate(([x, z, h]) => { const o = window.__outside; Object.assign(o.walker, { x, z, h, vx: 0, vz: 0, sp: 0 }); o.cam.yaw = h; o.cam.idle = 9; }, [x, z, h]);
   await p.evaluate(() => window.__outside.hideTraffic(true));
   await put(-100, 29.5, Math.PI / 2); await p.waitForTimeout(200);
-  const f0 = await p.locator('[data-testid="outside-found"]').textContent(); console.log('INFO found at start', f0);
+  const f0 = await p.locator('[data-testid="outside-job"]').getAttribute('data-found'); console.log('INFO found at start', f0);
   // Walk speed 1.6 m/s and run 4.5 m/s, each within 10 %, measured over 1.5 s after a 0.6 s ramp.
   const speedOf = async (fy, shiftKey) => { if (shiftKey) await p.keyboard.down('Shift'); await key(true, fy); await p.waitForTimeout(600); const a = await pos(), t0 = Date.now(); await p.waitForTimeout(1500); const b = await pos(), clip = (await cinfo(p)).player.clip; const v = Math.hypot(b.x - a.x, b.z - a.z) / ((Date.now() - t0) / 1000); await key(false); if (shiftKey) await p.keyboard.up('Shift'); return { v, clip }; };
   const au = () => p.evaluate(() => window.__outside.audio.debug()), a0 = await au();
@@ -662,7 +789,7 @@ async function footChecks(p, tag, touch, quality, shot, charReq) {
   for (const d of [5, 3.5]) { await beside(d); await p.waitForTimeout(350); const shown = await p.locator('[data-testid="outside-car"]').count(); const did = await p.evaluate(() => window.__outside.carAction());
     must(!shown && !did && (await ride(p)).onFoot, `${tag} F does nothing and no prompt shows ${d} m from a car`); }
   await beside(2.6); await p.waitForTimeout(400);
-  console.log('INFO found after route', await p.locator('[data-testid="outside-found"]').textContent());
+  console.log('INFO found after route', await p.locator('[data-testid="outside-job"]').getAttribute('data-found'));
   must(await p.locator('[data-testid="outside-car"]').isVisible() && /get in/i.test(await p.locator('[data-testid="outside-car"]').textContent()), `${tag} a car prompt shows within 3 m: ${await p.locator('[data-testid="outside-car"]').textContent()}`);
   const t0e = Date.now(); await carKey(p, touch);
   let sawInteract = false; for (let n = 0; n < 40 && (await ride(p)).onFoot; n++) { if ((await cinfo(p)).player.clip === 'Interact') sawInteract = true; await p.waitForTimeout(50); }
@@ -740,7 +867,7 @@ async function carjackChecks(p, tag, touch, shot) {
 async function landscape(tag, w, h) {
   const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
   const p = await ctx.newPage(), errors = []; p.on('pageerror', (e) => errors.push(e.message));
-  await p.addInitScript(() => { try { localStorage.setItem('v3:surface-override', 'scan'); localStorage.setItem('v3:seen-intro', '1'); sessionStorage.setItem('v3:arrival-seen', '1'); } catch {} });
+  await p.addInitScript(() => { try { localStorage.setItem('v3:surface-override', 'scan'); localStorage.setItem('v3:seen-intro', '1'); localStorage.setItem('v3:outside-intro-seen', '1'); sessionStorage.setItem('v3:arrival-seen', '1'); } catch {} });
   await p.addInitScript(TEST_FLAG);
   await p.goto(`${BASE}/room/?room=phone#/`);
   await p.locator('[data-testid="room-overview"]').waitFor({ timeout: 90000 });
@@ -756,7 +883,7 @@ async function landscape(tag, w, h) {
   await p.locator('[data-testid="outside-intro-start"]').tap(); await p.waitForTimeout(300);
   await p.waitForFunction(() => { const r = window.__outside.ride(); return r.ready || r.error; }, null, { timeout: 30000 });
   await p.evaluate(() => window.__outside.hideTraffic(true));
-  const SEL = { back: '[data-testid="outside-back"]', mute: '[data-testid="outside-mute"]', gear: '.gfx-gear', minimap: '[data-testid="outside-minimap"]', route: '[data-testid="outside-route"]', turn: '[data-testid="outside-turn"]', found: '[data-testid="outside-found"]', speed: '[data-testid="outside-speed"]', toast: '[data-testid="outside-toast"]', taken: '[data-testid="outside-taken"]', open: '[data-testid="outside-open"]', carbtn: '.outside-carbtn', stick: '[data-testid="outside-stick"]', padL: '.outside-pad-l', padR: '.outside-pad-r', hb: '[data-testid="outside-hb"]', ask: '#ask-pill-root, #ask-wrap' };
+  const SEL = { back: '[data-testid="outside-back"]', mute: '[data-testid="outside-mute"]', gear: '.gfx-gear', minimap: '[data-testid="outside-minimap"]', route: '[data-testid="outside-route"]', turn: '[data-testid="outside-turn"]', found: '[data-testid="outside-job"]', speed: '[data-testid="outside-speed"]', toast: '[data-testid="outside-toast"]', taken: '[data-testid="outside-taken"]', open: '[data-testid="outside-open"]', carbtn: '.outside-carbtn', stick: '[data-testid="outside-stick"]', padL: '.outside-pad-l', padR: '.outside-pad-r', hb: '[data-testid="outside-hb"]', ask: '#ask-pill-root, #ask-wrap' };
   const BTN = ['back', 'mute', 'gear', 'minimap', 'open', 'carbtn', 'stick', 'hb'];
   const audit = async (what) => {
     const bx = {}; for (const [k, q] of Object.entries(SEL)) { const l = p.locator(q).first(); if (await l.count() && await l.isVisible()) bx[k] = await l.boundingBox(); }
@@ -827,7 +954,7 @@ async function muteChecks(p, tag) {
 async function run(tag, { w, h, touch, quality }) {
   const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: touch ? 2 : 1, hasTouch: touch, isMobile: touch });
   const p = await ctx.newPage(); const errors = [], charReq = []; p.on('pageerror', (e) => errors.push(e.message)); p.on('request', (r) => { if (r.url().includes('/outside/chars/')) charReq.push(r.url()); });
-  await p.addInitScript((q) => { try { localStorage.setItem('v3:surface-override', 'scan'); localStorage.setItem('v3:seen-intro', '1'); sessionStorage.setItem('v3:arrival-seen', '1'); if (q) localStorage.setItem('v3:quality', q); } catch {} }, quality || null);
+  await p.addInitScript((q) => { try { localStorage.setItem('v3:surface-override', 'scan'); localStorage.setItem('v3:seen-intro', '1'); localStorage.setItem('v3:outside-intro-seen', '1'); sessionStorage.setItem('v3:arrival-seen', '1'); if (q) localStorage.setItem('v3:quality', q); } catch {} }, quality || null);
   await p.addInitScript(AC_HOOK);
   await p.addInitScript(TEST_FLAG);
   await p.addInitScript((d) => { window.__DIST = d; }, DISTRICTS.map((d) => [d.cx, d.cz]));
@@ -879,7 +1006,7 @@ async function run(tag, { w, h, touch, quality }) {
   await footChecks(p, tag, touch, quality, shot, charReq);
   const x0 = await p.evaluate(() => window.__outside.state.x);
   if (touch) await p.locator('[aria-label="Go"]').dispatchEvent('pointerdown', { pointerId: 1, pointerType: 'touch' }); else await p.keyboard.down('ArrowUp');
-  must(/found 0\/5/i.test(await p.locator('[data-testid="outside-found"]').textContent()), `${tag} counter starts at 0/5`);
+  must((await p.locator('[data-testid="outside-job"]').getAttribute('data-found')) === '0', `${tag} counter starts at 0/5`);
   await p.waitForTimeout(3000);
   must(!(await p.locator('[data-testid="outside-prompt"], [data-testid="outside-open"], [data-testid="outside-panel"]').count()), `${tag} nothing pops up while driving past signs`);
   const x1 = await p.evaluate(() => window.__outside.state.x);
@@ -954,7 +1081,9 @@ async function run(tag, { w, h, touch, quality }) {
 if (!process.env.ONLY || process.env.ONLY.split(',').includes('1440')) await homeAudio();
 if (!process.env.ONLY || process.env.ONLY.split(',').includes('1440')) await noFlagChecks();
 if (!process.env.ONLY || process.env.ONLY.split(',').includes('1440')) await run('1440', { w: 1440, h: 900 });
+if (!process.env.ONLY || process.env.ONLY.split(',').includes('1440')) await missionChecks(false);
 if (!process.env.ONLY || process.env.ONLY.split(',').includes('390')) await run('390', { w: 390, h: 844, touch: true });
+if (!process.env.ONLY || process.env.ONLY.split(',').includes('390')) await missionChecks(true);
 if (!process.env.ONLY || process.env.ONLY.split(',').includes('high')) await run('high', { w: 1440, h: 900, quality: 'high' });
 if (!process.env.ONLY || process.env.ONLY.split(',').includes('medium')) await run('medium', { w: 1440, h: 900, quality: 'medium' });
 if (!process.env.ONLY || process.env.ONLY.split(',').includes('low')) await run('low', { w: 1440, h: 900, quality: 'low' });

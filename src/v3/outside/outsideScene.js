@@ -155,7 +155,7 @@ function buildCar() {
   return { car, rig, spin, steer, tail, body };
 }
 
-export function createOutside({ canvas, level, signs, carColor, touch, onStunt, onNear, onMode, onSpeed, onRoute, onRide, onToast, onCarjack, onRace }) {
+export function createOutside({ canvas, level, signs, carColor, touch, onStunt, onNear, onMode, onSpeed, onRoute, onRide, onToast, onCarjack, onRace, onFly }) {
   let lv = level;
   const audio = createAudio();
   const TEST = typeof window !== 'undefined' && window.__OUTSIDE_TEST__ === true; // only the walkthrough sets this; production never exposes the test hooks
@@ -419,6 +419,8 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
   // Waypoint marker and the route ribbon (a glowing accent strip on the road surface).
   const marker = new THREE.Mesh(new THREE.OctahedronGeometry(1.3), new THREE.MeshBasicMaterial({ color: ACCENT, fog: false })); marker.visible = false; scene.add(marker);
   const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 46, 6), new THREE.MeshBasicMaterial({ color: ACCENT, fog: false, transparent: true, opacity: 0.85 })); pin.position.y = 23; pin.visible = false; scene.add(pin);
+  // Job marker: a small bobbing diamond above the player's own parked car while the first job is open.
+  const jobMark = new THREE.Mesh(new THREE.OctahedronGeometry(0.45), new THREE.MeshBasicMaterial({ color: ACCENT, fog: false })); jobMark.scale.y = 1.5; jobMark.visible = false; scene.add(jobMark);
   const CHEV_MAX = 90, CHEV_GAP = 8, chevGeo = new THREE.BufferGeometry();
   chevGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.7, -0.6, 0, -0.5, 0, 0, -0.1, 0, 0, 0.7, 0, 0, -0.1, 0.6, 0, -0.5], 3));
   const chev = new THREE.InstancedMesh(chevGeo, new THREE.MeshBasicMaterial({ color: '#fff1de', transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide }), CHEV_MAX);
@@ -557,6 +559,11 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
   // Orbit camera. On foot yaw is absolute; in the car it is an offset from the chase heading (ch). idle counts seconds since the last drag.
   const cam = { yaw: Math.PI / 2, pitch: 0.22, ch: 0, off: 0, poff: 0, idle: 9 };
   let shake = 0;
+  // Intro fly-over: about 6 s from high above the harbour, along Meridian Blvd, over Orchard Park, then it blends into the normal camera.
+  const FLY_S = 6, V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+  const flyPos = new THREE.CatmullRomCurve3([V3(-40, 105, -150), V3(-110, 50, -50), V3(-30, 28, -34), V3(50, 26, -30), V3(30, 40, 15), V3(-10, 22, 70)]);
+  const flyLook = new THREE.CatmullRomCurve3([V3(-20, 0, -90), V3(-70, 0, -22), V3(0, 0, -22), V3(70, 0, -22), V3(0, 0, 6), V3(-17, 1, 86)]);
+  let flyT = -1; const flyA = new THREE.Vector3(), flyB = new THREE.Vector3();
   let mode = 'walk', t0 = performance.now(), near = null, disposed = false, raf = 0, last = t0, speedShown = -1, frames = 0, ms = 0, spin = 0, rms = 0, roll = 0, fov = 60;
   let paused = false, wp = null, route = null, rt = 0, remShown = -1, pinned = -1, tick = 0;
   const camPos = new THREE.Vector3(S.x - 1, 26, ZE + 6), camLook = new THREE.Vector3(S.x + 2, 6, S.z - 1);
@@ -877,6 +884,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     carU.value.set(F.x, 0, F.z);
     audio.update({ sp: spd, top: CAR_TOP, throttle: input.go ? 1 : 0, slip: S.vx * -Math.cos(S.h) + S.vz * Math.sin(S.h), hb: !!input.hb, inCar: !onFoot, live: mode === 'drive' && !paused, rev: vf < -0.4 });
     if (onFoot && mode === 'drive' && !paused) audio.foot(actor, W.sp > 0.3);
+    if (jobMark.visible) { jobMark.position.set(veh.ownV.x, 4.2 + Math.sin(now / 280) * 0.35, veh.ownV.z); jobMark.rotation.y += dt * 2; }
     if (wp) { marker.rotation.y += dt * 1.6; marker.position.y = 4 + Math.sin(now / 400) * 0.4; ribTex.offset.x -= dt * 0.9; }
     if (mode === 'drive') {
       const k = 1 - Math.exp(-dt * 3.4), fx = Math.sin(F.h), fz = Math.cos(F.h), fspd = Math.hypot(F.vx, F.vz);
@@ -898,6 +906,11 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
         want.set(S.x - sy * dist, 3.1 + 2.2 * tall + fspd * 0.03 + cam.poff * 5 + Math.min(S.y * 0.3, 0.6), S.z - cy * dist);
         wantLook.set(S.x + fx * (5 + 3 * tall) + Math.cos(S.h) * S.steer * 2.2, 1.0, S.z + fz * (5 + 3 * tall) - Math.sin(S.h) * S.steer * 2.2);
         const kk = snapCam ? 1 : 1 - Math.exp(-dt * 7); camPos.lerp(want, kk); camLook.lerp(wantLook, Math.min(1, kk * 1.4)); tf = 60 + 6 * Math.min(1, fspd / CAR_TOP);
+      }
+      if (flyT >= 0) {
+        flyT += dt; const u = Math.min(1, flyT / FLY_S), e = u * u * (3 - 2 * u), w = Math.min(1, Math.max(0, (flyT - (FLY_S - 1.1)) / 1.1)), bl = w * w * (3 - 2 * w);
+        flyPos.getPoint(e, flyA); flyLook.getPoint(e, flyB); camPos.lerpVectors(flyA, camPos, bl); camLook.lerpVectors(flyB, camLook, bl); tf = 60;
+        if (flyT >= FLY_S) { flyT = -1; onFly?.(); }
       }
       snapCam = false;
       fov += (tf - fov) * Math.min(1, dt * 3);
@@ -996,7 +1009,10 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     drive() { audio.start(); if (mode === 'drive') return; mode = 'drive'; onMode('drive'); if (!actor) enterCar(veh.ownV); },
     // F, or the on-screen button: get in, get out, or take over a traffic car.
     carAction,
-    audio: { debug: () => audio.debug(), setMuted: (m) => audio.setMuted(m), muted: () => audio.muted(), start: () => audio.start() },
+    startFly() { flyT = 0; Object.keys(input).forEach((k) => { input[k] = 0; }); },
+    endFly() { if (flyT >= 0) { flyT = -1; onFly?.(); } },
+    setCarMarker(on) { jobMark.visible = !!on; },
+    audio: { finish: () => audio.finish(), check: () => audio.check(), debug: () => audio.debug(), setMuted: (m) => audio.setMuted(m), muted: () => audio.muted(), start: () => audio.start() },
     fxInfo() { return { marks: MARKS, puffs: PUFFS, marksLaid: mk.n, puffsLive: pf.live }; },
     setPaused(v) { paused = !!v; if (paused) Object.keys(input).forEach((k) => { input[k] = 0; }); },
     setWaypoint, clearWaypoint, jumpTo,
