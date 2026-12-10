@@ -152,6 +152,7 @@ export default function Outside({ onExit }) {
   // The phone needs a live drive, no race, and nothing else open. It pauses the game while it is up.
   phoneOk.current = mode === 'drive' && !race.active && !mapOpen && !panel && !intro && !askOpen && !rotate && !raceDone;
   useEffect(() => { if (!phoneOk.current && phoneOpen && (race.active || mode !== 'drive')) setPhoneOpen(false); }, [race.active, mode, phoneOpen]);
+  useEffect(() => { if (!phoneOpen) return undefined; document.body.dataset.outsidePhone = '1'; return () => { delete document.body.dataset.outsidePhone; }; }, [phoneOpen]);
   useEffect(() => () => shotsRef.current.forEach((x) => URL.revokeObjectURL(x.url)), []);
   useEffect(() => {
     const mq = window.matchMedia?.('(orientation: portrait)'); if (!mq) return undefined;
@@ -452,6 +453,7 @@ export default function Outside({ onExit }) {
 
 const CSS = `
 body[data-outside] .escape-link { display:none !important; }
+body[data-outside-phone] .gfx-gear, body[data-outside-phone] #ask-wrap { visibility:hidden !important; pointer-events:none !important; }
 @media (pointer:coarse) { body[data-outside] #ask-wrap:not(.morph) { visibility:hidden; pointer-events:none; } }
 .outside-root { position:fixed; inset:0; z-index:calc(var(--z-panel) + 3); background:#000; color:var(--bone,#e8dcc0); font-family:var(--font-display, system-ui, sans-serif); touch-action:none; user-select:none; -webkit-user-select:none; }
 .outside-canvas { position:absolute; inset:0; width:100%; height:100%; display:block; cursor:grab; }

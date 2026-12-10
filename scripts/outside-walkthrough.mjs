@@ -494,7 +494,7 @@ async function phoneLandscape(p, tag, w, h) {
   const bb = await p.locator('[data-testid="outside-phone"] .phone-screen').boundingBox();
   must(bb.x >= 0 && bb.y >= 0 && bb.x + bb.width <= w + 0.5 && bb.y + bb.height <= h + 0.5 && bb.height > 300, `${tag} phone fits the screen (${Math.round(bb.width)}x${Math.round(bb.height)} at ${Math.round(bb.x)},${Math.round(bb.y)})`);
   const ex = await p.locator('[data-phone-stage-control="exit"]').boundingBox(); must(ex.height >= 43.5 && ex.y >= 0 && ex.x + ex.width <= w + 0.5, `${tag} phone exit button is reachable (${Math.round(ex.width)}x${Math.round(ex.height)})`);
-  await shotRef.fn?.('land-phone-open');
+  await p.screenshot({ path: `${OUT}/${tag}-land-phone-open.png` });
   await p.locator('[data-testid="phone-app-camera"]').tap(); await p.locator('[data-testid="camera-view"]').waitFor(); await p.waitForTimeout(800);
   await p.locator('[data-testid="camera-shutter"]').tap(); await p.waitForTimeout(500);
   await p.screenshot({ path: `${OUT}/${tag}-land-camera.png` });
