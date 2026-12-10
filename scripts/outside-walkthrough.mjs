@@ -441,25 +441,25 @@ async function feelChecks(p, tag, shot) {
   const lanes = await p.evaluate(({ XS, ZS, XE, ZE }) => {
     const o = window.__outside, s = o.state, out = [];
     const drive = (name, ax, az, h, len, off) => {
-      const fx = Math.sin(h), fz = Math.cos(h), rx = -fz, rz = fx; let imp = 0; o.hardHits(true);
+      const fx = Math.sin(h), fz = Math.cos(h), rx = -fz, rz = fx; let imp = 0; o.hardHits(true); const k0 = o.playStats().knocked, l0 = o.lampsDown();
       Object.assign(s, { x: ax + rx * off, z: az + rz * off, h, vx: fx * 12, vz: fz * 12, steer: 0, y: 0, vy: 0, air: false });
       o.simSteps(Math.ceil(len / 12 * 30), 1 / 30, () => { const al = (s.x - ax) * fx + (s.z - az) * fz; s.h = h; s.x = ax + rx * off + fx * al; s.z = az + rz * off + fz * al; s.vx = fx * 12; s.vz = fz * 12; imp = Math.max(imp, s.impact); });
-      out.push({ name, off, hard: o.hardHits(true), imp });
+      out.push({ name, off, hard: o.hardHits(true), imp, soft: (o.playStats().knocked - k0) + (o.lampsDown() - l0) });
     };
     for (const x of XS) for (const off of [-1.8, 1.8]) drive(`x=${x}`, x, -ZE + 6, 0, 2 * ZE - 12, off);
     for (const z of ZS) for (const off of [-1.8, 1.8]) drive(`z=${z}`, -XE + 6, z, Math.PI / 2, 2 * XE - 12, off);
     return out;
   }, { XS, ZS, XE, ZE });
-  const bad = lanes.filter((l) => l.hard > 0 || l.imp > 0.6);
-  must(lanes.length === 18 && bad.length === 0, `${tag} a straight cruise (12 m/s = 43 km/h) the length of each of the 9 roads, both lanes, has 0 hard collisions (${lanes.length} drives${bad.length ? ', hits: ' + bad.map((l) => l.name + '@' + l.off + ':' + l.hard + '/' + l.imp.toFixed(1)).join(' ') : ''})`);
+  const bad = lanes.filter((l) => l.hard > 0 || l.imp > 0.6 || l.soft > 0);
+  must(lanes.length === 18 && bad.length === 0, `${tag} a straight cruise (12 m/s = 43 km/h) the length of each of the 9 roads, both lanes, has 0 hard collisions and knocks over no prop or lamp (${lanes.length} drives${bad.length ? ', hits: ' + bad.map((l) => l.name + '@' + l.off + ':' + l.hard + '/' + l.imp.toFixed(1)).join(' ') : ''})`);
   // 45 degrees into the west face of a block at 60 km/h: it should scrape along the wall and keep more than half its speed.
   const w = await p.evaluate(() => {
-    const o = window.__outside, s = o.state, v0 = 60 / 3.6, h = Math.PI / 4; Object.assign(s, { x: -62, z: 8, h, vx: Math.sin(h) * v0, vz: Math.cos(h) * v0, steer: 0, y: 0, vy: 0, air: false }); o.hardHits(true);
+    const o = window.__outside, s = o.state, v0 = 60 / 3.6, h = Math.PI / 4; Object.assign(s, { x: -58, z: 8, h, vx: Math.sin(h) * v0, vz: Math.cos(h) * v0, steer: 0, y: 0, vy: 0, air: false }); o.hardHits(true); o.input.go = 1; // throttle held, so the car arrives at about 60 km/h
     let t = 0, hitT = -1, after = 0, away = 0, vPre = v0;
     o.simSteps(120, 1 / 60, () => { if (hitT < 0 && o.hardHits() > 0) hitT = t; if (hitT < 0) vPre = Math.hypot(s.vx, s.vz); if (hitT >= 0 && t - hitT > 0.2 && !after) after = Math.abs(s.vz); if (hitT >= 0) away = Math.max(away, -s.vx); t += 1 / 60; });
-    return { v0: vPre, v00: v0, hitT, along: after, ratio: after / vPre, away, hits: o.hardHits(true) };
+    return { v0: vPre, v00: v0, hitT, along: after, ratio: after / vPre, away, hits: o.hardHits(true), go: (o.input.go = 0) };
   });
-  must(w.hitT > 0 && w.ratio > 0.5 && w.away < 0.8, `${tag} 45 degree hit on a building wall at 60 km/h keeps ${(w.ratio * 100).toFixed(0)} % of its speed along the wall 0.2 s after contact (${w.along.toFixed(1)} of ${w.v0.toFixed(1)} m/s at contact; it left the line at ${w.v00.toFixed(1)}), rebound ${w.away.toFixed(2)} m/s`);
+  must(w.hitT > 0 && w.v0 > 15 && w.ratio > 0.5 && w.away < 0.8, `${tag} 45 degree hit on a building wall at 60 km/h keeps ${(w.ratio * 100).toFixed(0)} % of its speed along the wall 0.2 s after contact (${w.along.toFixed(1)} of ${w.v0.toFixed(1)} m/s at contact; it left the line at ${w.v00.toFixed(1)}), rebound ${w.away.toFixed(2)} m/s`);
   // Through a bin and a cone: knocked over, over 85 % of the speed kept.
   for (const type of ['bin', 'cone']) {
     const r = await p.evaluate((type) => {
