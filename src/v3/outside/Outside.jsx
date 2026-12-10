@@ -131,8 +131,8 @@ export default function Outside({ onExit }) {
     jobsRef.current = j; setJobs(j); saveJobs(j);
     const nx = nextJob(j); api.current?.audio.finish();
     if (doneLabel) { clearTimeout(bannerT.current); setBanner({ text: doneLabel, id: Date.now() }); bannerT.current = setTimeout(() => setBanner(null), 3200); }
-    showToast(nx ? `Next: ${nx.car ? 'Get in the car' : signs[nx.k]?.title}` : 'All jobs done');
-  }, [showToast, signs]);
+    if (!(touch && window.innerWidth <= 640)) showToast(nx ? `Next: ${nx.car ? 'Get in the car' : signs[nx.k]?.title}` : 'All jobs done'); // on a portrait phone the card already names the next job
+  }, [showToast, signs, touch]);
   const onNear = useCallback((s) => {
     setNear(s);
     if (!s || s.place) return;
@@ -497,7 +497,7 @@ body[data-outside] .escape-link { display:none !important; }
 .outside-card-line { margin:0 0 10px; font:400 14px/1.45 system-ui, sans-serif; }
 .outside-job { position:absolute; top:62px; left:12px; max-width:min(340px, calc(100vw - 200px)); padding:8px 14px; border-radius:14px; font-size:13px; background:rgba(13,16,17,.8); border:1px solid #FF5F1F; font-variant-numeric:tabular-nums; }
 .outside-job p { margin:0; }
-.outside-job-t { font-weight:600; line-height:1.3; }
+.outside-job-t { font-weight:600; line-height:1.3; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .outside-job-d { margin-top:2px !important; font-size:12px; color:#ffb067; line-height:1.3; }
 .outside-banner { position:absolute; left:50%; top:112px; transform:translateX(-50%); z-index:3; margin:0; padding:10px 22px; border-radius:16px; display:grid; gap:2px; justify-items:center; text-align:center; background:rgba(13,16,17,.9); border:1px solid #FF5F1F; pointer-events:none; max-width:calc(100vw - 32px); }
 .outside-banner span { font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:#ffb067; }

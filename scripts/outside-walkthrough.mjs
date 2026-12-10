@@ -653,12 +653,14 @@ async function missionChecks(touch) {
   const prompt = p.locator(touch ? '[data-testid="outside-open"]' : '[data-testid="outside-prompt"]');
   must(await prompt.isVisible(), `${tag} the open-project prompt is offered right away: ${await prompt.textContent()}`);
   must(await found() === '1' && /Job 3 of 6/.test(await jtxt()) && await wpd() === 1, `${tag} job 2 is done, job 3 is next and routed (${await jtxt()})`);
-  must(/Next:/.test(await p.locator('[data-testid="outside-toast"]').textContent()), `${tag} toast: ${await p.locator('[data-testid="outside-toast"]').textContent()}`);
+  if (touch) must(!(await p.locator('[data-testid="outside-toast"]').count()), `${tag} no Next toast stacks under the route pills on a portrait phone`);
+  else must(/Next:/.test(await p.locator('[data-testid="outside-toast"]').textContent()), `${tag} toast: ${await p.locator('[data-testid="outside-toast"]').textContent()}`);
   await shot('job-3-arrival');
   if (touch) { // the card, banner and prompt must not cover the minimap, the route pill or each other
     const sel = { job: '[data-testid="outside-job"]', banner: '[data-testid="outside-banner"]', prompt: '[data-testid="outside-open"]', mini: '[data-testid="outside-minimap"]', route: '[data-testid="outside-route"]', back: '[data-testid="outside-back"]', mute: '[data-testid="outside-mute"]', pad: '.outside-pad-l', padr: '.outside-pad-r' }, bb = {};
     for (const [k, q] of Object.entries(sel)) { const l = p.locator(q).first(); if (await l.count() && await l.isVisible()) bb[k] = await l.boundingBox(); }
     const nm = Object.keys(bb), bad = []; for (let i = 0; i < nm.length; i++) for (let j = i + 1; j < nm.length; j++) { const a = bb[nm[i]], c = bb[nm[j]]; if (a.x < c.x + c.width && a.x + a.width > c.x && a.y < c.y + c.height && a.y + a.height > c.y) bad.push(`${nm[i]}/${nm[j]}`); }
+    must(bb.job && bb.job.height < 60 && bb.job.y + bb.job.height < bb.prompt.y, `${tag} the card is two lines at most and sits above the open button (${bb.job && Math.round(bb.job.height)} px)`);
     must(bb.job && bb.banner && !bad.length && bb.job.x + bb.job.width <= 390, `${tag} the job card fits and covers nothing (${nm.join(',')}) ${bad.join(' ')}`);
   }
   // 4. Progress survives a reload.
