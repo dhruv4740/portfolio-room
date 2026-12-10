@@ -1029,6 +1029,7 @@ async function run(tag, { w, h, touch, quality }) {
   await shot('3-driving');
   // Frame time and draw calls: a straight run along an open road, unthrottled and at 4x CPU slowdown.
   const flat = () => p.evaluate(() => { const s = window.__outside.state; s.x = -100; s.z = 29.5; s.h = Math.PI / 2; s.vx = s.vz = 0; });
+  await p.evaluate(() => window.__outside.clearWaypoint()); // the baseline is measured without the job route (the routed cost is logged in features)
   await flat(); await p.waitForTimeout(600);
   const eIdle = await p.evaluate(() => window.__outside.audio.debug().engine);
   if (!touch) await p.keyboard.down('ArrowUp'); else await p.locator('[aria-label="Go"]').dispatchEvent('pointerdown', { pointerId: 2, pointerType: 'touch' });

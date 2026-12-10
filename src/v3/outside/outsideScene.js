@@ -420,7 +420,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
   const marker = new THREE.Mesh(new THREE.OctahedronGeometry(1.3), new THREE.MeshBasicMaterial({ color: ACCENT, fog: false })); marker.visible = false; scene.add(marker);
   const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 46, 6), new THREE.MeshBasicMaterial({ color: ACCENT, fog: false, transparent: true, opacity: 0.85 })); pin.position.y = 23; pin.visible = false; scene.add(pin);
   // Job marker: a small bobbing diamond above the player's own parked car while the first job is open.
-  const jobMark = new THREE.Mesh(new THREE.OctahedronGeometry(0.45), new THREE.MeshBasicMaterial({ color: ACCENT, fog: false })); jobMark.scale.y = 1.5; jobMark.visible = false; scene.add(jobMark);
+  const jobMark = new THREE.Mesh(new THREE.OctahedronGeometry(0.22), new THREE.MeshBasicMaterial({ color: ACCENT, fog: false })); jobMark.scale.y = 1.7; jobMark.visible = false; scene.add(jobMark);
   const CHEV_MAX = 90, CHEV_GAP = 8, chevGeo = new THREE.BufferGeometry();
   chevGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.7, -0.6, 0, -0.5, 0, 0, -0.1, 0, 0, 0.7, 0, 0, -0.1, 0.6, 0, -0.5], 3));
   const chev = new THREE.InstancedMesh(chevGeo, new THREE.MeshBasicMaterial({ color: '#fff1de', transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide }), CHEV_MAX);
@@ -884,7 +884,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     carU.value.set(F.x, 0, F.z);
     audio.update({ sp: spd, top: CAR_TOP, throttle: input.go ? 1 : 0, slip: S.vx * -Math.cos(S.h) + S.vz * Math.sin(S.h), hb: !!input.hb, inCar: !onFoot, live: mode === 'drive' && !paused, rev: vf < -0.4 });
     if (onFoot && mode === 'drive' && !paused) audio.foot(actor, W.sp > 0.3);
-    if (jobMark.visible) { jobMark.position.set(veh.ownV.x, 4.2 + Math.sin(now / 280) * 0.35, veh.ownV.z); jobMark.rotation.y += dt * 2; }
+    if (jobMark.visible) { jobMark.position.set(veh.ownV.x, 1.95 + Math.sin(now / 280) * 0.2, veh.ownV.z); jobMark.rotation.y += dt * 2; }
     if (wp) { marker.rotation.y += dt * 1.6; marker.position.y = 4 + Math.sin(now / 400) * 0.4; ribTex.offset.x -= dt * 0.9; }
     if (mode === 'drive') {
       const k = 1 - Math.exp(-dt * 3.4), fx = Math.sin(F.h), fz = Math.cos(F.h), fspd = Math.hypot(F.vx, F.vz);
