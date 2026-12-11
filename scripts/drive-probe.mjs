@@ -88,7 +88,7 @@ function runInPage(name, ctlSrc, start, A, hz) {
     await new Promise((res) => {
       const tick = () => { const t = (performance.now() - t0) / 1000, c = o.camState();
         done = !!mk.ctl(t, s, i, o, P, mk.H, A);
-        fr.push([t, s.x, s.z, s.h, Math.hypot(s.vx, s.vz), s.y, c.x, c.y, c.z, Math.atan2(c.lx - c.x, c.lz - c.z), i.go, i.brake, i.left - i.right, i.hb, o.hardHits(false), s.impact, o.boxDist(s.x, s.z), o.boxDist(c.x, c.z)]);
+        fr.push([t, s.x, s.z, s.h + (s.hLag || 0), Math.hypot(s.vx, s.vz), s.y, c.x, c.y, c.z, Math.atan2(c.lx - c.x, c.lz - c.z), i.go, i.brake, i.left - i.right, i.hb, o.hardHits(false), s.impact, o.boxDist(s.x, s.z), o.boxDist(c.x, c.z)]);
         if (done || t > A.max) res(); else requestAnimationFrame(tick); };
       requestAnimationFrame(tick);
     });

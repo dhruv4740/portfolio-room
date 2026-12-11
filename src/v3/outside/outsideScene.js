@@ -601,7 +601,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
             const tx = -n[1], tz = n[0], vt0 = st.vx * tx + st.vz * tz, sd = Math.abs(vt0) > 0.3 ? Math.sign(vt0) : Math.sign((st.x - (b.minX + b.maxX) / 2) * tx + (st.z - (b.minZ + b.maxZ) / 2) * tz) || 1, vt = vt0 * sd, want = Math.min(2.4, 1.6 + 0.1 * -vn);
             if (vt < want) { st.vx += (want - vt) * tx * sd; st.vz += (want - vt) * tz * sd; }
           }
-          if (st.h !== undefined && Math.hypot(st.vx, st.vz) > 1.5) st.hSwing = (st.hSwing || 0) + wrap(Math.atan2(st.vx, st.vz) - st.h) * (0.25 + 0.6 * Math.min(1, Math.max(0, (1 - -vn / sp) / 0.3))); // a glancing hit swings the nose along the wall (mostly), a head-on one barely turns it
+          if (st.h !== undefined && Math.hypot(st.vx, st.vz) > 1.5) { const sw = wrap(Math.atan2(st.vx, st.vz) - st.h) * (0.25 + 0.6 * Math.min(1, Math.max(0, (1 - -vn / sp) / 0.3))); st.h += sw; st.hLag = (st.hLag || 0) - sw; } // a glancing hit swings the nose along the wall (mostly), a head-on one barely turns it
         } else { st.vx -= kb * vn * n[0]; st.vz -= kb * vn * n[1]; st.vx *= damp; st.vz *= damp; }
       }
     }
@@ -660,7 +660,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
       if (into2 < into && into2 < -0.5) dh = 0;
     }
     S.h += dh;
-    if (S.hSwing) { const k = S.hSwing * (1 - Math.exp(-dt / 0.08)); S.h += k; S.hSwing -= k; if (Math.abs(S.hSwing) < 1e-3) S.hSwing = 0; } // the nose swing after a hit lands over about 0.25 s
+    if (S.hLag) { S.hLag *= Math.exp(-dt / 0.08); if (Math.abs(S.hLag) < 1e-3) S.hLag = 0; } // the car body catches up with the nose swing after a hit over about 0.25 s
     const f2x = Math.sin(S.h), f2z = Math.cos(S.h), r2x = -Math.cos(S.h), r2z = Math.sin(S.h);
     const vf2 = wx * f2x + wz * f2z, vl2 = (wx * r2x + wz * r2z) * Math.exp(-(hb ? 1.7 : 9) * dt);
     S.vx = vf2 * f2x + vl2 * r2x; S.vz = vf2 * f2z + vl2 * r2z;
@@ -726,7 +726,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     // and the body turns to face where it goes with a ~0.08 s time constant (95 % of a 90 degree turn in about 0.25 s).
     const dl = Math.hypot(dx, dz) || 1, wx = dx / dl * spd, wz = dz / dl * spd, ex = wx - W.vx, ez = wz - W.vz, el = Math.hypot(ex, ez), sp0 = Math.hypot(W.vx, W.vz), ma = (spd >= sp0 ? 8 : 12) * dt;
     if (el > ma) { W.vx += ex / el * ma; W.vz += ez / el * ma; } else { W.vx = wx; W.vz = wz; }
-    if (mag > 0) W.h += wrap(Math.atan2(dx, dz) - W.h) * (1 - Math.exp(-dt / 0.08));
+    if (mag > 0) W.h += wrap(Math.atan2(dx, dz) - W.h) * (1 - Math.exp(-dt / 0.04));
     W.x += W.vx * dt; W.z += W.vz * dt;
     collide(W, 0.38, 1, 1); poleOut(W, 0.38); veh.pushOut(W, 0.38, 1, 1);
     W.sp = Math.hypot(W.vx, W.vz); W.y = rampHeight(W.x, W.z);
@@ -745,7 +745,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
   }
   function enterCar(v) {
     if (v.role === 'traffic') { veh.jack(v); onCarjack?.(); }
-    Object.assign(S, { hSwing: 0, x: v.x, z: v.z, h: v.h, vx: 0, vz: 0, steer: 0, y: 0, vy: 0, air: false });
+    Object.assign(S, { hLag: 0, x: v.x, z: v.z, h: v.h, vx: 0, vz: 0, steer: 0, y: 0, vy: 0, air: false });
     if (door && door.v !== v) { door = null; doorPiv.visible = false; }
     v.driven = true; if (v.role !== 'own') veh.park(v); v.driven = true; driven = v;
     C.body.color.set(v.color); C.body.emissive.set(v.color).multiplyScalar(0.45);
@@ -765,7 +765,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     let q = spots.map(([a, b]) => [S.x + rx * a + fx * b, S.z + rz * a + fz * b]).find(([x, z]) => free(x, z)); if (!q) q = [S.x - rx * 2.1, S.z - rz * 2.1];
     Object.assign(W, { x: q[0], z: q[1], h: S.h, vx: 0, vz: 0, sp: 0, y: 0 });
     const v = driven; v.x = S.x; v.z = S.z; v.h = S.h; v.driven = false; driven = null;
-    S.vx = S.vz = 0; S.steer = 0; S.hSwing = 0; car.visible = false; actor.holder.visible = true; onFoot = true; F = W; rideKey = ''; actor.busy = 0; cam.yaw = S.h; cam.pitch = 0.22; cam.idle = 9;
+    S.vx = S.vz = 0; S.steer = 0; S.hLag = 0; car.visible = false; actor.holder.visible = true; onFoot = true; F = W; rideKey = ''; actor.busy = 0; cam.yaw = S.h; cam.pitch = 0.22; cam.idle = 9;
     audio.door(); doorStart(v, true); // the door swings open beside the character, then shuts behind them
     if (race) { raceQuit('exit'); onToast?.('Race cancelled'); }
     return true;
@@ -864,7 +864,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     const D = DESTS[k]; if (!D || race || mode !== 'drive' || trans) return false;
     const dx = D.cx - D.tx, dz = D.cz - D.tz, h = Math.atan2(dx, dz), len = Math.hypot(dx, dz) || 1;
     if (onFoot) { Object.assign(W, { x: D.tx + dx / len * 3.5, z: D.tz + dz / len * 3.5, h, vx: 0, vz: 0, sp: 0, y: 0 }); cam.yaw = h; cam.pitch = 0.22; cam.idle = 9; }
-    else { Object.assign(S, { hSwing: 0, x: D.tx, z: D.tz, h, vx: 0, vz: 0, steer: 0, y: 0, vy: 0, air: false }); cam.ch = h; cam.off = 0; cam.poff = 0; pitch = 0; }
+    else { Object.assign(S, { hLag: 0, x: D.tx, z: D.tz, h, vx: 0, vz: 0, steer: 0, y: 0, vy: 0, air: false }); cam.ch = h; cam.off = 0; cam.poff = 0; pitch = 0; }
     snapCam = true; pinned = -1; if (wp) buildRoute();
     return true;
   }
@@ -875,7 +875,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     raf = requestAnimationFrame(frame);
     const dt = Math.min(0.05, (now - last) / 1000), rdt = Math.min(0.25, (now - last) / 1000); last = now; tick++;
     if (mode === 'drive' && !paused) { frames++; ms += dt * 1000; stepWorld(dt); effects(dt); raceTick(rdt); } else veh.step(0, onFoot ? null : S, onFoot ? W : null);
-    car.position.set(S.x, S.y, S.z); car.rotation.y = S.h;
+    car.position.set(S.x, S.y, S.z); car.rotation.y = S.h + (S.hLag || 0);
     if (actor) { actor.holder.position.set(W.x, W.y, W.z); actor.holder.rotation.y = W.h; }
     { const sp0 = Math.hypot(S.vx, S.vz), want0 = S.air ? -Math.atan2(S.vy, Math.max(sp0, 6)) * 0.7 : (S.y > 0.05 && S.y < RAMP_TOP && !S.air ? -Math.atan(RAMP_SLOPE) : 0); pitch += (want0 - pitch) * Math.min(1, dt * 10); car.rotation.x = pitch; }
     const spd = Math.hypot(S.vx, S.vz), vf = S.vx * Math.sin(S.h) + S.vz * Math.cos(S.h), braking = mode === 'drive' && input.brake && vf > 0.5, lit = braking || (mode === 'drive' && vf < -0.5); // brake or reverse lights
