@@ -26,4 +26,3 @@ export function createGearbox() {
     gear: () => gear,
   };
 }
-export const ENGINE = { IDLE, RED, VMAX };
