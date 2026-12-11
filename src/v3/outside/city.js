@@ -83,7 +83,6 @@ export const PLACES = [
 ];
 // Every place the map can route to: the 5 project districts first, then the places.
 export const DESTS = [...DISTRICTS.map((d) => ({ ...d, name: null, px: d.cx, pz: d.cz })), ...PLACES.map((p, i) => ({ ...p, k: DISTRICTS.length + i }))];
-export const isPlaceBlock = (bi, bj) => PLACES.some((p) => p.bi === bi && p.bj === bj);
 export const isPlaza = (bi, bj) => DISTRICTS.some((d) => d.bi === bi && d.bj === bj);
 for (const b of BLOCKS) { b.plaza = isPlaza(b.bi, b.bj); b.place = PLACES.find((p) => p.bi === b.bi && p.bj === b.bj) || null; }
 export const BX = BLOCKS.map((b) => b.cx), BZ = BLOCKS.map((b) => b.cz);

@@ -20,13 +20,6 @@ export function istParts(date = new Date()) {
   return { hour: Number(parts.hour), minute: Number(parts.minute), month: Number(parts.month), label: `${parts.hour}:${parts.minute}` };
 }
 
-export function mumbaiSky(date = new Date()) {
-  const { hour } = istParts(date);
-  if (hour >= 7 && hour < 17) return 'day';
-  if ((hour >= 17 && hour < 19) || (hour >= 5 && hour < 7)) return 'dusk';
-  return 'night';
-}
-
 // WMO codes: drizzle 51-57, rain 61-67, showers 80-82, thunderstorm 95-99.
 const RAIN_CODES = new Set([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99]);
 const LABELS = { 51: 'drizzle', 53: 'drizzle', 55: 'drizzle', 61: 'light rain', 63: 'rain', 65: 'heavy rain', 80: 'showers', 81: 'showers', 82: 'heavy showers', 95: 'thunderstorm', 96: 'thunderstorm', 99: 'thunderstorm',
