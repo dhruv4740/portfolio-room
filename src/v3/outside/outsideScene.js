@@ -484,7 +484,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
   const doorMat = new THREE.MeshLambertMaterial({ color: '#f6e3b0', emissive: '#7d6840' }), doorPiv = new THREE.Group(), doorHinge = new THREE.Group();
   const doorPanel = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.62, 1.15), doorMat); doorPanel.position.set(0, 0, -0.58); doorHinge.position.set(0.84, 0.76, 0.52); doorHinge.add(doorPanel); doorPiv.add(doorHinge); doorPiv.visible = false; scene.add(doorPiv);
   const DOOR_OPEN = 1.1; let door = null; // { v, a, dir (+1 opening, -1 closing, 0 held), hold }
-  function doorStart(v, open) { doorMat.color.set(v.color); doorMat.emissive.set(v.color).multiplyScalar(0.45); door = { v, a: open ? DOOR_OPEN : 0, dir: open ? 0 : 1, hold: open ? 0.4 : 0 }; doorPiv.visible = true; }
+  function doorStart(v, open, mir) { doorMat.color.set(v.color); doorMat.emissive.set(v.color).multiplyScalar(0.45); door = { v, m: mir ? -1 : 1, a: open ? DOOR_OPEN : 0, dir: open ? 0 : 1, hold: open ? 0.4 : 0 }; doorPiv.visible = true; }
   function doorClose() { if (door) { door.dir = -1; door.hold = 0; } }
   function doorStep(dt) {
     if (!door) return;
@@ -492,7 +492,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     door.a = Math.max(0, Math.min(DOOR_OPEN, door.a + door.dir * dt / 0.24 * DOOR_OPEN));
     if (door.dir > 0 && door.a >= DOOR_OPEN) door.dir = 99; // fully open: waits for doorClose
     if (door.dir === -1 && door.a <= 0) { door = null; doorPiv.visible = false; return; }
-    doorPiv.position.set(door.v.x, door.v.y || 0, door.v.z); doorPiv.rotation.y = door.v.h; doorHinge.rotation.y = -door.a;
+    doorPiv.position.set(door.v.x, door.v.y || 0, door.v.z); doorPiv.rotation.y = door.v.h; doorPiv.scale.x = door.m; doorHinge.rotation.y = -door.a;
   }
   const cone = new THREE.Mesh(new THREE.PlaneGeometry(8, 16), new THREE.MeshBasicMaterial({ map: coneTex(), transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
   cone.geometry.rotateX(Math.PI / 2); cone.position.set(0, 0.07, 10); car.add(cone);
@@ -601,7 +601,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
             const tx = -n[1], tz = n[0], vt0 = st.vx * tx + st.vz * tz, sd = Math.abs(vt0) > 0.3 ? Math.sign(vt0) : Math.sign((st.x - (b.minX + b.maxX) / 2) * tx + (st.z - (b.minZ + b.maxZ) / 2) * tz) || 1, vt = vt0 * sd, want = Math.min(2.4, 1.6 + 0.1 * -vn);
             if (vt < want) { st.vx += (want - vt) * tx * sd; st.vz += (want - vt) * tz * sd; }
           }
-          if (st.h !== undefined && Math.hypot(st.vx, st.vz) > 1.5) st.h += wrap(Math.atan2(st.vx, st.vz) - st.h) * (0.25 + 0.6 * Math.min(1, Math.max(0, (1 - -vn / sp) / 0.3))); // a glancing hit swings the nose along the wall (mostly), a head-on one barely turns it
+          if (st.h !== undefined && Math.hypot(st.vx, st.vz) > 1.5) { const sw = wrap(Math.atan2(st.vx, st.vz) - st.h) * (0.25 + 0.6 * Math.min(1, Math.max(0, (1 - -vn / sp) / 0.3))); st.h += sw; st.hLag = (st.hLag || 0) - sw; } // a glancing hit swings the nose along the wall (mostly), a head-on one barely turns it
         } else { st.vx -= kb * vn * n[0]; st.vz -= kb * vn * n[1]; st.vx *= damp; st.vz *= damp; }
       }
     }
@@ -660,6 +660,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
       if (into2 < into && into2 < -0.5) dh = 0;
     }
     S.h += dh;
+    if (S.hLag) { S.hLag *= Math.exp(-dt / 0.1); if (Math.abs(S.hLag) < 1e-3) S.hLag = 0; } // the car body catches up with the nose swing after a hit over about 0.3 s
     const f2x = Math.sin(S.h), f2z = Math.cos(S.h), r2x = -Math.cos(S.h), r2z = Math.sin(S.h);
     const vf2 = wx * f2x + wz * f2z, vl2 = (wx * r2x + wz * r2z) * Math.exp(-(hb ? 1.7 : 9) * dt);
     S.vx = vf2 * f2x + vl2 * r2x; S.vz = vf2 * f2z + vl2 * r2z;
@@ -699,7 +700,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
       const k = 1 - Math.exp(-dt / 0.07), v = trans.v;
       if (trans.phase === 'walk') {
         const q = trans.path[trans.i], dx = q[0] - W.x, dz = q[1] - W.z, d = Math.hypot(dx, dz);
-        if (d < 0.3) { if (trans.i < trans.path.length - 1) trans.i++; else { trans.phase = 'open'; trans.t2 = 0; doorStart(v, false); audio.door(); actor?.play('Interact'); } }
+        if (d < 0.3) { if (trans.i < trans.path.length - 1) trans.i++; else { trans.phase = 'open'; trans.t2 = 0; doorStart(v, false, trans.mir); audio.door(); actor?.play('Interact'); } }
         else {
           const ex = dx / d * 4.2 - W.vx, ez = dz / d * 4.2 - W.vz, el = Math.hypot(ex, ez), ma = 14 * dt; if (el > ma) { W.vx += ex / el * ma; W.vz += ez / el * ma; } else { W.vx += ex; W.vz += ez; }
           W.h += wrap(Math.atan2(dx, dz) - W.h) * (1 - Math.exp(-dt / 0.06));
@@ -725,7 +726,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     // and the body turns to face where it goes with a ~0.08 s time constant (95 % of a 90 degree turn in about 0.25 s).
     const dl = Math.hypot(dx, dz) || 1, wx = dx / dl * spd, wz = dz / dl * spd, ex = wx - W.vx, ez = wz - W.vz, el = Math.hypot(ex, ez), sp0 = Math.hypot(W.vx, W.vz), ma = (spd >= sp0 ? 8 : 12) * dt;
     if (el > ma) { W.vx += ex / el * ma; W.vz += ez / el * ma; } else { W.vx = wx; W.vz = wz; }
-    if (mag > 0) W.h += wrap(Math.atan2(dx, dz) - W.h) * (1 - Math.exp(-dt / 0.08));
+    if (mag > 0) W.h += wrap(Math.atan2(dx, dz) - W.h) * (1 - Math.exp(-dt / 0.04));
     W.x += W.vx * dt; W.z += W.vz * dt;
     collide(W, 0.38, 1, 1); poleOut(W, 0.38); veh.pushOut(W, 0.38, 1, 1);
     W.sp = Math.hypot(W.vx, W.vz); W.y = rampHeight(W.x, W.z);
@@ -744,7 +745,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
   }
   function enterCar(v) {
     if (v.role === 'traffic') { veh.jack(v); onCarjack?.(); }
-    Object.assign(S, { x: v.x, z: v.z, h: v.h, vx: 0, vz: 0, steer: 0, y: 0, vy: 0, air: false });
+    Object.assign(S, { hLag: 0, x: v.x, z: v.z, h: v.h, vx: 0, vz: 0, steer: 0, y: 0, vy: 0, air: false });
     if (door && door.v !== v) { door = null; doorPiv.visible = false; }
     v.driven = true; if (v.role !== 'own') veh.park(v); v.driven = true; driven = v;
     C.body.color.set(v.color); C.body.emissive.set(v.color).multiplyScalar(0.45);
@@ -764,7 +765,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     let q = spots.map(([a, b]) => [S.x + rx * a + fx * b, S.z + rz * a + fz * b]).find(([x, z]) => free(x, z)); if (!q) q = [S.x - rx * 2.1, S.z - rz * 2.1];
     Object.assign(W, { x: q[0], z: q[1], h: S.h, vx: 0, vz: 0, sp: 0, y: 0 });
     const v = driven; v.x = S.x; v.z = S.z; v.h = S.h; v.driven = false; driven = null;
-    S.vx = S.vz = 0; S.steer = 0; car.visible = false; actor.holder.visible = true; onFoot = true; F = W; rideKey = ''; actor.busy = 0; cam.yaw = S.h; cam.pitch = 0.22; cam.idle = 9;
+    S.vx = S.vz = 0; S.steer = 0; S.hLag = 0; car.visible = false; actor.holder.visible = true; onFoot = true; F = W; rideKey = ''; actor.busy = 0; cam.yaw = S.h; cam.pitch = 0.22; cam.idle = 9;
     audio.door(); doorStart(v, true); // the door swings open beside the character, then shuts behind them
     if (race) { raceQuit('exit'); onToast?.('Race cancelled'); }
     return true;
@@ -776,8 +777,10 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     const v = veh.nearest(W.x, W.z, NEAR_CAR); if (!v) return false;
     const fx = Math.sin(v.h), fz = Math.cos(v.h), lx = Math.cos(v.h), lz = -Math.sin(v.h), door = [v.x + lx * 1.5, v.z + lz * 1.5];
     const side = (W.x - v.x) * lx + (W.z - v.z) * lz, sg = (W.x - v.x) * fx + (W.z - v.z) * fz < 0 ? -1 : 1;
-    const path = side > -0.3 ? [door] : [[v.x + fx * sg * 3.4 + lx * 1.5, v.z + fz * sg * 3.4 + lz * 1.5], door];
-    trans = { t: 0, v, jack: v.role === 'traffic', drv: null, path, i: 0, phase: 'walk', t2: 0 };
+    // Passenger side: go to the near door and slide across (the door swings on that side). If a wall is in the way, walk round to the driver door.
+    const pd = [v.x - lx * 1.5, v.z - lz * 1.5], mir = side <= -0.3 && !colliders.some((b) => pd[0] > b.minX - 0.45 && pd[0] < b.maxX + 0.45 && pd[1] > b.minZ - 0.45 && pd[1] < b.maxZ + 0.45);
+    const path = mir ? [pd] : side > -0.3 ? [door] : [[v.x + fx * sg * 3.4 + lx * 1.5, v.z + fz * sg * 3.4 + lz * 1.5], door];
+    trans = { mir, t: 0, v, jack: v.role === 'traffic', drv: null, path, i: 0, phase: 'walk', t2: 0 };
     if (trans.jack) { v.jacked = true; v.v = 0; }
     return true;
   }
@@ -785,7 +788,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
   Promise.all([import('./characters.js'), import('./people.js')]).then(async ([ch, pe]) => {
     cast = await ch.loadCast(ch.CAST[lv]); if (disposed) return;
     actor = new ch.Actor(cast, ch.PLAYER, { height: 1.78 }); actor.holder.visible = onFoot; scene.add(actor.holder);
-    peds = pe.createPeds({ scene, cast, level: lv, collide: pedCollide, r: rand(97) }); peds.scatter(W, 14, 70);
+    peds = pe.createPeds({ scene, cast, level: lv, collide: pedCollide, poles: { pos: lampPos, down: lampDown }, r: rand(97) }); peds.scatter(W, 14, 70);
     if (mode === 'drive' && !driven && !onFoot) { /* started in the car before the characters arrived */ }
   }).catch((e) => { loadErr = String(e); console.warn('outside characters failed', e); });
 
@@ -861,7 +864,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     const D = DESTS[k]; if (!D || race || mode !== 'drive' || trans) return false;
     const dx = D.cx - D.tx, dz = D.cz - D.tz, h = Math.atan2(dx, dz), len = Math.hypot(dx, dz) || 1;
     if (onFoot) { Object.assign(W, { x: D.tx + dx / len * 3.5, z: D.tz + dz / len * 3.5, h, vx: 0, vz: 0, sp: 0, y: 0 }); cam.yaw = h; cam.pitch = 0.22; cam.idle = 9; }
-    else { Object.assign(S, { x: D.tx, z: D.tz, h, vx: 0, vz: 0, steer: 0, y: 0, vy: 0, air: false }); cam.ch = h; cam.off = 0; cam.poff = 0; pitch = 0; }
+    else { Object.assign(S, { hLag: 0, x: D.tx, z: D.tz, h, vx: 0, vz: 0, steer: 0, y: 0, vy: 0, air: false }); cam.ch = h; cam.off = 0; cam.poff = 0; pitch = 0; }
     snapCam = true; pinned = -1; if (wp) buildRoute();
     return true;
   }
@@ -872,7 +875,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     raf = requestAnimationFrame(frame);
     const dt = Math.min(0.05, (now - last) / 1000), rdt = Math.min(0.25, (now - last) / 1000); last = now; tick++;
     if (mode === 'drive' && !paused) { frames++; ms += dt * 1000; stepWorld(dt); effects(dt); raceTick(rdt); } else veh.step(0, onFoot ? null : S, onFoot ? W : null);
-    car.position.set(S.x, S.y, S.z); car.rotation.y = S.h;
+    car.position.set(S.x, S.y, S.z); car.rotation.y = S.h + (S.hLag || 0);
     if (actor) { actor.holder.position.set(W.x, W.y, W.z); actor.holder.rotation.y = W.h; }
     { const sp0 = Math.hypot(S.vx, S.vz), want0 = S.air ? -Math.atan2(S.vy, Math.max(sp0, 6)) * 0.7 : (S.y > 0.05 && S.y < RAMP_TOP && !S.air ? -Math.atan(RAMP_SLOPE) : 0); pitch += (want0 - pitch) * Math.min(1, dt * 10); car.rotation.x = pitch; }
     const spd = Math.hypot(S.vx, S.vz), vf = S.vx * Math.sin(S.h) + S.vz * Math.cos(S.h), braking = mode === 'drive' && input.brake && vf > 0.5, lit = braking || (mode === 'drive' && vf < -0.5); // brake or reverse lights
@@ -994,6 +997,10 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
       simSteps(n, dt, each) { for (let i = 0; i < n; i++) { if (each) each(i); stepWorld(dt); } },
       hardHits(reset) { const v = hardHits; if (reset) hardHits = 0; return v; },
       lampsDown: () => lampFall.length,
+      doorInfo: () => (door ? { a: door.a, m: door.m } : null),
+      // Drive probe: the rendered camera (position and look point), the signed distance from a point to the nearest building box (negative inside).
+      camState: () => ({ x: camPos.x, y: camPos.y, z: camPos.z, lx: camLook.x, lz: camLook.z }),
+      boxDist: (x, z) => bigBoxes.reduce((m, b) => { const dx = Math.max(b.minX - x, 0, x - b.maxX), dz = Math.max(b.minZ - z, 0, z - b.maxZ), d = dx || dz ? Math.hypot(dx, dz) : -Math.min(x - b.minX, b.maxX - x, z - b.minZ, b.maxZ - z); return d < m ? d : m; }, 1e9),
       honkCount: () => veh.honkCount(),
       carjackToast() { onCarjack?.(); },
       stagePed(i, x, z, dir, run) { return peds ? peds.stage(i, x, z, dir, run) : false; },

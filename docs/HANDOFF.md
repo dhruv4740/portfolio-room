@@ -235,3 +235,20 @@ Assets in `public/outside/chars/` come from `node scripts/build-chars.mjs <packs
 [DESIGN.md](DESIGN.md), [ASSET-REGISTER.md](ASSET-REGISTER.md),
 [PROJECT-MATERIAL.md](PROJECT-MATERIAL.md), [PROJECTS-MAP.md](PROJECTS-MAP.md),
 [PERF-AUDIT.md](PERF-AUDIT.md), [ASK.md](ASK.md), [CONTACT.md](CONTACT.md), `archive/` (historical).
+
+## 2026-12-11 city and overnight notes
+
+City rounds A, B and C are PRs 39, 40 and 41. They are stacked, were merged in order, and all wait for the owner's drive.
+
+The overnight branch `overnight/20261211` fixed the job route after a race, pedestrians stepping round lamp posts, the passenger entry time (now 1.1 s) and the street name on the phone corner map. It also added a crash body-ease that leaves the physics unchanged.
+
+`scripts/drive-probe.mjs` drives scripted manoeuvres like a person and flags oddities. Run it with a preview server up: `GPU=1 BASE=http://localhost:8812 node scripts/drive-probe.mjs [outDir]`. Use `ONLY=wall30,ramp` to run a few. Strips go to `tmp-shots/overnight/laps` by default.
+
+`scripts/render-engine.mjs` renders the engine to WAVs offline, with three alternative sound sets (deeper V8, raspy 4-cylinder, muffled street car) for the owner to compare. Run `node scripts/render-engine.mjs <outDir>`. The shipped sound is unchanged.
+
+`chore/dead-code-20261211` (commit 65aae1b) removed 2 files and 4 exports. Its 1440 and 390 tiers were not run because of memory.
+
+Known gaps:
+- The full all-tier run on the final overnight commit was killed for low memory.
+- The driving camera has no building clip.
+- The pier was skipped.

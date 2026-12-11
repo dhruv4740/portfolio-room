@@ -204,7 +204,7 @@ export default function Outside({ onExit }) {
   // Job 1 is done once the player is in a car. The route always points at the first open district job.
   useEffect(() => { if (mode === 'drive' && !ride.onFoot && !jobs.car) finishJob({ car: true, done: jobs.done }); }, [mode, ride.onFoot, jobs, finishJob]);
   const cur = nextJob(jobs), curK = cur && !cur.car ? cur.k : -1;
-  useEffect(() => { if (mode === 'drive' && curK >= 0) api.current?.setWaypoint(0, 0, curK); else if (mode === 'drive' && curK < 0 && jobs.car) api.current?.clearWaypoint(); }, [mode, curK, jobs.car, level]);
+  useEffect(() => { if (mode === 'drive' && curK >= 0) api.current?.setWaypoint(0, 0, curK); else if (mode === 'drive' && curK < 0 && jobs.car) api.current?.clearWaypoint(); }, [mode, curK, jobs.car, level, race.active]); // race.active: the job route comes back when a race ends
   useEffect(() => { api.current?.setCarMarker(mode === 'drive' && !jobs.car && !fly && ride.onFoot); }, [mode, jobs.car, fly, ride.onFoot, level]);
   const startRace = useCallback(() => { api.current?.raceStart(); }, []);
   const quitRace = useCallback(() => { api.current?.raceQuit(); }, []);
