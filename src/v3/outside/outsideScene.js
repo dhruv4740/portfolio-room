@@ -660,7 +660,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
       if (into2 < into && into2 < -0.5) dh = 0;
     }
     S.h += dh;
-    if (S.hLag) { S.hLag *= Math.exp(-dt / 0.08); if (Math.abs(S.hLag) < 1e-3) S.hLag = 0; } // the car body catches up with the nose swing after a hit over about 0.25 s
+    if (S.hLag) { S.hLag *= Math.exp(-dt / 0.1); if (Math.abs(S.hLag) < 1e-3) S.hLag = 0; } // the car body catches up with the nose swing after a hit over about 0.3 s
     const f2x = Math.sin(S.h), f2z = Math.cos(S.h), r2x = -Math.cos(S.h), r2z = Math.sin(S.h);
     const vf2 = wx * f2x + wz * f2z, vl2 = (wx * r2x + wz * r2z) * Math.exp(-(hb ? 1.7 : 9) * dt);
     S.vx = vf2 * f2x + vl2 * r2x; S.vz = vf2 * f2z + vl2 * r2z;
