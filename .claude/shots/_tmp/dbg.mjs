@@ -1,0 +1,11 @@
+import { chromium } from 'playwright';
+const b = await chromium.launch({ channel: 'chromium', args: ['--use-angle=d3d11', '--ignore-gpu-blocklist'] });
+const p = await (await b.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+p.on('console', m => { if (['error','warning'].includes(m.type())) console.log(m.type(), m.text().slice(0,200)); });
+p.on('pageerror', e => console.log('PAGEERR', e.message.slice(0,300)));
+await p.addInitScript(() => { localStorage.setItem('v3:surface-override', 'scan'); localStorage.setItem('v3:seen-intro', '1'); localStorage.setItem('v3:perf-tier', 'high'); sessionStorage.setItem('v3:arrival-seen', '1'); });
+await p.goto('http://localhost:5191/room/#/');
+await p.waitForTimeout(15000);
+await p.screenshot({ path: 'C:/dev/projects/portfolio-room/.claude/shots/_tmp/dbg.png' });
+console.log(await p.evaluate(() => document.body.innerText.slice(0,300)));
+await b.close();

@@ -1,0 +1,256 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "name": "hand-asset-candidates",
+  "target": "After Hours bare first-person hands realism pass",
+  "updated_at": "2026-09-20T13:40:00+05:30",
+  "recommended_candidate_id": "bamen-fps-female-arms",
+  "status": "CANDIDATE_AUDIT_V2_COMPLETE",
+  "downloaded_files": {
+    "source_archive": "art/candidates/hands/fp-arms.zip",
+    "extracted_directory": "art/candidates/hands/fp-arms/",
+    "fbx_model": {
+      "path": "art/candidates/hands/fp-arms/source/arms2.fbx",
+      "size_bytes": 733228,
+      "sha256": "bc9746a415949ecef2bb73f975f17533fe23720b0717055a43e358a8ffb5cc87"
+    },
+    "textures": [
+      {
+        "type": "albedo / baseColor",
+        "path": "art/candidates/hands/fp-arms/textures/fparmsColor.png",
+        "size_bytes": 39223858,
+        "resolution": "4096x4096",
+        "sha256": "ac65ea6a50affd343b3e1e59b7a2a6b8ee4af9de652353f0214ff32fe4871908"
+      },
+      {
+        "type": "normal map",
+        "path": "art/candidates/hands/fp-arms/textures/fparmsNormal.png",
+        "size_bytes": 32834922,
+        "resolution": "4096x4096",
+        "sha256": "44d4d2915de23300107d8161532d8283ec0eaae431f8d481a3fa97bf5438e9e8"
+      },
+      {
+        "type": "roughness map",
+        "path": "art/candidates/hands/fp-arms/textures/fparmsRoughness.png",
+        "size_bytes": 9303590,
+        "resolution": "4096x4096",
+        "sha256": "124ce33daf65c9f518ec3285e5e75fc1b8972bef76cd455a5720a8bda5b89c59"
+      }
+    ]
+  },
+  "candidates": [
+    {
+      "id": "bamen-fps-female-arms",
+      "title": "FREE GameReady [FPS Female Arms]",
+      "creator": {
+        "name": "BAMEN",
+        "username": "bamenwo05",
+        "profile_url": "https://sketchfab.com/bamenwo05"
+      },
+      "source_url": "https://sketchfab.com/3d-models/free-gameready-fps-female-arms-007f5dd998ad4376943ed6fb3dfa2e15",
+      "sketchfab_uid": "007f5dd998ad4376943ed6fb3dfa2e15",
+      "license": {
+        "name": "Creative Commons Attribution 4.0 International",
+        "code": "CC BY 4.0",
+        "url": "http://creativecommons.org/licenses/by/4.0/",
+        "commercial_use": true,
+        "derivatives_allowed": true,
+        "share_alike_required": false,
+        "attribution_requirement": "\"FREE GameReady [FPS Female Arms]\" by BAMEN (https://sketchfab.com/bamenwo05) licensed under CC-BY-4.0"
+      },
+      "status": "RECOMMENDED_BARE_HANDS_CANDIDATE",
+      "measured_api_facts": {
+        "face_count": 38800,
+        "vertex_count": 19474,
+        "animation_count": 0,
+        "is_downloadable": true
+      },
+      "page_claims": {
+        "topology": "Perfect Quad-topology",
+        "textures": "4K PBR (BaseColor, Roughness, Normal)",
+        "rigged": true,
+        "example_poses": true
+      },
+      "anatomy_assessment": "100% verified genuine bare skin from fingertips to upper arm. Clear nails, knuckles, bare wrists, and forearms. Zero gloves, zero sleeves, zero tactical gear.",
+      "rig_assessment": "Full skeleton rig included with example poses, ready for Blender retargeting.",
+      "adaptation_needed": [
+        "User download required via Sketchfab authenticated session",
+        "Decimate quad topology from ~38.8k faces to ~10k triangles in Blender",
+        "Downscale 4K PBR textures to 1K/2K",
+        "Retarget to portfolio 19-bone seated rig"
+      ]
+    },
+    {
+      "id": "mrgyarmati-rigged-arms",
+      "title": "Rigged Arms",
+      "creator": {
+        "name": "mrgyarmati",
+        "username": "mrgyarmati",
+        "profile_url": "https://sketchfab.com/mrgyarmati"
+      },
+      "source_url": "https://sketchfab.com/3d-models/rigged-arms-76f4c7ae0b3e4cf9a57613ab991fad06",
+      "sketchfab_uid": "76f4c7ae0b3e4cf9a57613ab991fad06",
+      "license": {
+        "name": "Creative Commons Attribution 4.0 International",
+        "code": "CC BY 4.0",
+        "url": "http://creativecommons.org/licenses/by/4.0/",
+        "commercial_use": true,
+        "derivatives_allowed": true,
+        "share_alike_required": false,
+        "attribution_requirement": "\"Rigged Arms\" by mrgyarmati (https://sketchfab.com/mrgyarmati) licensed under CC-BY-4.0"
+      },
+      "status": "SHORTLISTED_LIGHTWEIGHT_BARE_HANDS",
+      "measured_api_facts": {
+        "face_count": 8236,
+        "vertex_count": 4142,
+        "animation_count": 0,
+        "is_downloadable": true
+      },
+      "page_claims": {
+        "textures": "2K maps",
+        "rigged": true
+      },
+      "anatomy_assessment": "100% verified genuine bare skin extending past the elbow to the mid-bicep. Relaxed open-palm bind pose. Zero gloves, zero sleeves.",
+      "rig_assessment": "Basic FPS arm rig.",
+      "adaptation_needed": [
+        "User download required via Sketchfab authenticated session",
+        "Retarget to portfolio 19-bone seated rig"
+      ]
+    },
+    {
+      "id": "djmaesen-fp-arms",
+      "title": "FP arms",
+      "creator": {
+        "name": "DJMaesen",
+        "username": "bumstrum",
+        "profile_url": "https://sketchfab.com/bumstrum"
+      },
+      "source_url": "https://sketchfab.com/3d-models/fp-arms-06ee1407117d4e5ab343becb4ee44bb6",
+      "sketchfab_uid": "06ee1407117d4e5ab343becb4ee44bb6",
+      "license": {
+        "name": "Creative Commons Attribution 4.0 International",
+        "code": "CC BY 4.0",
+        "url": "http://creativecommons.org/licenses/by/4.0/",
+        "commercial_use": true,
+        "derivatives_allowed": true,
+        "share_alike_required": false,
+        "attribution_requirement": "\"FP arms\" by DJMaesen (https://sketchfab.com/bumstrum) licensed under CC-BY-4.0"
+      },
+      "status": "OPT_IN_PROTOTYPE_ONLY_GLOVED",
+      "local_directory": "art/candidates/hands/fp-arms/",
+      "measured_facts": {
+        "face_count": 9860,
+        "vertex_count": 4982,
+        "animation_count": 0,
+        "fbx_bytes": 733228,
+        "texture_resolution": "4096x4096",
+        "is_downloadable": true
+      },
+      "anatomy_assessment": "Depicts fingerless leather gloves (stitched seams, palm padding, wrist straps) and fabric sleeves. Only exposed finger pads are bare skin. Tested as opt-in prototype (?hands=authored) by Codex; rejected as bare skin replacement.",
+      "rig_assessment": "First-person arm/hand armature included (59 bones). Retargeted to 19-control-bone contract by Codex in art/after-hours/authored-hands/.",
+      "adaptation_needed": [
+        "Preserved as historical test asset only; do not promote as bare skin"
+      ]
+    },
+    {
+      "id": "bamen-fps-arms",
+      "title": "FREE [FPS Arms] GameReady - RIGGED",
+      "creator": {
+        "name": "BAMEN",
+        "username": "bamenwo05",
+        "profile_url": "https://sketchfab.com/bamenwo05"
+      },
+      "source_url": "https://sketchfab.com/3d-models/free-fps-arms-gameready-rigged-296d30fc705b4dff85c2c8a2d2724e7f",
+      "sketchfab_uid": "296d30fc705b4dff85c2c8a2d2724e7f",
+      "license": {
+        "name": "Creative Commons Attribution 4.0 International",
+        "code": "CC BY 4.0",
+        "url": "http://creativecommons.org/licenses/by/4.0/",
+        "commercial_use": true,
+        "derivatives_allowed": true,
+        "share_alike_required": false,
+        "attribution_requirement": "\"FREE [FPS Arms] GameReady - RIGGED\" by BAMEN (https://sketchfab.com/bamenwo05) licensed under CC-BY-4.0"
+      },
+      "status": "REJECTED_GLOVED",
+      "measured_api_facts": {
+        "face_count": 13728,
+        "vertex_count": 6942,
+        "animation_count": 0,
+        "is_downloadable": true
+      },
+      "page_claims": {
+        "triangles": "13.7k",
+        "vertices": "6.9k",
+        "textures": "1K PBR",
+        "rigged": true
+      },
+      "anatomy_assessment": "Visual preview inspection confirms model wears tactical fingerless gloves with heavy knuckle padding, not bare hands.",
+      "rig_assessment": "Standard game-ready FPS arm rig.",
+      "rejection_reason": "Features tactical fingerless combat gloves, incompatible with bare skin portfolio requirement."
+    },
+    {
+      "id": "elena-ff-rigged-hand",
+      "title": "Rigged hand",
+      "creator": {
+        "name": "Elena FF",
+        "username": "elenaferfor",
+        "profile_url": "https://sketchfab.com/elenaferfor"
+      },
+      "source_url": "https://sketchfab.com/3d-models/hand-rigged-eae97cc2a742413cb5338ab942b12c1e",
+      "sketchfab_uid": "eae97cc2a742413cb5338ab942b12c1e",
+      "license": {
+        "name": "Creative Commons Attribution-ShareAlike 4.0 International",
+        "code": "CC BY-SA 4.0",
+        "url": "http://creativecommons.org/licenses/by-sa/4.0/",
+        "commercial_use": true,
+        "derivatives_allowed": true,
+        "share_alike_required": true,
+        "attribution_requirement": "\"Rigged hand\" by Elena FF (https://sketchfab.com/elenaferfor) licensed under CC-BY-SA-4.0. Derivative works must share license."
+      },
+      "status": "SHORTLISTED_RESTRICTIVE_LICENSE",
+      "measured_api_facts": {
+        "face_count": 28994,
+        "vertex_count": 14499,
+        "animation_count": 0,
+        "is_downloadable": true
+      },
+      "page_claims": {
+        "triangles": "29.0k",
+        "vertices": "14.5k",
+        "rigged": true
+      },
+      "anatomy_assessment": "Single hand with short wrist stub; lacks forearm reach for seated first-person camera perspective.",
+      "rig_assessment": "Individual hand rig.",
+      "legal_concern": "CC BY-SA 4.0 requires any derivative combined work to be licensed under Share-Alike, which is undesirable for proprietary portfolio content.",
+      "adaptation_needed": [
+        "Extrude and model full forearms",
+        "Mirror hand and rig for dual-arm setup",
+        "Retarget to 19-bone rig"
+      ]
+    },
+    {
+      "id": "creativemachine-hand-rig",
+      "title": "Hand Rig",
+      "creator": {
+        "name": "CreativeMachine",
+        "profile_url": "https://sketchfab.com/CreativeMachine"
+      },
+      "source_url": "https://sketchfab.com/3d-models/hand-rig-a348cf6087eb4fd98a83b026593823ad",
+      "sketchfab_uid": "a348cf6087eb4fd98a83b026593823ad",
+      "license": {
+        "name": "Creative Commons Attribution 4.0 International",
+        "code": "CC BY 4.0",
+        "url": "http://creativecommons.org/licenses/by/4.0/"
+      },
+      "status": "REJECTED",
+      "measured_api_facts": {
+        "face_count": 562964,
+        "vertex_count": 281492,
+        "is_downloadable": true
+      },
+      "rejection_reasons": [
+        "Extreme polygon density (562k faces) far exceeds real-time WebGL budget",
+        "Procedural Blender shader node materials rather than baked PBR image textures"
+      ]
+    }
+  ]
+}

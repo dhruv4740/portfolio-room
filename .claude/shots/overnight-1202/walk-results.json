@@ -1,0 +1,120 @@
+{
+ "results": [
+  {
+   "n": 1,
+   "name": "start-1440",
+   "ok": true,
+   "notes": [],
+   "shot": "C:/dev/projects/portfolio-room/.claude/shots/overnight-1202/walk-01-start-1440x900.png",
+   "bad": false
+  },
+  {
+   "n": 2,
+   "name": "sit-and-look",
+   "ok": true,
+   "notes": [],
+   "shot": "C:/dev/projects/portfolio-room/.claude/shots/overnight-1202/walk-02-seated-look.png",
+   "bad": false
+  },
+  {
+   "n": 3,
+   "name": "ask-keyboard",
+   "ok": true,
+   "notes": [
+    "answer: what did you build at blink\n\nat blink.new, a yc-backed start"
+   ],
+   "shot": "C:/dev/projects/portfolio-room/.claude/shots/overnight-1202/walk-03-ask-maximised.png",
+   "bad": false
+  },
+  {
+   "n": 4,
+   "name": "escape-to-seated",
+   "ok": true,
+   "notes": [],
+   "shot": "C:/dev/projects/portfolio-room/.claude/shots/overnight-1202/walk-04-escape-seated.png",
+   "bad": false
+  },
+  {
+   "n": 5,
+   "name": "phone",
+   "ok": true,
+   "notes": [
+    "phone demo overlay height / viewport = 0.92 (live demo overlay; 3D hold is ~half)",
+    "no icon selector; used phone:open-app event"
+   ],
+   "shot": "C:/dev/projects/portfolio-room/.claude/shots/overnight-1202/walk-05-phone-app.png",
+   "bad": false
+  },
+  {
+   "n": 6,
+   "name": "resume",
+   "ok": true,
+   "notes": [],
+   "shot": "C:/dev/projects/portfolio-room/.claude/shots/overnight-1202/walk-06-resume-up.png",
+   "bad": false
+  },
+  {
+   "n": 7,
+   "name": "awards",
+   "ok": true,
+   "notes": [],
+   "shot": "C:/dev/projects/portfolio-room/.claude/shots/overnight-1202/walk-07-awards-up.png",
+   "bad": false
+  },
+  {
+   "n": 8,
+   "name": "lamp-blinds",
+   "ok": true,
+   "notes": [],
+   "shot": "C:/dev/projects/portfolio-room/.claude/shots/overnight-1202/walk-08-blinds-toggled.png",
+   "bad": false
+  },
+  {
+   "n": 9,
+   "name": "tour-full",
+   "ok": true,
+   "notes": [],
+   "shot": "C:/dev/projects/portfolio-room/.claude/shots/overnight-1202/walk-09-tour-end.png",
+   "bad": false
+  },
+  {
+   "n": 10,
+   "name": "phone-375",
+   "ok": true,
+   "notes": [
+    "other visible UI at start: btn btn-secondary btn-icon gfx-gear"
+   ],
+   "shot": "C:/dev/projects/portfolio-room/.claude/shots/overnight-1202/walk-10-tour-step5.png",
+   "bad": false
+  },
+  {
+   "n": 11,
+   "name": "perfTier-low",
+   "ok": true,
+   "notes": [],
+   "shot": "C:/dev/projects/portfolio-room/.claude/shots/overnight-1202/walk-11-perf-low.png",
+   "bad": false
+  },
+  {
+   "n": 12,
+   "name": "cold-load",
+   "ok": true,
+   "notes": [
+    "{\"totalBytesBeforeReveal\":2423730,\"totalMB\":2.31,\"requests\":62,\"posterResponseEndMs\":407,\"fcpMs\":544,\"lcpMs\":544,\"lcpEl\":\"P\",\"revealMs\":2545}",
+    "budget: still<=1s ok (544 ms); <2.5MB ok (2.31 MB)"
+   ],
+   "shot": "C:/dev/projects/portfolio-room/.claude/shots/overnight-1202/walk-12-cold-revealed.png",
+   "bad": false
+  }
+ ],
+ "cold": {
+  "totalBytesBeforeReveal": 2423730,
+  "totalMB": 2.31,
+  "requests": 62,
+  "posterResponseEndMs": 407,
+  "fcpMs": 544,
+  "lcpMs": 544,
+  "lcpEl": "P",
+  "revealMs": 2545
+ }
+}

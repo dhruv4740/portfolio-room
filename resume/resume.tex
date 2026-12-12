@@ -1,0 +1,136 @@
+\documentclass{resume}
+
+\usepackage[left=0.4in,top=0.4in,right=0.4in,bottom=0.4in]{geometry}
+\usepackage{amssymb}
+\usepackage[hidelinks]{hyperref}
+
+\newcommand{\daterange}{\textbf{--}}
+% Placeholder for a number you still need to fill in from real data.
+\newcommand{\fillme}[1]{\textbf{[#1]}}
+
+\name{Dhruv Kothari}
+\address{B.Tech IT, KJ Somaiya College of Engineering (Third year) \,|\, Mumbai, India}
+\address{
+\href{mailto:dhruvkothari13062006@gmail.com}{dhruvkothari13062006@gmail.com} \,|\,
+\href{https://www.linkedin.com/in/dhruv4740/}{LinkedIn} \,|\,
+\href{https://github.com/dhruv4740}{github.com/dhruv4740}
+}
+
+\begin{document}
+
+% ===================== SUMMARY =====================
+\begin{rSection}{Summary}
+Full-stack developer who builds products end to end: Android and desktop apps, web backends
+and AI integrations. Two hackathon wins (Innovathon 2025, REALMS 2025) and a finalist place at the
+Secure AI Systems \& Software Hackathon (BITS Goa x IIT Madras, 2026). Currently a growth intern
+at a YC-backed startup, working on how AI search engines discover products.
+\end{rSection}
+
+% ===================== EXPERIENCE =====================
+\begin{rSection}{Experience}
+
+\textbf{Growth Intern} --- \textit{Blink.new (1Flow Inc., YC-backed)} \hfill {\small Jan 2026 \daterange{} Present} \\
+Work on answer engine optimisation (AEO): writing Reddit threads and answers structured so AI
+assistants like ChatGPT, Perplexity and Google AI Overviews pick up and recommend Blink.new.
+Ran email outreach to YouTube creators for an affiliate programme to bring in referred sign-ups.
+Tracked site visits and sign-ups from Reddit and creator channels; grew monthly Reddit-referred
+visits by \fillme{X}\% and sign-ups by \fillme{Y}\%, and signed \fillme{N} creators.
+
+\vspace{1mm}
+\textbf{Web Developer Intern} --- \textit{ARH Tubes Pvt. Ltd.} \hfill {\small Dec 2025 \daterange{} Jan 2026} \\
+Refactored UI and asset handling, improving page load and responsiveness by $\sim$15\%.
+Integrated backend APIs into frontend components and removed UI inconsistencies across key pages.
+
+\vspace{1mm}
+\textbf{IoT Developer Intern} --- \textit{EFarm, KJSCE} \hfill {\small Feb 2025 \daterange{} Mar 2025} \\
+Built an automated irrigation prototype on Raspberry Pi with environmental sensors and
+threshold-based pump control, cutting manual monitoring effort by $\sim$30\%.
+
+\vspace{1mm}
+\textbf{Human Resources Intern} --- \textit{Quizitt (AI EdTech startup)} \hfill {\small May 2025 \daterange{} Jul 2025} \\
+Coordinated hiring and onboarding for 25+ candidates, improving onboarding turnaround by $\sim$15\%,
+and ran interview scheduling across teams.
+
+\end{rSection}
+
+% ===================== PROJECTS =====================
+\begin{rSection}{Projects}
+
+\textbf{\href{https://github.com/dhruv4740/focuslock}{FocusLock}} --- \textit{Kotlin, Android, Electron, Firebase} \hfill {\small 2025} \\
+Blocks Instagram, YouTube and other distracting apps on your phone and laptop once your limit is up.
+An Android accessibility service detects blocked apps and a native Windows agent enforces the same
+limits on the desktop, synced through Firestore with short pairing codes and security rules.
+
+\vspace{1mm}
+\textbf{\href{https://github.com/dhruv4740/expense-tracker}{Expense Tracker}} --- \textit{React Native, Kotlin, TypeScript, SQLite} \hfill {\small 2025} \\
+Tracks your spending automatically by reading bank SMS and payment notifications, so you never
+type in an expense. Native Kotlin modules parse messages into transactions stored locally in SQLite,
+with no account or cloud; a peek-then-ack buffer ensures no transaction is lost if processing crashes.
+
+\vspace{1mm}
+\textbf{DarkSentinel} --- \textit{Next.js, FastAPI, Python, Claude API} \hfill {\small 2026} \\
+Spots darknet (Tor) activity on a network and alerts security analysts to likely threats.
+\textbf{Finalist}, Secure AI Systems \& Software Hackathon (team project). Built the dashboards and API
+features, and called the Claude API only when the Random Forest model was unsure (scores 0.55--0.75),
+with a 60-second cooldown, so AI cost stays bounded regardless of traffic.
+
+\vspace{1mm}
+\textbf{Basket Price} --- \textit{Python} \hfill {\small 2026} \\
+Compares the price of the same grocery cart on Zepto, Blinkit and Swiggy Instamart so you can see which
+app is cheapest, and syncs the cart between them. It only shows a total when every item's price has
+been verified, and shows ``unknown'' instead of guessing.
+
+\vspace{1mm}
+\textbf{\href{https://github.com/dhruv4740/crisiswatch-web}{CrisisWatch}} --- \textit{Next.js, TypeScript, Node.js} \hfill {\small 2025} \\
+Checks whether a claim circulating online is true and returns a clear, structured verdict.
+Full-stack app with modular backend APIs integrating external AI services.
+
+\vspace{1mm}
+\textbf{\href{https://github.com/dhruv4740/period-tracker}{Luna}} --- \textit{React, Node.js} \hfill {\small 2025} \\
+A period-tracking app that predicts your next cycle, logs symptoms and gives personalised AI-based
+insights. Full-stack build with cycle prediction logic and a symptom-logging backend.
+
+\vspace{1mm}
+\textbf{\href{https://github.com/Raunakg2005/F-Shield}{F-Shield}} (\textbf{Winner}, Innovathon 2025) --- \textit{Python, XGBoost, Flask} \hfill {\small Mar 2025} \\
+Flags likely fraudulent transactions for small businesses from their uploaded sales data.
+XGBoost model served through a Flask API and dashboard for CSV analysis; $\sim$85\% test accuracy.
+
+\vspace{1mm}
+\textbf{\href{https://github.com/salmongurl/Jehangir-Art-Gallery}{AR Tourism App}} (\textbf{Winner}, REALMS 2025) --- \textit{Unity, ARFoundation} \hfill {\small Feb 2025} \\
+Point your phone at a real location to see 3D models placed in it. Android AR app built with ARFoundation.
+
+\vspace{1mm}
+\textbf{Eco Water System} --- \textit{ESP32, soil sensors} \hfill {\small 2025} \\
+Waters plants automatically when the soil gets dry. ESP32 reads soil-moisture sensors and switches the
+pump on thresholds, with real-time monitoring.
+
+\end{rSection}
+
+% ===================== SKILLS =====================
+\begin{rSection}{Technical Skills}
+\begin{itemize}
+    \itemsep -2pt
+    \item \textbf{Languages:} TypeScript, JavaScript, Python, Kotlin, C++
+    \item \textbf{Web:} React, Next.js, Node.js, Express, FastAPI, Flask, REST APIs, Tailwind CSS, Three.js
+    \item \textbf{Mobile \& Desktop:} Android (Kotlin, accessibility services), React Native, Electron
+    \item \textbf{AI \& Data:} XGBoost, pandas, data preprocessing, LLM API integration (Claude, Gemini)
+    \item \textbf{Databases \& Cloud:} Firebase / Firestore, PostgreSQL, SQLite, Vercel, Render, Google Cloud
+    \item \textbf{Growth:} answer engine optimisation (AEO), Reddit community marketing, creator affiliate outreach
+    \item \textbf{IoT:} ESP32, Raspberry Pi, sensor integration
+    \item \textbf{Tools:} Git, GitHub, Postman, Blender, DaVinci Resolve, Canva
+\end{itemize}
+\end{rSection}
+
+% ===================== LEADERSHIP =====================
+\begin{rSection}{Leadership \& Campus Involvement}
+
+\textbf{Tech Team Member} --- \textit{Robotics and Automation Society (RAS), KJSCE} \hfill {\small Aug 2025 \daterange{} Present} \\
+Contributing to robotics and automation projects across hardware and software.
+
+\vspace{1mm}
+\textbf{Tech Team Member} --- \textit{Team Vision KJSCE} \hfill {\small Jan 2025 \daterange{} Aug 2025} \\
+Built 3D assets in Blender and assisted with AR/VR development.
+
+\end{rSection}
+
+\end{document}

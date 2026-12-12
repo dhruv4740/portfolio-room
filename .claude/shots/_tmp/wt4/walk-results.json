@@ -1,0 +1,120 @@
+{
+ "results": [
+  {
+   "n": 1,
+   "name": "start-1440",
+   "ok": true,
+   "notes": [],
+   "shot": "C:/dev/projects/portfolio-room/.claude/shots/_tmp/wt4/walk-01-start-1440x900.png",
+   "bad": false
+  },
+  {
+   "n": 2,
+   "name": "sit-and-look",
+   "ok": true,
+   "notes": [],
+   "shot": "C:/dev/projects/portfolio-room/.claude/shots/_tmp/wt4/walk-02-seated-look.png",
+   "bad": false
+  },
+  {
+   "n": 3,
+   "name": "ask-keyboard",
+   "ok": true,
+   "notes": [
+    "answers: \"Could not reach the server\" locally (no /api) -> NEEDS-PREVIEW"
+   ],
+   "shot": "C:/dev/projects/portfolio-room/.claude/shots/_tmp/wt4/walk-03-ask-maximised.png",
+   "bad": false
+  },
+  {
+   "n": 4,
+   "name": "escape-to-seated",
+   "ok": true,
+   "notes": [],
+   "shot": "C:/dev/projects/portfolio-room/.claude/shots/_tmp/wt4/walk-04-escape-seated.png",
+   "bad": false
+  },
+  {
+   "n": 5,
+   "name": "phone",
+   "ok": true,
+   "notes": [
+    "phone demo overlay height / viewport = 0.92 (live demo overlay; 3D hold is ~half)",
+    "no icon selector; used phone:open-app event"
+   ],
+   "shot": "C:/dev/projects/portfolio-room/.claude/shots/_tmp/wt4/walk-05-phone-app.png",
+   "bad": false
+  },
+  {
+   "n": 6,
+   "name": "resume",
+   "ok": true,
+   "notes": [],
+   "shot": "C:/dev/projects/portfolio-room/.claude/shots/_tmp/wt4/walk-06-resume-up.png",
+   "bad": false
+  },
+  {
+   "n": 7,
+   "name": "awards",
+   "ok": true,
+   "notes": [],
+   "shot": "C:/dev/projects/portfolio-room/.claude/shots/_tmp/wt4/walk-07-awards-up.png",
+   "bad": false
+  },
+  {
+   "n": 8,
+   "name": "lamp-blinds",
+   "ok": true,
+   "notes": [],
+   "shot": "C:/dev/projects/portfolio-room/.claude/shots/_tmp/wt4/walk-08-blinds-toggled.png",
+   "bad": false
+  },
+  {
+   "n": 9,
+   "name": "tour-full",
+   "ok": true,
+   "notes": [],
+   "shot": "C:/dev/projects/portfolio-room/.claude/shots/_tmp/wt4/walk-09-tour-end.png",
+   "bad": false
+  },
+  {
+   "n": 10,
+   "name": "phone-375",
+   "ok": true,
+   "notes": [
+    "other visible UI at start: btn btn-secondary btn-icon gfx-gear"
+   ],
+   "shot": "C:/dev/projects/portfolio-room/.claude/shots/_tmp/wt4/walk-10-tour-step5.png",
+   "bad": false
+  },
+  {
+   "n": 11,
+   "name": "perfTier-low",
+   "ok": true,
+   "notes": [],
+   "shot": "C:/dev/projects/portfolio-room/.claude/shots/_tmp/wt4/walk-11-perf-low.png",
+   "bad": false
+  },
+  {
+   "n": 12,
+   "name": "cold-load",
+   "ok": true,
+   "notes": [
+    "{\"totalBytesBeforeReveal\":2502435,\"totalMB\":2.39,\"requests\":62,\"posterResponseEndMs\":113,\"fcpMs\":192,\"lcpMs\":2360,\"lcpEl\":\"H1\",\"revealMs\":2257}",
+    "budget: still<=1s ok (192 ms); <2.5MB ok (2.39 MB)"
+   ],
+   "shot": "C:/dev/projects/portfolio-room/.claude/shots/_tmp/wt4/walk-12-cold-revealed.png",
+   "bad": false
+  }
+ ],
+ "cold": {
+  "totalBytesBeforeReveal": 2502435,
+  "totalMB": 2.39,
+  "requests": 62,
+  "posterResponseEndMs": 113,
+  "fcpMs": 192,
+  "lcpMs": 2360,
+  "lcpEl": "H1",
+  "revealMs": 2257
+ }
+}
