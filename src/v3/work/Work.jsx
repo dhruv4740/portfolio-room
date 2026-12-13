@@ -572,6 +572,12 @@ const css = `
   }
   @media (max-width: 559px) { .w-row--c .w-r1 .w-acts { margin-left: 0; } }
 
+  /* Tech stack line under each project row's description. */
+  .w-row .w-stack { margin: 6px 0 0 64px; font: 12.5px/1.4 var(--mono); color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  @media (max-width: 559px) { .w-row .w-stack { margin-left: 0; white-space: normal; } }
+  @media (max-width: 719px) { .w-row--c > .w-stack { order: 2; flex-basis: 100%; } }
+  .w-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
   @media (prefers-reduced-motion: reduce) {
     .w-root *, .w-root *::before, .w-root *::after { transition: none !important; scroll-behavior: auto !important; }
   }
@@ -971,6 +977,7 @@ export default function Work() {
           </span>
         </div>
         <p className="w-r2">{p.tagline || p.description}</p>
+        {p.tech?.length > 0 && <p className="w-stack"><span className="w-sr">Built with </span>{p.tech.slice(0, 4).join(' · ')}</p>}
         {isOpen && (
           <div className="w-more" id={`more-${p.id}`}>
             {didLine(p.id)}
