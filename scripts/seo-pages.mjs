@@ -4,11 +4,23 @@
 //   /projects/<slug>/index.html   one static page per project that has case-study or what-I-did text (no JavaScript, no React)
 //   sitemap.xml, robots.txt, llms.txt, llms-full.txt
 //   homeJsonLd(c, site)           the @graph for the home page head
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const asList = (v) => (Array.isArray(v) ? v : v ? [v] : []);
+// Pixel size of a baseline or progressive JPEG, from its SOF segment (no image library at build time).
+function jpegSize(file) {
+  const b = readFileSync(file);
+  for (let i = 2; i + 9 < b.length;) {
+    if (b[i] !== 0xff) { i++; continue; }
+    const m = b[i + 1];
+    if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return { w: b.readUInt16BE(i + 7), h: b.readUInt16BE(i + 5) };
+    i += 2 + b.readUInt16BE(i + 2);
+  }
+  return null;
+}
+
 const sameText = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
 
 // Short title hooks, written once here. Each page title is "<Name>: <hook> | Dhruv Kothari".
@@ -45,7 +57,7 @@ export function projectEntries(c, root) {
       const b = c.experience[0];
       e = {
         id, slug, name: 'Blink.new growth tools', year: 2026, lead: b.detail,
-        meta: `${b.role} at ${b.org}, ${b.from} to ${b.to}`,
+        meta: `${b.role} at ${b.org}, ${b.from} to ${b.to}`, role: `${b.role}, sole developer`, when: `${b.from} to ${b.to}`,
         sections: [
           ['Summary', asList(b.caseStudy?.summary)],
           ...CASE_SECTIONS.map(([k, h]) => [h, asList(b.caseStudy?.[k])]),
@@ -60,7 +72,7 @@ export function projectEntries(c, root) {
       const overview = p.summary || (id === 'hexfence' ? p.description : '');
       e = {
         id, slug, name: p.name, year: p.year, lead: p.tagline,
-        meta: [p.year, p.badge].filter(Boolean).join(' · '),
+        meta: [p.year, p.badge].filter(Boolean).join(' · '), when: String(p.year || ''), badge: p.badge || '',
         overview: sameText(overview, p.tagline) || String(p.tagline || '').startsWith(overview) ? '' : overview,
         did: c.whatIDid[id],
         sections: CASE_SECTIONS.map(([k, h]) => [h, asList(p.caseStudy?.[k])]),
@@ -71,7 +83,10 @@ export function projectEntries(c, root) {
     e.title = `${e.name}: ${HOOKS[id]} | ${c.identity.name}`;
     e.answer = c.answerSummaries?.[id] || '';
     e.desc = e.answer ? snippet(e.answer) : (id === 'blink' ? c.experience[0].detail : (c.projects.find((x) => x.id === id).summary || e.lead));
-    e.image = existsSync(resolve(root, `public/previews/${id}.jpg`)) ? `/previews/${id}.jpg` : '';
+    const jpg = resolve(root, `public/previews/${id}.jpg`);
+    e.image = existsSync(jpg) ? `/previews/${id}.jpg` : '';
+    e.size = e.image ? jpegSize(jpg) : null;
+    e.webp = e.image && existsSync(resolve(root, `public/previews/${id}.webp`)) ? `/previews/${id}.webp` : '';
     out.push(e);
   }
   return out;
@@ -107,7 +122,21 @@ p{margin:0 0 14px}ul{margin:0 0 14px;padding-left:22px}li{margin:0 0 8px}
 .more{margin-top:44px;padding-top:20px;border-top:1px solid var(--line)}
 .more ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px}.more li{margin:0}
 .back{display:inline-block;margin:0 0 6px;font-weight:500}
-@media (max-width:480px){body{font-size:16px}.lead{font-size:18px}.links a{padding:10px 16px}}`;
+.facts{display:flex;flex-wrap:wrap;gap:1px;margin:22px 0 0;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.facts div{flex:1 1 150px;background:var(--paper);padding:12px 14px}.facts div.wide{flex-basis:100%}
+.facts dt{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin:0 0 4px}
+.facts dd{margin:0;font-size:15px;color:var(--ink)}.facts .tech{margin:2px 0 0}
+.cta{margin:20px 0 0}.cta li:first-child a{background:var(--ink);color:var(--bg)}.cta li:first-child a:hover,.cta li:first-child a:focus-visible{background:var(--ink2);border-color:var(--ink2)}
+.hero-shot .shot{margin:28px 0 8px;max-height:min(560px,75vh);object-fit:cover;object-position:top}
+.pn{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:44px 0 0}
+.pn a{display:block;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--paper);text-decoration:none}
+.pn a:hover,.pn a:focus-visible{border-color:var(--ink);color:var(--ink)}
+.pn small{display:block;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+.pn b{font-weight:600}.pn .next{text-align:right}
+.hire{margin:16px 0 0;padding:20px;border:1px solid var(--ink);border-radius:12px;background:var(--paper)}
+.hire p{margin:0 0 14px}.hire .links{margin:0}
+.top nav a,.crumbs a{display:inline-block;padding:3px 0}
+@media (max-width:480px){body{font-size:16px}.lead{font-size:18px}.links a{padding:10px 16px}.pn{grid-template-columns:1fr}.pn .next{text-align:left}}`;
 
 export function projectPage(e, all, c, site) {
   const url = `${site}/projects/${e.slug}/`;
@@ -134,17 +163,29 @@ export function projectPage(e, all, c, site) {
   crumbs['@id'] = `${url}#breadcrumb`;
   const jsonld = { '@context': 'https://schema.org', '@graph': [crumbs, webpage, thing] };
   const others = all.filter((x) => x.id !== e.id);
+  const at = all.findIndex((x) => x.id === e.id);
+  const prev = all[(at - 1 + all.length) % all.length], next = all[(at + 1) % all.length];
+  // Fact strip under the lead: when, role or recognition, and the stack as chips.
+  const facts = [
+    e.when && ['When', esc(e.when)],
+    e.role && ['Role', esc(e.role)],
+    e.badge && ['Recognition', esc(e.badge)],
+    e.tech.length && ['Built with', `<ul class="tech">${e.tech.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`, true],
+  ].filter(Boolean);
   const body = `<main class="wrap">
 <div class="top"><p class="crumbs"><a href="/">Home</a> / <a href="/#work-main">Projects</a> / ${esc(e.name)}</p><nav aria-label="Contact"><a href="${esc(c.contact.resume)}">Résumé</a><!--email_off--><a href="mailto:${esc(c.contact.email)}">Email</a><!--/email_off--><button type="button" class="theme" aria-label="Switch to dark mode"><svg class="moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg><svg class="sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button></nav></div>
+<header>
 <h1>${esc(e.name)}</h1>
 <p class="lead">${esc(e.answer || e.lead)}</p>
-${e.meta ? `<p class="meta">${esc(e.meta)}</p>` : ''}
+${facts.length ? `<dl class="facts">${facts.map(([k, v, wide]) => `<div${wide ? ' class="wide"' : ''}><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join('')}</dl>` : ''}
+${links.length ? `<ul class="links cta" aria-label="Links">${links.map(([h, t]) => `<li><a href="${esc(h)}"${h.startsWith('http') ? ' rel="noopener noreferrer"' : ''}>${esc(t)}</a></li>`).join('')}</ul>` : ''}
+</header>
+${e.image ? `<div class="hero-shot"><picture>${e.webp ? `<source type="image/webp" srcset="${esc(e.webp)}">` : ''}<img class="shot" src="${esc(e.image)}"${e.size ? ` width="${e.size.w}" height="${e.size.h}"` : ''} alt="${esc(`${e.name} screenshots`)}" fetchpriority="high" decoding="async"></picture></div>` : ''}
 ${e.overview ? `<h2>Overview</h2><p>${esc(e.overview)}</p>` : ''}
 ${e.did ? `<h2>What I did</h2><p>${esc(e.did)}</p>` : ''}
 ${e.sections.map(([h, items]) => `<h2>${esc(h)}</h2>${items.length === 1 ? `<p>${esc(items[0])}</p>` : `<ul>${items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>`}`).join('\n')}
-${e.tech.length ? `<h2>Built with</h2><ul class="tech">${e.tech.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
-${e.image ? `<img class="shot" src="${esc(e.image)}" width="1600" height="1000" alt="${esc(`${e.name} screenshots`)}" loading="lazy">` : ''}
-${links.length ? `<h2>Links</h2><ul class="links">${links.map(([h, t]) => `<li><a href="${esc(h)}"${h.startsWith('http') ? ' rel="noopener noreferrer"' : ''}>${esc(t)}</a></li>`).join('')}</ul>` : ''}
+<nav class="pn" aria-label="Previous and next project"><a href="/projects/${esc(prev.slug)}/" rel="prev"><small>Previous</small><b>&larr; ${esc(prev.name)}</b></a><a class="next" href="/projects/${esc(next.slug)}/" rel="next"><small>Next</small><b>${esc(next.name)} &rarr;</b></a></nav>
+<aside class="hire" aria-label="Hiring"><p>${esc(c.identity.availability.at(-1))}</p><ul class="links cta"><li><a href="${esc(c.contact.resume)}">Résumé (PDF)</a></li><!--email_off--><li><a href="mailto:${esc(c.contact.email)}">Email ${esc(c.contact.email)}</a></li><!--/email_off--></ul></aside>
 <div class="more"><p><a class="back" href="/">Back to ${esc(c.identity.name)}'s portfolio</a></p>
 <h2>More projects</h2><ul>${others.map((x) => `<li><a href="/projects/${esc(x.slug)}/">${esc(x.name)}</a></li>`).join('')}</ul></div>
 </main>`;
@@ -169,6 +210,7 @@ ${links.length ? `<h2>Links</h2><ul class="links">${links.map(([h, t]) => `<li><
 <meta property="og:description" content="${esc(e.desc)}">
 <meta property="og:url" content="${esc(url)}">
 <meta property="og:image" content="${esc(img)}">
+${((z) => (z ? `<meta property="og:image:width" content="${z.w}">\n<meta property="og:image:height" content="${z.h}">\n` : ''))(e.image ? e.size : { w: 1200, h: 630 })}<meta property="og:image:alt" content="${esc(e.image ? `${e.name} screenshots` : `${c.identity.name}, software engineer`)}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${esc(e.title)}">
 <meta name="twitter:description" content="${esc(e.desc)}">
