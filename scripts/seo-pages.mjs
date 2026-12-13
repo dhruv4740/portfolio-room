@@ -4,11 +4,23 @@
 //   /projects/<slug>/index.html   one static page per project that has case-study or what-I-did text (no JavaScript, no React)
 //   sitemap.xml, robots.txt, llms.txt, llms-full.txt
 //   homeJsonLd(c, site)           the @graph for the home page head
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const asList = (v) => (Array.isArray(v) ? v : v ? [v] : []);
+// Pixel size of a baseline or progressive JPEG, from its SOF segment (no image library at build time).
+function jpegSize(file) {
+  const b = readFileSync(file);
+  for (let i = 2; i + 9 < b.length;) {
+    if (b[i] !== 0xff) { i++; continue; }
+    const m = b[i + 1];
+    if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return { w: b.readUInt16BE(i + 7), h: b.readUInt16BE(i + 5) };
+    i += 2 + b.readUInt16BE(i + 2);
+  }
+  return null;
+}
+
 const sameText = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
 
 // Short title hooks, written once here. Each page title is "<Name>: <hook> | Dhruv Kothari".
@@ -71,7 +83,10 @@ export function projectEntries(c, root) {
     e.title = `${e.name}: ${HOOKS[id]} | ${c.identity.name}`;
     e.answer = c.answerSummaries?.[id] || '';
     e.desc = e.answer ? snippet(e.answer) : (id === 'blink' ? c.experience[0].detail : (c.projects.find((x) => x.id === id).summary || e.lead));
-    e.image = existsSync(resolve(root, `public/previews/${id}.jpg`)) ? `/previews/${id}.jpg` : '';
+    const jpg = resolve(root, `public/previews/${id}.jpg`);
+    e.image = existsSync(jpg) ? `/previews/${id}.jpg` : '';
+    e.size = e.image ? jpegSize(jpg) : null;
+    e.webp = e.image && existsSync(resolve(root, `public/previews/${id}.webp`)) ? `/previews/${id}.webp` : '';
     out.push(e);
   }
   return out;
@@ -107,6 +122,7 @@ p{margin:0 0 14px}ul{margin:0 0 14px;padding-left:22px}li{margin:0 0 8px}
 .more{margin-top:44px;padding-top:20px;border-top:1px solid var(--line)}
 .more ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px}.more li{margin:0}
 .back{display:inline-block;margin:0 0 6px;font-weight:500}
+.top nav a,.crumbs a{display:inline-block;padding:3px 0}
 @media (max-width:480px){body{font-size:16px}.lead{font-size:18px}.links a{padding:10px 16px}}`;
 
 export function projectPage(e, all, c, site) {
@@ -143,7 +159,7 @@ ${e.overview ? `<h2>Overview</h2><p>${esc(e.overview)}</p>` : ''}
 ${e.did ? `<h2>What I did</h2><p>${esc(e.did)}</p>` : ''}
 ${e.sections.map(([h, items]) => `<h2>${esc(h)}</h2>${items.length === 1 ? `<p>${esc(items[0])}</p>` : `<ul>${items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>`}`).join('\n')}
 ${e.tech.length ? `<h2>Built with</h2><ul class="tech">${e.tech.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
-${e.image ? `<img class="shot" src="${esc(e.image)}" width="1600" height="1000" alt="${esc(`${e.name} screenshots`)}" loading="lazy">` : ''}
+${e.image ? `<picture>${e.webp ? `<source type="image/webp" srcset="${esc(e.webp)}">` : ''}<img class="shot" src="${esc(e.image)}"${e.size ? ` width="${e.size.w}" height="${e.size.h}"` : ''} alt="${esc(`${e.name} screenshots`)}" loading="lazy" decoding="async"></picture>` : ''}
 ${links.length ? `<h2>Links</h2><ul class="links">${links.map(([h, t]) => `<li><a href="${esc(h)}"${h.startsWith('http') ? ' rel="noopener noreferrer"' : ''}>${esc(t)}</a></li>`).join('')}</ul>` : ''}
 <div class="more"><p><a class="back" href="/">Back to ${esc(c.identity.name)}'s portfolio</a></p>
 <h2>More projects</h2><ul>${others.map((x) => `<li><a href="/projects/${esc(x.slug)}/">${esc(x.name)}</a></li>`).join('')}</ul></div>
@@ -169,6 +185,7 @@ ${links.length ? `<h2>Links</h2><ul class="links">${links.map(([h, t]) => `<li><
 <meta property="og:description" content="${esc(e.desc)}">
 <meta property="og:url" content="${esc(url)}">
 <meta property="og:image" content="${esc(img)}">
+${((z) => (z ? `<meta property="og:image:width" content="${z.w}">\n<meta property="og:image:height" content="${z.h}">\n` : ''))(e.image ? e.size : { w: 1200, h: 630 })}<meta property="og:image:alt" content="${esc(e.image ? `${e.name} screenshots` : `${c.identity.name}, software engineer`)}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="${esc(e.title)}">
 <meta name="twitter:description" content="${esc(e.desc)}">
