@@ -72,7 +72,7 @@ html[data-overlay] #ask-pill-root{display:none}
 #ask-pill-root[data-variant=hero] .ask-row button{background:var(--hi);color:var(--hb);border-radius:12px;font-family:inherit}
 @media (max-width:959px){#ask-pill-root[data-variant=hero] #ask-card .col{padding:16px 18px 18px}}
 </style>
-<div id="ask-wrap"><span class="halo"></span><form id="ask-pill" role="search" autocomplete="off"><input type="text" maxlength="300" placeholder="Ask about Dhruv" aria-label="Ask about Dhruv" spellcheck="false"><button type="submit" aria-label="Ask">↑</button></form></div>
+<div id="ask-wrap"><span class="halo"></span><form id="ask-pill" role="search" aria-label="Ask about Dhruv" autocomplete="off"><input type="text" maxlength="300" placeholder="Ask about Dhruv" aria-label="Ask about Dhruv" spellcheck="false"><button type="submit" aria-label="Ask">↑</button></form></div>
 <div id="ask-scrim"></div><section id="ask-card" role="dialog" aria-modal="true" aria-label="Ask about Dhruv" tabindex="-1"><div class="col"><header><span>Ask about Dhruv</span><span class="hb"><button type="button" class="new" hidden>New chat</button><button type="button" class="x" aria-label="Close">×</button></span></header><div class="body"></div></div></section><canvas id="ask-glow" aria-hidden="true"></canvas><div id="ask-safe"></div>`;
   document.body.appendChild(root);
   const $ = (s) => root.querySelector(s);
