@@ -8,7 +8,19 @@ import { initAnalytics } from '../lib/analytics.js';
 
 prefetchRoom();
 initAnalytics();
-import(/* @vite-ignore */ '/os/shell/ask-pill.js').then((m) => m.mountAskPill()).catch(() => {});
+// The Ask pill (two unhashed, no-cache scripts) stays off the startup path: it loads when the browser is idle, or at the
+// visitor's first input, whichever comes first. The hero Ask card waits for it (askFromHero retries for 3 s).
+let askLoaded = false;
+const ASK_EVENTS = ['pointerdown', 'keydown', 'focusin', 'touchstart'];
+const loadAsk = () => {
+  if (askLoaded) return;
+  askLoaded = true;
+  ASK_EVENTS.forEach((t) => removeEventListener(t, loadAsk, true));
+  import(/* @vite-ignore */ '/os/shell/ask-pill.js').then((m) => m.mountAskPill()).catch(() => {});
+};
+ASK_EVENTS.forEach((t) => addEventListener(t, loadAsk, { capture: true, passive: true }));
+if ('requestIdleCallback' in window) requestIdleCallback(loadAsk, { timeout: 2500 });
+else setTimeout(loadAsk, 1500);
 
 const app = (
   <StrictMode>
