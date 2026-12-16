@@ -249,6 +249,13 @@ The overnight branch `overnight/20261211` fixed the job route after a race, pede
 `chore/dead-code-20261211` (commit 65aae1b) removed 2 files and 4 exports. Its 1440 and 390 tiers were not run because of memory.
 
 Known gaps:
-- The full all-tier run on the final overnight commit was killed for low memory.
+- The full all-tier run on the final overnight commit was killed for low memory. On 2026-12-16 it ran in a cloud container
+  with no GPU (SwiftShader, about 50 to 300 ms a frame, so the sim runs at 15 to 60 % of real time). verify-v3 44/44 and the
+  room walkthrough passed. In the city tiers every failure was timing or tier dependent, or failed the same way on PR 41's tip
+  in the same container. Frame time, draw calls, walk speed and car physics were not measurable there. A real-GPU all-tier
+  run is still owed.
+- Stacked squash merges: after squashing a PR, put the next one on `main` with
+  `git rebase --onto origin/main <previous PR's old tip> <branch>` (or merge `main` into it) before merging, or GitHub
+  shows conflicts in the outside files. Simulated on 2026-12-16: each step applies cleanly and the end tree equals PR 43's head.
 - The driving camera has no building clip.
 - The pier was skipped.
