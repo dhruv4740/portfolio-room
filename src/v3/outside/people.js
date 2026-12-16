@@ -27,12 +27,12 @@ function nearestU(lp, x, z) {
 const loopDist = (lp, x, z) => { const q = onLoop(lp, nearestU(lp, x, z)); return Math.hypot(q.x - x, q.z - z); };
 const nearLoop = (x, z) => LOOPS.reduce((m, n) => (loopDist(n, x, z) < loopDist(m, x, z) ? n : m));
 
-export function createPeds({ scene, cast, level, collide, r }) {
+export function createPeds({ scene, cast, level, collide, poles, r }) {
   const peds = [], ids = CAST[level], tint = new THREE.Color();
   for (let i = 0; i < PED_CAP[level]; i++) {
     const a = new Actor(cast, ids[i % ids.length], { tint: tint.setHSL(r(), 0.4, 0.8).getHex() });
     a.holder.visible = false; scene.add(a.holder);
-    peds.push({ a, lp: LOOPS[0], u: 0, dir: 1, speed: 1.35 + r() * 0.4, state: 'walk', x: 0, z: 0, h: 0, vx: 0, vz: 0, t: 0, jack: false, spd: 0, cool: 0, scare: 0, sx: 0, sz: 0 });
+    peds.push({ a, lp: LOOPS[0], u: 0, dir: 1, speed: 1.35 + r() * 0.4, state: 'walk', x: 0, z: 0, h: 0, vx: 0, vz: 0, t: 0, jack: false, spd: 0, cool: 0, scare: 0, sx: 0, sz: 0, ox: 0, oz: 0 });
   }
   const put = (p, f, dmin, dmax) => {
     for (let k = 0; k < 40; k++) {
@@ -49,6 +49,21 @@ export function createPeds({ scene, cast, level, collide, r }) {
     p.scare = CALM;
   };
   const thr = [];
+  // Lamp posts stand 0.4 m past the kerb loop, so a walker brushes them. Near one, the body (not the physics position) steps out round it on the road side and back, smoothly.
+  const lampSide = (p, dt) => {
+    let wx = 0, wz = 0;
+    if (poles && p.state === 'walk') {
+      const q = onLoop(p.lp, p.u), tx = Math.sin(q.h), tz = Math.cos(q.h);
+      for (let n = 0; n < poles.pos.length; n++) {
+        const lx = poles.pos[n][0] - p.x; if (lx > 1.8 || lx < -1.8 || poles.down[n]) continue;
+        const lz = poles.pos[n][1] - p.z, al = lx * tx + lz * tz, gx = lx - al * tx, gz = lz - al * tz, g = Math.hypot(gx, gz);
+        if (g < 0.2 || g > 0.9) continue;
+        const t = Math.max(0, Math.min(1, (1.7 - Math.abs(al)) / 0.9)), w = (g + 0.55) * t * t * (3 - 2 * t); // full step-out by 0.8 m before the pole, so the body never crosses its line close to it
+        if (w * w > wx * wx + wz * wz) { wx = gx / g * w; wz = gz / g * w; }
+      }
+    }
+    const k = Math.min(1, dt * 10); p.ox += (wx - p.ox) * k; p.oz += (wz - p.oz) * k;
+  };
   const move = (p, tx, tz, sp, dt) => {
     const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz) || 1, st = Math.min(d, sp * dt);
     p.x += dx / d * st; p.z += dz / d * st; p.h += wrap(Math.atan2(dx, dz) - p.h) * Math.min(1, dt * 8);
@@ -96,8 +111,8 @@ export function createPeds({ scene, cast, level, collide, r }) {
           }
           collide(p, 0.38);
         }
-        p.spd += (sp - p.spd) * Math.min(1, dt * 8);
-        p.a.holder.position.set(p.x, 0, p.z); p.a.holder.rotation.y = p.h; p.a.update(dt, p.state === 'flee' ? Math.max(p.spd, 4) : p.spd);
+        p.spd += (sp - p.spd) * Math.min(1, dt * 8); lampSide(p, dt);
+        p.a.holder.position.set(p.x + p.ox, 0, p.z + p.oz); p.a.holder.rotation.y = p.h; p.a.update(dt, p.state === 'flee' ? Math.max(p.spd, 4) : p.spd);
       }
     },
     // The nearest walking pedestrian to a car steps out: waves, then runs away from it.
@@ -125,7 +140,7 @@ export function createPeds({ scene, cast, level, collide, r }) {
       const q = onLoop(p.lp, p.u), t = onLoop(p.lp, p.u + dir);
       Object.assign(p, { x: q.x, z: q.z, dir, state: 'walk', scare: run ? 600 : 0, noScare: true, cool: 0, vx: 0, vz: 0, h: Math.atan2(t.x - q.x, t.z - q.z) }); p.a.busy = 0; p.a.holder.visible = true; return true;
     },
-    info() { return peds.map((p) => ({ x: p.x, z: p.z, state: p.state, clip: p.a.clip, id: p.a.id, visible: p.a.holder.visible, jack: p.jack, scare: p.scare, spd: p.spd })); },
+    info() { return peds.map((p) => ({ x: p.x, z: p.z, ox: p.ox, oz: p.oz, h: p.h, state: p.state, clip: p.a.clip, id: p.a.id, visible: p.a.holder.visible, jack: p.jack, scare: p.scare, spd: p.spd })); },
     dispose() { peds.forEach((p) => { scene.remove(p.a.holder); p.a.dispose(); }); },
   };
 }
