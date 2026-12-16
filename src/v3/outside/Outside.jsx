@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createOutside } from './outsideScene.js';
 import { isMuted } from './audio.js';
 import { drawMini, drawFull, mapToWorld, mapTransform } from './minimap.js';
-import { DISTRICTS, PLACES, DESTS, XE, ZE } from './city.js';
+import { DISTRICTS, PLACES, DESTS, XW, XE, ZN, ZE } from './city.js';
 import { fmtTime, readBest } from './race.js';
 import { experience, projects, projectSlugs, contact } from '../content/index.js';
 
@@ -196,7 +196,7 @@ export default function Outside({ onExit }) {
     const rc = c.getBoundingClientRect(), k = c.width / rc.width, px = (e.clientX - rc.left) * k, py = (e.clientY - rc.top) * k, { s, ox, oz } = mapTransform(c);
     for (const D of DESTS) if (Math.hypot(ox + D.px * s - px, oz + D.pz * s - py) < 18 * k) { goTo(D.k); return; }
     const w = mapToWorld(c, px, py);
-    if (Math.abs(w.x) <= XE + 10 && Math.abs(w.z) <= ZE + 10) a.setWaypoint(w.x, w.z);
+    if (w.x >= XW - 10 && w.x <= XE + 10 && w.z >= ZN - 10 && w.z <= ZE + 10) a.setWaypoint(w.x, w.z);
   };
 
   const drive = useCallback(() => { api.current?.drive(); }, []);

@@ -1,14 +1,56 @@
 // City layout and road graph for the outside scene. Pure data and maths (no three.js), shared by the scene, the minimap and the map.
-// x runs east, z runs south. The room's building and the car spawn sit on the south edge (z = ZE).
-export const B = 47; // block size, metres
-export const R = 12; // road width
-export const XS = [-118, -59, 0, 59, 118]; // road centre lines running north-south
-export const ZS = [-88.5, -29.5, 29.5, 88.5]; // road centre lines running east-west
-export const BX = [-88.5, -29.5, 29.5, 88.5]; // block centres
-export const BZ = [-59, 0, 59];
-export const XE = 124, ZE = 94.5; // outer road edges
+// x runs east, z runs south. The room's building and the car spawn sit on the south edge (z = ZE). Everything stays axis-aligned:
+// uneven road spacing (so blocks differ in width and depth), one wide boulevard, two removed road segments (T junctions and two long blocks) and water to the north.
+export const R = 12;  // ordinary road width
+export const RB = 20; // boulevard width: a 3 m planted median and two lanes each way
+export const XS = [-136, -59, -13, 59, 105, 155]; // road centre lines running north-south
+export const ZS = [-98.5, -22.5, 29.5, 88.5];      // road centre lines running east-west (0 = waterfront promenade, 1 = boulevard)
+export const NX = XS.length, NZ = ZS.length, BLV = 1;
+export const RWX = XS.map(() => R), RWZ = ZS.map((_, j) => (j === BLV ? RB : R)); // road width of each line
+export const MED = 3;                // median width (the solid planted strip down the boulevard)
+export const BLV_LANES = [3.6, 7.9]; // lane centre offsets from the boulevard centre line (inner, outer)
+export const LANE = 1.8;             // lane offset on an ordinary road
+export const XW = XS[0] - R / 2, XE = XS[NX - 1] + R / 2; // outer road edges west and east
+export const ZN = ZS[0] - R / 2 - 5, ZE = ZS[NZ - 1] + R / 2; // the railing along the water (north) and the south edge
 const FRONT = { S: [0, 1], N: [0, -1], E: [1, 0], W: [-1, 0] };
 const ROT = { S: 0, N: Math.PI, E: Math.PI / 2, W: -Math.PI / 2 };
+const nid = (i, j) => i + NX * j;
+
+// Original street names: north-south roads west to east, east-west roads north to south.
+export const STREETS_X = ['Quarry Ln', 'Kiln St', 'Lantern Way', 'Foundry Ave', 'Mill St', 'Drover Rd'];
+export const STREETS_Z = ['Harbour Rd', 'Meridian Blvd', 'Anchor St', 'Tanner Row'];
+// Two road segments are taken out of the grid (both on Lantern Way, north of Anchor St): the nodes at their ends become T junctions or straight runs
+// and the blocks either side join into one long block each (downtown above the boulevard, the park below it).
+export const REMOVED = [[nid(2, 0), nid(2, 1)], [nid(2, 1), nid(2, 2)]];
+
+// Block cells between road lines, and groups of cells joined where a road segment was removed.
+const cellRect = (bi, bj) => ({ x0: XS[bi] + RWX[bi] / 2, x1: XS[bi + 1] - RWX[bi + 1] / 2, z0: ZS[bj] + RWZ[bj] / 2, z1: ZS[bj + 1] - RWZ[bj + 1] / 2 });
+const grp = Array.from({ length: NX - 1 }, (_, i) => Array.from({ length: NZ - 1 }, (_, j) => i + (NX - 1) * j));
+for (const [a, b] of REMOVED) {
+  const ai = a % NX, aj = (a / NX) | 0, bi = b % NX, bj = (b / NX) | 0;
+  const [c1, c2] = ai === bi ? [[ai - 1, Math.min(aj, bj)], [ai, Math.min(aj, bj)]] : [[Math.min(ai, bi), aj - 1], [Math.min(ai, bi), aj]];
+  const g1 = grp[c1[0]][c1[1]], g2 = grp[c2[0]][c2[1]]; grp.forEach((col) => col.forEach((g, k) => { if (g === g2) col[k] = g1; }));
+}
+const KIND = { '1,0': 'downtown', '1,1': 'park' };
+export const BLOCKS = [...new Set(grp.flat())].map((g) => {
+  const cells = []; grp.forEach((col, i) => col.forEach((q, j) => { if (q === g) cells.push([i, j]); }));
+  const rs = cells.map(([i, j]) => cellRect(i, j)), x0 = Math.min(...rs.map((r) => r.x0)), x1 = Math.max(...rs.map((r) => r.x1)), z0 = Math.min(...rs.map((r) => r.z0)), z1 = Math.max(...rs.map((r) => r.z1));
+  const bi = Math.min(...cells.map((c) => c[0])), bj = Math.min(...cells.map((c) => c[1])), bi1 = Math.max(...cells.map((c) => c[0])), bj1 = Math.max(...cells.map((c) => c[1]));
+  return { bi, bj, bi1, bj1, x0, x1, z0, z1, cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, w: x1 - x0, d: z1 - z0, kind: KIND[`${bi},${bj}`] || 'block' };
+});
+// Skyline: tall around the downtown block, medium around it, low towards the edges. The park has no buildings.
+{ const dt = BLOCKS.find((b) => b.kind === 'downtown');
+  for (const b of BLOCKS) { const d = Math.hypot(b.cx - dt.cx, b.cz - dt.cz); b.tier = b.kind === 'downtown' ? 'tall' : d < 100 ? 'mid' : 'low'; } }
+export const blockAt = (bi, bj) => BLOCKS.find((b) => bi >= b.bi && bi <= b.bi1 && bj >= b.bj && bj <= b.bj1);
+
+// The front of a block: half extent along the front normal (hf), half extent along the road (lat), and the half width of the road it faces.
+// A stop point on a boulevard sits in the near carriageway (4.2 m from the kerb), not on the median.
+function frontOf(b, side) {
+  const [fx, fz] = FRONT[side], ns = side === 'N' || side === 'S';
+  const hf = ns ? b.d / 2 : b.w / 2, lat = ns ? b.w / 2 : b.d / 2;
+  const rh = (side === 'S' ? RWZ[b.bj1 + 1] : side === 'N' ? RWZ[b.bj] : side === 'E' ? RWX[b.bi1 + 1] : RWX[b.bi]) / 2;
+  return { fx, fz, hf, lat, rh, so: rh > 8 ? 4.2 : rh };
+}
 
 // Accent colour of each district, in sign order: it tints the billboard, plaza paint, light beam, landmark trim and nearby awnings.
 export const DISTRICT_COLORS = ['#ff7a1a', '#a77bff', '#3ddc84', '#ff4560', '#3fb6ff'];
@@ -16,26 +58,26 @@ export const DISTRICT_COLORS = ['#ff7a1a', '#a77bff', '#3ddc84', '#ff4560', '#3f
 export const DISTRICTS = [
   { bi: 2, bj: 2, front: 'S' },
   { bi: 0, bj: 0, front: 'S' },
-  { bi: 2, bj: 0, front: 'N' },
-  { bi: 3, bj: 1, front: 'W' },
+  { bi: 4, bj: 0, front: 'W' },
+  { bi: 4, bj: 1, front: 'W' },
   { bi: 0, bj: 2, front: 'E' },
 ].map((d, k) => {
-  const cx = BX[d.bi], cz = BZ[d.bj], [fx, fz] = FRONT[d.front];
-  return { ...d, k, accent: DISTRICT_COLORS[k], cx, cz, rot: ROT[d.front], sx: cx + fx * (B / 2 - 1.2), sz: cz + fz * (B / 2 - 1.2), tx: cx + fx * (B / 2 + R / 2), tz: cz + fz * (B / 2 + R / 2) };
+  const b = blockAt(d.bi, d.bj), f = frontOf(b, d.front);
+  return { ...d, k, accent: DISTRICT_COLORS[k], cx: b.cx, cz: b.cz, w: b.w, d: b.d, lat: f.lat, rot: ROT[d.front], sx: b.cx + f.fx * (f.hf - 1.2), sz: b.cz + f.fz * (f.hf - 1.2), tx: b.cx + f.fx * (f.hf + f.so), tz: b.cz + f.fz * (f.hf + f.so) };
 });
 
 // Places that are not projects. Each has a building at the road edge of a free block and a stop point on the road in front of it.
 // `home` is the room's own building on the south ring. The pin sits on the building, the stop point is where the car parks.
 const PLACE_DEFS = [
   { id: 'resume', name: 'Résumé office', bi: 0, bj: 1, front: 'S' },
-  { id: 'post', name: 'Post office', bi: 1, bj: 0, front: 'S' },
+  { id: 'post', name: 'Post office', bi: 3, bj: 0, front: 'S' },
   { id: 'ask', name: 'Ask kiosk', bi: 1, bj: 2, front: 'N' },
-  { id: 'garage', name: 'Garage', bi: 2, bj: 1, front: 'N' },
+  { id: 'garage', name: 'Garage', bi: 3, bj: 2, front: 'N' },
 ];
 export const PLACES = [
   ...PLACE_DEFS.map((d) => {
-    const cx = BX[d.bi], cz = BZ[d.bj], [fx, fz] = FRONT[d.front];
-    return { ...d, cx, cz, rot: ROT[d.front], px: cx, pz: cz + fz * (B / 2 - 6), tx: cx, tz: cz + fz * (B / 2 + R / 2) };
+    const b = blockAt(d.bi, d.bj), f = frontOf(b, d.front);
+    return { ...d, cx: b.cx, cz: b.cz, rot: ROT[d.front], px: b.cx, pz: b.cz + f.fz * (f.hf - 6), tx: b.cx, tz: b.cz + f.fz * (f.hf + f.so) };
   }),
   { id: 'home', name: 'Home', home: true, cx: 4, cz: ZE, rot: Math.PI, px: 4, pz: ZE - 4, tx: 4, tz: ZE - 2.2 },
 ];
@@ -43,39 +85,57 @@ export const PLACES = [
 export const DESTS = [...DISTRICTS.map((d) => ({ ...d, name: null, px: d.cx, pz: d.cz })), ...PLACES.map((p, i) => ({ ...p, k: DISTRICTS.length + i }))];
 export const isPlaceBlock = (bi, bj) => PLACES.some((p) => p.bi === bi && p.bj === bj);
 export const isPlaza = (bi, bj) => DISTRICTS.some((d) => d.bi === bi && d.bj === bj);
-export const BLOCKS = BX.flatMap((cx, bi) => BZ.map((cz, bj) => ({ bi, bj, cx, cz, plaza: isPlaza(bi, bj), place: PLACES.find((p) => p.bi === bi && p.bj === bj) || null })));
+for (const b of BLOCKS) { b.plaza = isPlaza(b.bi, b.bj); b.place = PLACES.find((p) => p.bi === b.bi && p.bj === b.bj) || null; }
+export const BX = BLOCKS.map((b) => b.cx), BZ = BLOCKS.map((b) => b.cz);
+
+// Named areas for the map labels (district names, not roads).
+export const AREAS = [
+  { name: 'DOWNTOWN', x: BLOCKS.find((b) => b.kind === 'downtown').cx, z: BLOCKS.find((b) => b.kind === 'downtown').cz },
+  { name: 'ORCHARD PARK', x: BLOCKS.find((b) => b.kind === 'park').cx, z: BLOCKS.find((b) => b.kind === 'park').cz },
+  { name: 'HARBOUR', x: (XW + XE) / 2, z: ZN - 22 },
+  { name: 'EASTGATE', x: 126, z: -36 },
+  { name: 'WESTEND', x: -97.5, z: 5.5 },
+  { name: 'SOUTHSIDE', x: 82, z: 59 },
+];
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const nid = (i, j) => i + 5 * j;
-const nodeXZ = (n) => [XS[n % 5], ZS[(n / 5) | 0]];
-const ADJ = Array.from({ length: 20 }, () => []);
-for (let j = 0; j < 4; j++) for (let i = 0; i < 5; i++) {
-  if (i < 4) { ADJ[nid(i, j)].push([nid(i + 1, j), 59]); ADJ[nid(i + 1, j)].push([nid(i, j), 59]); }
-  if (j < 3) { ADJ[nid(i, j)].push([nid(i, j + 1), 59]); ADJ[nid(i, j + 1)].push([nid(i, j), 59]); }
-}
-export const NODES = Array.from({ length: 20 }, (_, n) => nodeXZ(n));
-export const EDGES = ADJ.flatMap((a, n) => a.filter(([m]) => m > n).map(([m]) => [n, m]));
+const hasEdge = (a, b) => !REMOVED.some(([p, q]) => (p === a && q === b) || (p === b && q === a));
+export const NODES = Array.from({ length: NX * NZ }, (_, n) => [XS[n % NX], ZS[(n / NX) | 0]]);
+const NN = NODES.length;
+// Horizontal edges first, then vertical (snap prefers a horizontal road on a tie).
+export const EDGES = [];
+for (let j = 0; j < NZ; j++) for (let i = 0; i < NX - 1; i++) if (hasEdge(nid(i, j), nid(i + 1, j))) EDGES.push([nid(i, j), nid(i + 1, j)]);
+for (let j = 0; j < NZ - 1; j++) for (let i = 0; i < NX; i++) if (hasEdge(nid(i, j), nid(i, j + 1))) EDGES.push([nid(i, j), nid(i, j + 1)]);
+const ADJ = Array.from({ length: NN }, () => []);
+for (const [a, b] of EDGES) { const w = Math.hypot(NODES[a][0] - NODES[b][0], NODES[a][1] - NODES[b][1]); ADJ[a].push([b, w]); ADJ[b].push([a, w]); }
+// Road facts per edge: horizontal or not, boulevard or not, half width of the road itself and of the road crossing it at each end.
+export const isHor = (a, b) => NODES[a][1] === NODES[b][1];
+export const isBlv = (a, b) => isHor(a, b) && ((a / NX) | 0) === BLV;
+export const edgeHalf = (a, b) => (isHor(a, b) ? RWZ[(a / NX) | 0] : RWX[a % NX]) / 2;
+export const crossHalf = (n, hor) => (hor ? RWX[n % NX] : RWZ[(n / NX) | 0]) / 2; // half width of the road that crosses a road of direction `hor` at node n
+export const laneOffsets = (a, b) => (isBlv(a, b) ? BLV_LANES : [LANE]);
+export const hasCross = (n, hor) => EDGES.some(([a, b]) => (a === n || b === n) && isHor(a, b) !== hor);
 
 // Nearest point on the road network, and the two intersections that bound its road segment.
 export function snap(x, z) {
   let best = null;
-  for (let j = 0; j < 4; j++) { const qx = clamp(x, XS[0], XS[4]), d = (x - qx) ** 2 + (z - ZS[j]) ** 2; if (!best || d < best.d) best = { d, x: qx, z: ZS[j], h: true, line: j }; }
-  for (let i = 0; i < 5; i++) { const qz = clamp(z, ZS[0], ZS[3]), d = (x - XS[i]) ** 2 + (z - qz) ** 2; if (d < best.d) best = { d, x: XS[i], z: qz, h: false, line: i }; }
-  if (best.h) { const s = clamp(Math.floor((best.x - XS[0]) / 59), 0, 3); best.n0 = nid(s, best.line); best.n1 = nid(s + 1, best.line); best.seg = `h${best.line}:${s}`; }
-  else { const s = clamp(Math.floor((best.z - ZS[0]) / 59), 0, 2); best.n0 = nid(best.line, s); best.n1 = nid(best.line, s + 1); best.seg = `v${best.line}:${s}`; }
+  for (const [n, m] of EDGES) {
+    const [ax, az] = NODES[n], [bx, bz] = NODES[m], qx = clamp(x, Math.min(ax, bx), Math.max(ax, bx)), qz = clamp(z, Math.min(az, bz), Math.max(az, bz)), d = (x - qx) ** 2 + (z - qz) ** 2;
+    if (!best || d < best.d) best = { d, x: qx, z: qz, h: az === bz, n0: n, n1: m, seg: `${n}-${m}`, line: az === bz ? (n / NX) | 0 : n % NX };
+  }
   return best;
 }
 
-// Shortest path over the intersection graph (Dijkstra, 20 nodes). Returns a polyline from `from` along the roads to `to`.
+// Shortest path over the intersection graph (Dijkstra). Returns a polyline from `from` along the roads to `to`.
 export function findRoute(from, to) {
   const a = snap(from.x, from.z), b = snap(to.x, to.z), pts = [{ x: from.x, z: from.z }, { x: a.x, z: a.z }];
   if (a.seg === b.seg) pts.push({ x: b.x, z: b.z });
   else {
-    const dist = Array(20).fill(Infinity), prev = Array(20).fill(-1), done = Array(20).fill(false);
+    const dist = Array(NN).fill(Infinity), prev = Array(NN).fill(-1), done = Array(NN).fill(false);
     const dn = (p, n) => Math.hypot(p.x - NODES[n][0], p.z - NODES[n][1]);
     dist[a.n0] = dn(a, a.n0); dist[a.n1] = dn(a, a.n1);
     for (;;) {
-      let u = -1; for (let n = 0; n < 20; n++) if (!done[n] && dist[n] < Infinity && (u < 0 || dist[n] < dist[u])) u = n;
+      let u = -1; for (let n = 0; n < NN; n++) if (!done[n] && dist[n] < Infinity && (u < 0 || dist[n] < dist[u])) u = n;
       if (u < 0) break; done[u] = true;
       for (const [v, w] of ADJ[u]) if (dist[u] + w < dist[v]) { dist[v] = dist[u] + w; prev[v] = u; }
     }
@@ -129,7 +189,7 @@ export function nextTurn(pts, along) {
 
 // Stunt ramps on straight road stretches, in the middle of the road so the lamps at the kerbs stay clear. h is the travel direction up the ramp.
 export const RAMP = { L: 7, W: 5, H: 1.8 };
-export const RAMPS = [[-71.5, -29.5, Math.PI / 2], [46.5, 29.5, -Math.PI / 2], [0, -42, 0], [59, 42, Math.PI], [60, 88.5, Math.PI / 2], [-59, 17, 0]].map(([x, z, h]) => ({ x, z, h }));
+export const RAMPS = [[82, 29.5, Math.PI / 2], [-59, 3.5, 0], [59, 55, Math.PI], [105, 3.5, Math.PI], [82, 88.5, Math.PI / 2], [-60, -98.5, Math.PI / 2]].map(([x, z, h]) => ({ x, z, h }));
 // Height of the ramp surface under (x, z), or 0 off the ramps.
 export function rampHeight(x, z) {
   for (const r of RAMPS) {

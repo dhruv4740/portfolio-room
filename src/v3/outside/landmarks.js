@@ -2,7 +2,7 @@
 // Low-poly and procedural. Static parts are baked into a few merged meshes by the scene; only a handful of moving parts stay separate.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { DISTRICTS, PLACES, B } from './city.js';
+import { DISTRICTS, PLACES } from './city.js';
 
 const ROWS = DISTRICTS.length + PLACES.length;
 const lam = (color, emissive) => new THREE.MeshLambertMaterial({ color, emissive: emissive || '#000000' });
@@ -209,7 +209,7 @@ export function buildLandmarks({ bake, scene, colliders, signs, low }) {
   // Each is scaled up (SCALE) so it rises over the surrounding blocks and reads from 100 m or more; the side offset keeps it inside its block.
   const SCALE = [1.9, 1.7, 2.0, 1.8, 2.2], HALF_W = [7.3, 4.7, 7.6, 4.7, 7.3];
   DISTRICTS.forEach((D, k) => {
-    S = SCALE[k]; const off = Math.min(10, B / 2 - 2.5 - HALF_W[k] * S), dz = -5;
+    S = SCALE[k]; const off = Math.min(10, D.lat - 2.5 - HALF_W[k] * S), dz = -5;
     const wx = D.cx + off * Math.cos(D.rot) + dz * Math.sin(D.rot), wz = D.cz - off * Math.sin(D.rot) + dz * Math.cos(D.rot);
     const f = frame(wx, wz, D.rot); f.g.scale.setScalar(S); f.ga.scale.setScalar(S);
     L[k](f, { ...D, cx: wx, cz: wz, acc: pal(D.accent, true) }); bake(f.g); info.landmarks.push({ k, name: signs[k]?.title || '', x: wx, z: wz, r: HALF_W[k] * S + 4 });

@@ -7,7 +7,7 @@ import { buildPlay } from './play.js';
 import { createAudio } from './audio.js';
 import { RACE, RACE_RADIUS, RACE_START_RADIUS, readBest, writeBest } from './race.js';
 import { createVehicles, pickParked } from './traffic.js';
-import { B, XE, ZE, BLOCKS, DISTRICTS, PLACES, DESTS, rampHeight, NODES, EDGES, snap, findRoute, pathLen, nearestOnPath, pointAt, nextTurn } from './city.js';
+import { XW, XE, ZN, ZE, XS, ZS, NX, RWX, RWZ, BLV, R, MED, BLOCKS, DISTRICTS, PLACES, DESTS, rampHeight, NODES, EDGES, isBlv, crossHalf, edgeHalf, hasCross, snap, findRoute, pathLen, nearestOnPath, pointAt, nextTurn } from './city.js';
 
 const PAL = { sky: '#0a1224', fog: '#0d1830', ground: '#10192b', road: '#1a2233', kerb: '#8f8a7a', cream: '#e8dcc0', lamp: '#ffb067', win: '#ffc27a', navy: '#16233f' };
 const ACCENT = '#FF5F1F';
@@ -195,41 +195,41 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), new THREE.MeshLambertMaterial({ color: PAL.ground }));
   ground.rotation.x = -Math.PI / 2; scene.add(ground);
   const roadMat = low ? new THREE.MeshLambertMaterial({ color: '#141b2b' }) : new THREE.MeshStandardMaterial({ color: '#171f30', roughness: high ? 0.18 : 0.3, metalness: 0.2 });
-  const road = new THREE.Mesh(flat(2 * XE, 2 * ZE), roadMat); road.position.y = 0.02; scene.add(road);
-  const dim = [];
-  for (const [x, z] of NODES) dim.push([x, 0.03, z, 1, 1, 1, 0]);
+  const road = new THREE.Mesh(flat(XE - XW, ZE - ZN), roadMat); road.position.set((XW + XE) / 2, 0.02, (ZN + ZE) / 2); scene.add(road);
+  // Intersection patches (a node with no crossing road, where a segment was removed, gets none).
+  const dim = NODES.map(([x, z], n) => [n, x, z]).filter(([n]) => hasCross(n, true) && hasCross(n, false)).map(([n, x, z]) => [x, 0.03, z, RWX[n % NX] / 12, 1, RWZ[(n / NX) | 0] / 12, 0]);
   inst(flat(12, 12), new THREE.MeshBasicMaterial({ color: '#1d2639' }), dim);
   const dashes = [];
   for (const [n, m] of EDGES) {
-    const [ax, az] = NODES[n], [bx, bz] = NODES[m], hor = az === bz;
-    for (let t = 10; t < 49 - 2; t += 7) dashes.push(hor ? [ax + t + 1.5, 0.04, az, 1, 1, 1, 0] : [ax, 0.04, az + t + 1.5, 1, 1, 1, Math.PI / 2]);
+    const [ax, az] = NODES[n], [bx, bz] = NODES[m], hor = az === bz, len = Math.hypot(bx - ax, bz - az), t0 = crossHalf(n, hor) + 4, t1 = len - crossHalf(m, hor) - 4;
+    for (const o of isBlv(n, m) ? [-(MED / 2 + 4.25), MED / 2 + 4.25] : [0]) // the boulevard has a dashed line between its two lanes on each side of the median
+      for (let t = t0; t < t1; t += 7) dashes.push(hor ? [ax + t + 1.5, 0.04, az + o, 1, 1, 1, 0] : [ax + o, 0.04, az + t + 1.5, 1, 1, 1, Math.PI / 2]);
   }
   inst(flat(3, 0.3), new THREE.MeshBasicMaterial({ color: '#8d8668' }), dashes);
   if (!low) {
     const zebra = [];
-    NODES.forEach(([x, z]) => {
-      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const ex = x + dx * 59, ez = z + dz * 59; if (Math.abs(ex) > XE - 5 || Math.abs(ez) > ZE - 5) continue;
-        for (let k = -3; k <= 3; k++) zebra.push(dx ? [x + dx * 8, 0.04, z + k * 1.4, 1, 1, 1, 0] : [x + k * 1.4, 0.04, z + dz * 8, 1, 1, 1, Math.PI / 2]);
-      }
-    });
+    for (const [n, m] of EDGES) for (const [e, o] of [[n, m], [m, n]]) { // one crossing on every arm, just outside the junction
+      const [x, z] = NODES[e], dx = Math.sign(NODES[o][0] - x), dz = Math.sign(NODES[o][1] - z), hor = dx !== 0, ch = crossHalf(e, hor) + 2, km = Math.floor((edgeHalf(e, o) - 1.8) / 1.4);
+      for (let k = -km; k <= km; k++) { if (isBlv(e, o) && Math.abs(k * 1.4) < MED / 2 + 0.5) continue; zebra.push(hor ? [x + dx * ch, 0.04, z + k * 1.4, 1, 1, 1, 0] : [x + k * 1.4, 0.04, z + dz * ch, 1, 1, 1, Math.PI / 2]); }
+    }
     inst(flat(3, 0.6), new THREE.MeshBasicMaterial({ color: '#7d7860' }), zebra);
   }
   const colliders = [], bpad = [], rims = [], plaza = [];
   for (const b of BLOCKS) {
     if (b.plaza) { plaza.push(b); continue; }
-    bpad.push([b.cx, 0.125, b.cz, B, 0.25, B, 0]);
-    rims.push([b.cx, 0.14, b.cz - B / 2 + 0.3, B, 0.28, 0.6, 0], [b.cx, 0.14, b.cz + B / 2 - 0.3, B, 0.28, 0.6, 0], [b.cx - B / 2 + 0.3, 0.14, b.cz, 0.6, 0.28, B - 1.2, 0], [b.cx + B / 2 - 0.3, 0.14, b.cz, 0.6, 0.28, B - 1.2, 0]);
+    bpad.push([b.cx, 0.125, b.cz, b.w, 0.25, b.d, 0]);
+    rims.push([b.cx, 0.14, b.z0 + 0.3, b.w, 0.28, 0.6, 0], [b.cx, 0.14, b.z1 - 0.3, b.w, 0.28, 0.6, 0], [b.x0 + 0.3, 0.14, b.cz, 0.6, 0.28, b.d - 1.2, 0], [b.x1 - 0.3, 0.14, b.cz, 0.6, 0.28, b.d - 1.2, 0]);
   }
+  // The waterfront promenade: a raised pavement between the harbour road and the railing.
+  bpad.push([(XW + XE) / 2, 0.125, (ZN + ZS[0] - R / 2) / 2, XE - XW, 0.25, ZS[0] - R / 2 - ZN, 0]);
+  rims.push([(XW + XE) / 2, 0.14, ZS[0] - R / 2 - 0.3, XE - XW, 0.28, 0.6, 0]);
   const unit = new THREE.BoxGeometry(1, 1, 1);
-  inst(unit, new THREE.MeshLambertMaterial({ color: '#262c3c' }), bpad);
-  inst(unit, new THREE.MeshLambertMaterial({ color: PAL.kerb }), rims);
   // District plazas: open lots with a warm floor and an accent ring (no benches, posts or painted bars).
-  inst(flat(B, B), new THREE.MeshLambertMaterial({ color: '#2b2020' }), plaza.map((b) => [b.cx, 0.035, b.cz, 1, 1, 1, 0]));
+  inst(flat(1, 1), new THREE.MeshLambertMaterial({ color: '#2b2020' }), plaza.map((b) => [b.cx, 0.035, b.cz, b.w, 1, b.d, 0]));
   // Each plaza is painted in its district colour (instance colours, so still one draw call per kind).
   const dOf = (b) => DISTRICTS.find((D) => D.cx === b.cx && D.cz === b.cz), tint = (m, cols) => { const c = new THREE.Color(); cols.forEach((h, n) => m.setColorAt(n, c.set(h))); m.instanceColor.needsUpdate = true; return m; };
   tint(inst(new THREE.RingGeometry(7.5, 8.5, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffffff' }), plaza.map((b) => [b.cx, 0.045, b.cz, 1, 1, 1, 0])), plaza.map((b) => dOf(b).accent));
-  inst(flat(44, 44), new THREE.MeshBasicMaterial({ map: radialTex('255,95,31'), transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending }), plaza.map((b) => [b.cx, 0.05, b.cz, 1, 1, 1, 0]));
+  inst(flat(1, 1), new THREE.MeshBasicMaterial({ map: radialTex('255,95,31'), transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending }), plaza.map((b) => { const q = Math.min(b.w, b.d) * 0.94; return [b.cx, 0.05, b.cz, q, 1, q, 0]; }));
 
   // Buildings: facade textures with small framed windows, ground-floor shopfronts, parapets, balconies. All baked into one mesh per material.
   const buckets = new Map();
@@ -256,14 +256,15 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
   const bx = { par: new THREE.BoxGeometry(1, 0.6, 1), unit: new THREE.BoxGeometry(2, 1.2, 2), tank: new THREE.CylinderGeometry(1.2, 1.2, 2.2, 8), slab: new THREE.BoxGeometry(1.9, 0.12, 0.9), rail: new THREE.BoxGeometry(1.9, 0.55, 0.06), strip: new THREE.BoxGeometry(3.6, 0.5, 0.16) };
   const r = rand(5); let bi = 0;
   // (cx, cz) centre, rot = direction the road-facing front looks (front normal = (sin rot, cos rot)), w along the front.
-  const place = (cx, cz, rot, w, floors, d, style) => {
+  const place = (cx, cz, rot, w, floors, d, style, noSign = false) => {
     const k = bi++, g = building(w, floors, d, wallMats[style % wallMats.length]), h = g.userData.h;
     g.position.set(cx, 0, cz); g.rotation.y = rot;
     const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m; };
     const par = add(bx.par, roofMat, 0, h + 0.3, 0); par.scale.set(w + 0.5, 1, d + 0.5);
     const sh = new THREE.Mesh(new THREE.PlaneGeometry(w, 3.4), shopMats[k % 3]); const u = sh.geometry.attributes.uv, n = Math.max(1, Math.round(w / 6));
     for (let i = 0; i < u.count; i++) u.setX(i, u.getX(i) * n); sh.position.set(0, 1.7, d / 2 + 0.03); g.add(sh);
-    const wi = (k * 5 + (r() * 6 | 0)) % 6; add(bx.strip, r() < 0.3 ? signOff[wi] : signMats[wi], (r() - 0.5) * Math.max(0, w - 5), 3.7, d / 2 + 0.1);
+    const wi = (k * 5 + (r() * 6 | 0)) % 6, sOff = (r() - 0.5) * Math.max(0, w - 5), sUnlit = r() < 0.3; // noSign: the Home doorway sits on this frontage
+    if (!noSign) add(bx.strip, sUnlit ? signOff[wi] : signMats[wi], sOff, 3.7, d / 2 + 0.1);
     if (!low) {
       if (r() < 0.6) add(bx.unit, roofMat, (r() - 0.5) * (w - 4), h + 1.2, (r() - 0.5) * (d - 4));
       if (r() < 0.3) add(bx.tank, roofMat, (r() - 0.5) * (w - 4), h + 1.7, (r() - 0.5) * (d - 4));
@@ -282,33 +283,90 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
   };
   const flo = (lo, hi) => lo + Math.floor(r() * (hi - lo + 1));
   let i = 0;
-  // Each block: rows flush to the kerb on all four sides, facing the road, plus a core. District blocks stay open.
+  const FLOORS = { tall: [12, 20], mid: [6, 10], low: [3, 6] }; // skyline: a tall downtown, medium around it, low towards the edges
+  // Each block: rows flush to the kerb on all four sides, facing the road, plus a core. District blocks stay open and the park has no buildings.
   for (const b of BLOCKS) {
-    if (b.plaza) continue;
-    const x0 = b.cx - B / 2, z0 = b.cz - B / 2;
-    const row = (zc, rot, xa, xb) => { let x = xa; while (x < xb - 8) { let w = 12 + 3 * flo(0, 3); if (xb - x - w < 8) w = xb - x; place(x + w / 2, zc, rot, w, flo(4, 9), 12, i++); x += w; } };
-    for (const [zc, rot, side] of [[z0 + 6, Math.PI, 'N'], [z0 + B - 6, 0, 'S']]) {
-      if (b.place && b.place.front === side) { row(zc, rot, x0, b.cx - 7); row(zc, rot, b.cx + 7, x0 + B); } // the place's own building fills the 14 m gap
-      else row(zc, rot, x0, x0 + B);
+    if (b.plaza || b.kind === 'park') continue;
+    const [fa, fb] = FLOORS[b.tier], fl = () => flo(fa, fb), { x0, z0, w, d } = b;
+    const row = (zc, rot, xa, xb) => { let x = xa; while (x < xb - 8) { let ww = 12 + 3 * flo(0, 3); if (xb - x - ww < 8) ww = xb - x; place(x + ww / 2, zc, rot, ww, fl(), 12, i++); x += ww; } };
+    for (const [zc, rot, side] of [[z0 + 6, Math.PI, 'N'], [z0 + d - 6, 0, 'S']]) {
+      if (b.place && b.place.front === side) { row(zc, rot, x0, b.cx - 7); row(zc, rot, b.cx + 7, x0 + w); } // the place's own building fills the 14 m gap
+      else row(zc, rot, x0, x0 + w);
     }
-    place(x0 + 6, b.cz, -Math.PI / 2, B - 24, flo(5, 9), 12, i++); place(x0 + B - 6, b.cz, Math.PI / 2, B - 24, flo(5, 9), 12, i++);
-    place(b.cx, b.cz, 0, B - 24, flo(6, 11), B - 24, i++);
-    colliders.push({ minX: x0, maxX: x0 + B, minZ: z0, maxZ: z0 + B });
+    if (d - 24 >= 8) { place(x0 + 6, b.cz, -Math.PI / 2, d - 24, fl(), 12, i++); place(x0 + w - 6, b.cz, Math.PI / 2, d - 24, fl(), 12, i++); }
+    if (w - 24 >= 8 && d - 24 >= 8) { // the core, in chunks of at most about 26 m
+      const nx = Math.ceil((w - 24) / 26), nz = Math.ceil((d - 24) / 26), cw = (w - 24) / nx, cd = (d - 24) / nz;
+      for (let a = 0; a < nx; a++) for (let c = 0; c < nz; c++) place(x0 + 12 + (a + 0.5) * cw, z0 + 12 + (c + 0.5) * cd, 0, cw, flo(fa + 1, fb + 2), cd, i++);
+    }
+    colliders.push({ minX: b.x0, maxX: b.x1, minZ: b.z0, maxZ: b.z1 });
   }
-  // Outer ring walls the city in, facing the centre. The tall one on the south side is the room's own building.
-  for (let ox = -136; ox < XE + 14; ox += 14) {
-    place(ox, ZE + 9, Math.PI, 12, flo(4, 10) + (Math.abs(ox) < 8 ? 7 : 0), 14, i++); place(ox, -ZE - 9, 0, 12, flo(4, 10), 14, i++);
-  }
-  for (let oz = -ZE + 7; oz < ZE; oz += 14) { place(XE + 9, oz, -Math.PI / 2, 12, flo(4, 10), 14, i++); place(-XE - 9, oz, Math.PI / 2, 12, flo(4, 10), 14, i++); }
-  colliders.push({ minX: -XE - 40, maxX: XE + 40, minZ: ZE, maxZ: ZE + 40 }, { minX: -XE - 40, maxX: XE + 40, minZ: -ZE - 40, maxZ: -ZE },
-    { minX: XE, maxX: XE + 40, minZ: -ZE - 40, maxZ: ZE + 40 }, { minX: -XE - 40, maxX: -XE, minZ: -ZE - 40, maxZ: ZE + 40 });
+  // The outer ring walls the city in on the south, east and west, facing the centre (the north is open water). The tall one on the south side is the room's own building.
+  for (let ox = 4 - 14 * 11; ox < XE + 14; ox += 14) place(ox, ZE + 9, Math.PI, 12, flo(4, 10) + (ox === 4 ? 7 : 0), 14, i++, ox === 4); // no shop sign on the frontage the Home doorway is set into
+  for (let oz = ZN + 7; oz < ZE; oz += 14) { place(XE + 9, oz, -Math.PI / 2, 12, flo(4, 10), 14, i++); place(XW - 9, oz, Math.PI / 2, 12, flo(4, 10), 14, i++); }
+  colliders.push({ minX: XW - 40, maxX: XE + 40, minZ: ZE, maxZ: ZE + 40 }, { minX: XW - 40, maxX: XE + 40, minZ: ZN - 40, maxZ: ZN },
+    { minX: XE, maxX: XE + 40, minZ: ZN - 40, maxZ: ZE + 40 }, { minX: XW - 40, maxX: XW, minZ: ZN - 40, maxZ: ZE + 40 });
 
   // Street lamps along every block edge (a third as many on Low), each with a soft radial pool on the road.
-  const lampPos = [], per = low ? 1 : 3;
-  for (const b of BLOCKS) for (let k = 0; k < per; k++) {
-    const t = ((k + 0.5) / per - 0.5) * B, e = B / 2 + 0.8;
-    lampPos.push([b.cx + t, b.cz - e], [b.cx - t, b.cz + e], [b.cx - e, b.cz + t], [b.cx + e, b.cz - t]);
+  const lampPos = [], nLamp = (len) => (low ? 1 : Math.max(2, Math.round(len / 16)));
+  for (const b of BLOCKS) {
+    const nh = nLamp(b.w), nv = nLamp(b.d), northOk = b.bj !== BLV, southOk = b.bj1 + 1 !== BLV; // no kerb lamps along the boulevard: its lamps stand on the median
+    for (let k = 0; k < nh; k++) { const t = ((k + 0.5) / nh - 0.5) * b.w; if (northOk) lampPos.push([b.cx + t, b.z0 - 0.8]); if (southOk) lampPos.push([b.cx - t, b.z1 + 0.8]); }
+    for (let k = 0; k < nv; k++) { const t = ((k + 0.5) / nv - 0.5) * b.d; lampPos.push([b.x0 - 0.8, b.cz + t], [b.x1 + 0.8, b.cz - t]); }
   }
+  for (let x = XW + 12; x < XE - 8; x += low ? 40 : 20) lampPos.push([x, ZN + 1.6]); // along the waterfront rail
+  // ---- Streetscape: the boulevard median, the park and the waterfront. Static pieces (trees, hedges, planters, paths, the fountain) are merged into the same few
+  // vertex-coloured meshes as the buildings, so they add no draw calls; kerbs, rail posts and the pavement reuse the instanced unit boxes.
+  const greenMat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#0c2216' }), greens = [], trimGeos = buckets.get(trimMat) || [];
+  buckets.set(greenMat, greens); buckets.set(trimMat, trimGeos);
+  const gpush = (list, g, hex, k = 1) => { list.push(vcol(g, hex, k)); };
+  const gbox = (w, h, d, x, y, z, hex, k = 1) => gpush(greens, new THREE.BoxGeometry(w, h, d).translate(x, y, z), hex, k);
+  const gflat = (w, d, x, y, z, hex) => gpush(greens, flat(w, d).translate(x, y, z), hex);
+  const rs = rand(23), CANOPY = ['#1f6b45', '#2a7d4f', '#2f8a55', '#25784a'];
+  const tree = (x, z, y0, sc) => { // trunk and two cones, about 6 m tall at scale 1
+    gpush(greens, new THREE.CylinderGeometry(0.15 * sc, 0.22 * sc, 1.9 * sc, 5).translate(x, y0 + 0.95 * sc, z), '#4a3322');
+    gpush(greens, new THREE.ConeGeometry(1.6 * sc, 3.4 * sc, 7).translate(x, y0 + 3.4 * sc, z), CANOPY[(rs() * 4) | 0]);
+    gpush(greens, new THREE.ConeGeometry(1.15 * sc, 2.4 * sc, 7).translate(x, y0 + 5.0 * sc, z), CANOPY[(rs() * 4) | 0], 1.12);
+  };
+  // The boulevard median: a solid kerbed bed down the middle with trees, planters and lamps. It stops 10 m short of each crossing road.
+  for (const [n, m] of EDGES) if (isBlv(n, m)) {
+    const z = ZS[BLV], xa = NODES[n][0] + (hasCross(n, true) ? 10 : 0), xb = NODES[m][0] - (hasCross(m, true) ? 10 : 0), mx = (xa + xb) / 2;
+    colliders.push({ minX: xa, maxX: xb, minZ: z - MED / 2, maxZ: z + MED / 2 });
+    rims.push([mx, 0.2, z, xb - xa, 0.4, MED, 0]);
+    gflat(xb - xa - 0.7, MED - 0.7, mx, 0.41, z, '#1d5a3a');
+    for (let x = xa + 4; x < xb - 3; x += low ? 16 : 8) tree(x, z, 0.4, 0.8);
+    for (let x = xa + 8; x < xb - 3; x += 8) gbox(1.8, 0.7, 1.8, x, 0.75, z, '#2c7a4a'); // a hedge planter between the trees
+    for (let x = xa + 12; x < xb - 6; x += 24) lampPos.push([x, z]);
+  }
+  // The park: grass inside a clipped hedge, two crossing paths, a fountain on Lantern Way's line, solid trees. The hedge has 2.4 m gaps where the paths meet the street: people fit, the car does not.
+  const pk = BLOCKS.find((q) => q.kind === 'park'), fx = XS[2], fzc = pk.cz, PY = 0.25;
+  gflat(pk.w - 1.8, pk.d - 1.8, pk.cx, PY + 0.012, pk.cz, '#1b4a31');
+  gflat(pk.w - 1.8, 3.2, pk.cx, PY + 0.026, fzc, '#6d6858'); gflat(3.2, pk.d - 1.8, fx, PY + 0.026, pk.cz, '#6d6858');
+  gpush(greens, new THREE.CircleGeometry(7.5, 28).rotateX(-Math.PI / 2).translate(fx, PY + 0.04, fzc), '#7a7462');
+  gpush(greens, new THREE.CylinderGeometry(3.7, 3.7, 0.8, 18).translate(fx, PY + 0.4, fzc), '#9a9484');
+  gpush(trimGeos, new THREE.CircleGeometry(3.15, 20).rotateX(-Math.PI / 2).translate(fx, PY + 0.8, fzc), '#3fb6ff');
+  gpush(greens, new THREE.CylinderGeometry(0.4, 0.55, 2.6, 8).translate(fx, PY + 1.3, fzc), '#b3ad9a');
+  gpush(greens, new THREE.CylinderGeometry(1.5, 0.6, 0.4, 12).translate(fx, PY + 2.5, fzc), '#9a9484');
+  gpush(trimGeos, new THREE.ConeGeometry(0.55, 1.5, 8).translate(fx, PY + 3.5, fzc), '#9fdcff');
+  colliders.push({ minX: fx - 3.5, maxX: fx + 3.5, minZ: fzc - 3.5, maxZ: fzc + 3.5 });
+  const hedge = (x0, z0, x1, z1) => { const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, w = x1 - x0, d = z1 - z0; gbox(w, 0.9, d, mx, PY + 0.45, mz, '#245c3a'); colliders.push({ minX: x0, maxX: x1, minZ: z0, maxZ: z1 }); };
+  { const g = 1.2, e = 1.0, t = 0.8, X0 = pk.x0 + e, X1 = pk.x1 - e, Z0 = pk.z0 + e, Z1 = pk.z1 - e;
+    for (const zz of [Z0, Z1]) { hedge(X0, zz - t / 2, fx - g, zz + t / 2); hedge(fx + g, zz - t / 2, X1, zz + t / 2); }
+    for (const xx of [X0, X1]) { hedge(xx - t / 2, Z0 + t / 2, xx + t / 2, fzc - g); hedge(xx - t / 2, fzc + g, xx + t / 2, Z1 - t / 2); } }
+  const ptrees = [];
+  for (let k = 0; k < 400 && ptrees.length < (low ? 22 : 44); k++) {
+    const x = pk.x0 + 4 + rs() * (pk.w - 8), z = pk.z0 + 4 + rs() * (pk.d - 8);
+    if (Math.abs(z - fzc) < 3.4 || Math.abs(x - fx) < 3.4 || Math.hypot(x - fx, z - fzc) < 9 || ptrees.some(([q, p]) => Math.hypot(x - q, z - p) < 5)) continue;
+    ptrees.push([x, z]); tree(x, z, PY, 0.8 + rs() * 0.5); colliders.push({ minX: x - 0.45, maxX: x + 0.45, minZ: z - 0.45, maxZ: z + 0.45 });
+  }
+  for (let x = pk.x0 + 10; x < pk.x1 - 6; x += 22) if (Math.abs(x - fx) > 10) lampPos.push([x, fzc + 2.6]);
+  // The waterfront: a railing (posts and two rails, the collider is the strip beyond it) and a dark water plane that runs out to the horizon.
+  rims.push([(XW + XE) / 2, 1.05, ZN - 0.15, XE - XW, 0.1, 0.16, 0], [(XW + XE) / 2, 0.55, ZN - 0.15, XE - XW, 0.06, 0.1, 0]);
+  for (let x = XW + 2; x < XE; x += 3) rims.push([x, 0.55, ZN - 0.15, 0.14, 1.1, 0.14, 0]);
+  const waterMat = low ? new THREE.MeshLambertMaterial({ color: '#0d3560', emissive: '#082244' }) : new THREE.MeshStandardMaterial({ color: '#0c3058', emissive: '#06203e', roughness: 0.15, metalness: 0.35 });
+  const water = new THREE.Mesh(flat(1000, 330), waterMat); water.position.set(0, 0.04, ZN - 165); scene.add(water);
+  inst(unit, new THREE.MeshLambertMaterial({ color: '#262c3c' }), bpad);
+  inst(unit, new THREE.MeshLambertMaterial({ color: PAL.kerb }), rims);
+
   // A lamp must not stand in front of a billboard (its head would poke through the frame from the road): slide it sideways along the kerb, clear of the board.
   for (const D of DISTRICTS) for (const q of lampPos) {
     const dx = q[0] - D.sx, dz = q[1] - D.sz, lat = dx * Math.cos(D.rot) - dz * Math.sin(D.rot), dep = dx * Math.sin(D.rot) + dz * Math.cos(D.rot);
@@ -344,7 +402,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     signPos.push({ sign: s, k: n, x: D.sx + Math.sin(D.rot) * 2, z: D.sz + Math.cos(D.rot) * 2 });
   });
   const lm = buildLandmarks({ bake, scene, colliders, signs, low });
-  const avoid = [[-10, ZE - 2.2, 8], ...lm.info.landmarks.map((l) => [l.x, l.z, l.r || 12]), ...DISTRICTS.map((D) => [D.sx, D.sz, 8]), ...DISTRICTS.flatMap((D) => [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => [D.cx + a * (B / 2 - 3), D.cz + b * (B / 2 - 3), 3]))];
+  const avoid = [[-10, ZE - 2.2, 8], ...lm.info.landmarks.map((l) => [l.x, l.z, l.r || 12]), ...DISTRICTS.map((D) => [D.sx, D.sz, 8]), ...DISTRICTS.flatMap((D) => [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => [D.cx + a * (D.w / 2 - 3), D.cz + b * (D.d / 2 - 3), 3]))];
   const OWN = { x: -17, z: ZE - 2.2, h: -Math.PI / 2 }; // parked along the kerb west of the crossing, driver door on the pavement side
   const parkedSpots = pickParked(lv, lampPos, rand(31), OWN);
   avoid.push(...parkedSpots.map((q) => [q.x, q.z, 3.2]));
@@ -687,7 +745,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     if (actor) audio.door();
     onFoot = false; F = S; trans = null; pitch = 0; cam.ch = v.h; cam.off = 0; cam.poff = 0; onRide?.({ onFoot: false, hint: 'exit' }); rideKey = 'false|exit'; hint = 'exit';
   }
-  const free = (x, z) => Math.abs(x) < XE - 1 && Math.abs(z) < ZE - 1 && !colliders.some((b) => x > b.minX - 0.45 && x < b.maxX + 0.45 && z > b.minZ - 0.45 && z < b.maxZ + 0.45) && !veh.list.some((q) => !q.driven && Math.hypot(q.x - x, q.z - z) < 1.9);
+  const free = (x, z) => x > XW + 1 && x < XE - 1 && z > ZN + 1 && z < ZE - 1 && !colliders.some((b) => x > b.minX - 0.45 && x < b.maxX + 0.45 && z > b.minZ - 0.45 && z < b.maxZ + 0.45) && !veh.list.some((q) => !q.driven && Math.hypot(q.x - x, q.z - z) < 1.9);
   const NEAR_CAR = 3; // F reaches a car whose middle is within 3 m
   function exitCar() {
     if (!actor || S.y > 0.3) return false;
@@ -846,7 +904,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
       if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = fov; camera.updateProjectionMatrix(); }
       const spd = fspd;
       // The prompt is for the district the player is in, or the one they were sent to. Nothing is shown for signs seen on the way.
-      let inD = -1; for (const p of signPos) { const D = DISTRICTS[p.k]; if (Math.abs(F.x - D.cx) < B / 2 + 3 && Math.abs(F.z - D.cz) < B / 2 + 3) inD = p.k; }
+      let inD = -1; for (const p of signPos) { const D = DISTRICTS[p.k]; if (Math.abs(F.x - D.cx) < D.w / 2 + 3 && Math.abs(F.z - D.cz) < D.d / 2 + 3) inD = p.k; }
       let best = null;
       const ref = (k) => (k < ND ? [DISTRICTS[k].cx, DISTRICTS[k].cz, 45] : [DESTS[k].tx, DESTS[k].tz, 22]);
       if (pinned >= 0 && Math.hypot(F.x - ref(pinned)[0], F.z - ref(pinned)[1]) < ref(pinned)[2]) best = nearObj(pinned);

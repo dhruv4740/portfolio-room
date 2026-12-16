@@ -1,6 +1,6 @@
 // Ramps and knockable props for the outside scene. Ramps are one instanced mesh; each prop type is one instanced mesh.
 import * as THREE from 'three';
-import { B, XS, ZS, XE, ZE, DISTRICTS, BLOCKS, RAMP, RAMPS } from './city.js';
+import { NODES, EDGES, isBlv, DISTRICTS, RAMP, RAMPS } from './city.js';
 
 const rand = (seed) => () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
 const TYPES = [
@@ -34,11 +34,11 @@ export function buildPlay({ scene, low, lampPos, avoid }) {
   const spot = () => {
     for (let k = 0; k < 30; k++) {
       let x, z;
-      if (r() < 0.7) { // a kerb: 5.5 m from a road centre line, not near a junction
-        if (r() < 0.5) { const j = Math.floor(r() * 4); x = -XE + 12 + r() * (2 * XE - 24); z = ZS[j] + (r() < 0.5 ? -5.5 : 5.5); }
-        else { const i = Math.floor(r() * 5); z = -ZE + 12 + r() * (2 * ZE - 24); x = XS[i] + (r() < 0.5 ? -5.5 : 5.5); }
-        if (XS.some((q) => Math.abs(x - q) < 8) && ZS.some((q) => Math.abs(z - q) < 8)) continue;
-      } else { const D = DISTRICTS[Math.floor(r() * DISTRICTS.length)]; x = D.cx + (r() - 0.5) * (B - 10); z = D.cz + (r() - 0.5) * (B - 10); }
+      if (r() < 0.7) { // a kerb: 5.5 m from a road centre line, not near a junction (the boulevard's lanes stay clear)
+        const [n, m] = EDGES[Math.floor(r() * EDGES.length)]; if (isBlv(n, m)) continue;
+        const [ax, az] = NODES[n], [bx, bz] = NODES[m], len = Math.hypot(bx - ax, bz - az), t = 12 + r() * (len - 24), sd = r() < 0.5 ? -5.5 : 5.5;
+        x = ax + (bx - ax) / len * t + (az === bz ? 0 : sd); z = az + (bz - az) / len * t + (az === bz ? sd : 0);
+      } else { const D = DISTRICTS[Math.floor(r() * DISTRICTS.length)]; x = D.cx + (r() - 0.5) * (D.w - 10); z = D.cz + (r() - 0.5) * (D.d - 10); }
       if (free(x, z)) return [x, z];
     }
     return null;

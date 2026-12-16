@@ -2,28 +2,30 @@
 // and a carjacked driver waves, then runs off. Every pedestrian is one SkinnedMesh, so the count per tier is the draw-call cost.
 import * as THREE from 'three';
 import { Actor, CAST } from './characters.js';
-import { BX, BZ } from './city.js';
+import { BLOCKS } from './city.js';
 
 export const PED_CAP = { high: 14, medium: 9, low: 4 };
-const H = 23.9, PER = 8 * H; // loop half-size: 0.4 m from the lamp poles, on the road side of the kerb
-const LOOPS = BX.flatMap((cx) => BZ.map((cz) => ({ cx, cz })));
+// A walking loop round every block, 0.4 m from the lamp poles on the road side of the kerb (half sizes hw, hd, length per).
+const LOOPS = BLOCKS.map((b) => { const hw = b.w / 2 + 0.4, hd = b.d / 2 + 0.4; return { cx: b.cx, cz: b.cz, hw, hd, per: 4 * (hw + hd) }; });
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const HIDE = 95, RUNSP = 4.5, NEAR_FAST = 8, FAST = 8, SEE_HIT = 12, CALM = 4; // a fast car within 8 m, or a hit within 12 m, makes people run for 4 s
 
 // Point on a block's loop at distance u, going clockwise seen from above (east along the north side first).
 function onLoop(lp, u) {
-  u = ((u % PER) + PER) % PER; const s = Math.floor(u / (2 * H)), t = u - s * 2 * H;
-  const [x, z, h] = s === 0 ? [-H + t, -H, Math.PI / 2] : s === 1 ? [H, -H + t, 0] : s === 2 ? [H - t, H, -Math.PI / 2] : [-H, H - t, Math.PI];
+  const { hw, hd, per } = lp; u = ((u % per) + per) % per; const a = 2 * hw, b = 2 * hd;
+  const [x, z, h] = u < a ? [-hw + u, -hd, Math.PI / 2] : u < a + b ? [hw, -hd + (u - a), 0] : u < 2 * a + b ? [hw - (u - a - b), hd, -Math.PI / 2] : [-hw, hd - (u - 2 * a - b), Math.PI];
   return { x: lp.cx + x, z: lp.cz + z, h };
 }
 function nearestU(lp, x, z) {
-  const px = x - lp.cx, pz = z - lp.cz; let best = 1e9, u = 0;
-  [[-H, -H, 1, 0], [H, -H, 0, 1], [H, H, -1, 0], [-H, H, 0, -1]].forEach(([ax, az, dx, dz], s) => {
-    const t = Math.max(0, Math.min(2 * H, (px - ax) * dx + (pz - az) * dz)), d = Math.hypot(px - (ax + dx * t), pz - (az + dz * t));
-    if (d < best) { best = d; u = s * 2 * H + t; }
+  const px = x - lp.cx, pz = z - lp.cz, { hw, hd } = lp, a = 2 * hw, b = 2 * hd; let best = 1e9, u = 0;
+  [[-hw, -hd, 1, 0, a, 0], [hw, -hd, 0, 1, b, a], [hw, hd, -1, 0, a, a + b], [-hw, hd, 0, -1, b, 2 * a + b]].forEach(([ax, az, dx, dz, len, base]) => {
+    const t = Math.max(0, Math.min(len, (px - ax) * dx + (pz - az) * dz)), d = Math.hypot(px - (ax + dx * t), pz - (az + dz * t));
+    if (d < best) { best = d; u = base + t; }
   });
   return u;
 }
+const loopDist = (lp, x, z) => { const q = onLoop(lp, nearestU(lp, x, z)); return Math.hypot(q.x - x, q.z - z); };
+const nearLoop = (x, z) => LOOPS.reduce((m, n) => (loopDist(n, x, z) < loopDist(m, x, z) ? n : m));
 
 export function createPeds({ scene, cast, level, collide, r }) {
   const peds = [], ids = CAST[level], tint = new THREE.Color();
@@ -34,7 +36,7 @@ export function createPeds({ scene, cast, level, collide, r }) {
   }
   const put = (p, f, dmin, dmax) => {
     for (let k = 0; k < 40; k++) {
-      const lp = LOOPS[Math.floor(r() * LOOPS.length)], u = r() * PER, q = onLoop(lp, u), d = Math.hypot(q.x - f.x, q.z - f.z);
+      const lp = LOOPS[Math.floor(r() * LOOPS.length)], u = r() * lp.per, q = onLoop(lp, u), d = Math.hypot(q.x - f.x, q.z - f.z);
       if (d < dmin || d > dmax) continue;
       const dir = r() < 0.5 ? 1 : -1; Object.assign(p, { lp, u, dir, x: q.x, z: q.z, h: dir > 0 ? q.h : q.h + Math.PI, state: 'walk', vx: 0, vz: 0, jack: false, t: 0 }); p.a.busy = 0; p.a.holder.position.set(p.x, 0, p.z); p.a.holder.rotation.y = p.h; p.a.holder.visible = d < HIDE; return true;
     }
@@ -104,14 +106,14 @@ export function createPeds({ scene, cast, level, collide, r }) {
       if (!best) return null;
       const lx = Math.cos(veh.h), lz = -Math.sin(veh.h);
       Object.assign(best, { x: veh.x + lx * 1.9, z: veh.z + lz * 1.9, vx: 0, vz: 0, state: 'wave', jack: true, scare: 0, fh: Math.atan2(lx * 0.45 - Math.sin(veh.h), lz * 0.45 - Math.cos(veh.h)), t: 0, spd: 0 });
-      best.h = Math.atan2(toward.x - best.x, toward.z - best.z); best.lp = LOOPS.reduce((a, b) => (Math.hypot(a.cx - best.x, a.cz - best.z) < Math.hypot(b.cx - best.x, b.cz - best.z) ? a : b));
+      best.h = Math.atan2(toward.x - best.x, toward.z - best.z); best.lp = nearLoop(best.x, best.z);
       best.a.holder.visible = true; best.a.play('Wave'); return best;
     },
     // Test hook: a walking pedestrian on a straight stretch, and the car 7 m west of them on the road, moving east at them.
     rigHit(car, scared = false) {
       const i = peds.findIndex((p) => p.state === 'walk'); if (i < 0) return -1;
       const p = peds[i], X = -30, Z = 29.5;
-      p.lp = LOOPS.reduce((m, n) => (Math.hypot(m.cx - X, m.cz - Z) < Math.hypot(n.cx - X, n.cz - Z) ? m : n)); p.u = nearestU(p.lp, X, Z);
+      p.lp = nearLoop(X, Z); p.u = nearestU(p.lp, X, Z);
       Object.assign(p, { x: X, z: Z, cool: 0, scare: 0, noScare: !scared }); p.a.holder.visible = true;
       Object.assign(car, { x: X - 7, z: Z, h: Math.PI / 2, vx: 9, vz: 0, steer: 0, y: 0, vy: 0, air: false });
       return i;
@@ -119,7 +121,7 @@ export function createPeds({ scene, cast, level, collide, r }) {
     // Test hook: puts pedestrian i on the kerb loop nearest (x, z), walking (or running) in direction dir.
     stage(i, x, z, dir, run) {
       const p = peds[i]; if (!p) return false;
-      p.lp = LOOPS.reduce((m, n) => (Math.hypot(m.cx - x, m.cz - z) < Math.hypot(n.cx - x, n.cz - z) ? m : n)); p.u = nearestU(p.lp, x, z);
+      p.lp = nearLoop(x, z); p.u = nearestU(p.lp, x, z);
       const q = onLoop(p.lp, p.u), t = onLoop(p.lp, p.u + dir);
       Object.assign(p, { x: q.x, z: q.z, dir, state: 'walk', scare: run ? 600 : 0, noScare: true, cool: 0, vx: 0, vz: 0, h: Math.atan2(t.x - q.x, t.z - q.z) }); p.a.busy = 0; p.a.holder.visible = true; return true;
     },
