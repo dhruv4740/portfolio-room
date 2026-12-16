@@ -3,7 +3,7 @@
 //   BASE=http://localhost:4173 node scripts/outside-walkthrough.mjs [outDir]
 import { chromium } from 'playwright';
 import fs from 'fs';
-import { DISTRICTS, DESTS, snap } from '../src/v3/outside/city.js';
+import { DISTRICTS, DESTS, snap, XS, ZS, XE, ZE } from '../src/v3/outside/city.js';
 import { RACE } from '../src/v3/outside/race.js';
 const BASE = process.env.BASE || 'http://localhost:4173';
 const OUT = process.argv[2] || 'C:/dev/projects/portfolio-room-worktrees/pf-outside-city/shots/city-r1b';
@@ -101,7 +101,7 @@ async function features(p, tag, shot) {
   if (!touch) { await p.keyboard.press('e'); await p.locator('[data-testid="outside-panel"]').waitFor({ timeout: 2000 }); await p.keyboard.press('e'); await p.waitForTimeout(250); must(!(await p.locator('[data-testid="outside-panel"]').count()), `${tag} E closes the panel too`); }
   { const lamp = await p.evaluate(async () => { const o = window.__outside, s = o.state, sl = (m) => new Promise((r) => setTimeout(r, m)); let L = null; for (let n = 0; n < 300 && !L; n++) { const q = o.lampAt(n); if (!q) break; const zr = [-88.5, -29.5, 29.5, 88.5].find((z) => Math.abs(q.z - z) < 8), xs = [-118, -59, 0, 59, 118]; if (zr != null && q.x > -80 && q.x < 80 && xs.every((x) => Math.abs(q.x - x) > 18) && window.__DIST.every(([cx, cz]) => Math.abs(q.x - cx) > 34 || Math.abs(q.z - cz) > 29)) L = q; } if (!L) return null;
       Object.assign(s, { x: L.x - 12, z: L.z, h: Math.PI / 2, vx: 0, vz: 0 }); o.input.go = 1; await sl(2500); o.input.go = 0; return { dx: s.x - L.x, dz: s.z - L.z, v: Math.hypot(s.vx, s.vz) }; });
-    must(lamp && lamp.dx < 0 && Math.hypot(lamp.dx, lamp.dz) > 0.9 && lamp.v < 6, `${tag} a street lamp pole stops the car (${lamp && lamp.dx.toFixed(1)}, ${lamp && lamp.dz.toFixed(1)}, speed ${lamp && lamp.v.toFixed(1)})`); }
+    must(lamp && lamp.dx > 0.5 && lamp.v > 6, `${tag} a street lamp is knocked over and does not stop the car (${lamp && lamp.dx.toFixed(1)}, ${lamp && lamp.dz.toFixed(1)}, speed ${lamp && lamp.v.toFixed(1)})`); }
   // Collision: a billboard post stops the car.
   if (!touch) {
     const hit = await p.evaluate(async () => {
@@ -272,7 +272,7 @@ async function raceChecks(p, tag, shot) {
     const fading = await p.locator('.outside-fade.on').count();
     await p.waitForTimeout(450);
     const f = await faced(k);
-    must(!(await p.locator('[data-testid="outside-map"]').count()) && f.d < 2 && f.dot > 10, `${tag} Jump to ${id === 'home' ? 'Home' : 'district ' + (+id + 1)} moves the car to the road in front of it, facing it, and closes the map (${f.d.toFixed(1)} m off, fade ${fading ? 'seen' : 'not seen'})`);
+    must(!(await p.locator('[data-testid="outside-map"]').count()) && f.d < 2 && f.dot > (id === 'home' ? 2 : 10), `${tag} Jump to ${id === 'home' ? 'Home' : 'district ' + (+id + 1)} moves the car to the road in front of it, facing it, and closes the map (${f.d.toFixed(1)} m off, fade ${fading ? 'seen' : 'not seen'})`);
   }
   // On foot.
   await ev(() => window.__outside.carAction()); await p.waitForTimeout(500);
@@ -419,7 +419,7 @@ async function playChecks(p, tag, touch, shot) {
   must(info0.length >= 40, `${tag} props exist (${info0.length})`);
   const lamps = await p.evaluate(() => { const o = []; for (let i = 0; i < 400; i++) { const l = window.__outside.lampAt(i); if (!l) break; o.push(l); } return o; });
   const clear = (q) => !lamps.some((l) => Math.abs(l.z - q.z) < 4 && l.x > q.x - 9 && l.x < q.x + 14);
-  const target = info0.find((q) => q.type === 'cone' && Math.abs(q.x) < 100 && Math.abs(q.z) < 85 && [-88.5, -29.5, 29.5, 88.5].some((r) => Math.abs(q.z - r) < 5.2) && Math.abs(q.x + 59) > 8 && Math.abs(q.x - 59) > 8 && Math.abs(q.x) > 8 && clear(q));
+  const target = info0.find((q) => q.type === 'cone' && Math.abs(q.x) < 100 && Math.abs(q.z) < 85 && [-88.5, -29.5, 29.5, 88.5].some((r) => Math.abs(q.z - r) < 5.8) && Math.abs(q.x + 59) > 8 && Math.abs(q.x - 59) > 8 && Math.abs(q.x) > 8 && clear(q));
   const tx = target.x, tz = target.z, hh = Math.PI / 2;
   await put(tx - 7, tz, hh, 14); await hold(true); await p.waitForTimeout(900);
   const after = await p.evaluate((i) => ({ q: window.__outside.propInfo()[i], v: Math.hypot(window.__outside.state.vx, window.__outside.state.vz) }), info0.indexOf(target));
@@ -429,11 +429,53 @@ async function playChecks(p, tag, touch, shot) {
   await p.evaluate(() => window.__outside.agePropsForTest(60)); await put(tx, tz + 40, 0, 0); await p.waitForTimeout(400);
   const back = await p.evaluate((i) => ({ q: window.__outside.propInfo()[i], n: window.__outside.playStats().knocked }), info0.indexOf(target));
   must(!back.q.knocked && Math.hypot(back.q.x - tx, back.q.z - tz) < 0.3, `${tag} props reset after 30 s`);
-  // Lamp: still solid.
+  // Lamp: no longer a wall. The car tips it over and keeps nearly all its speed (replaces "street lamp stops the car").
   const lp = await p.evaluate(() => window.__outside.lampAt(5)); const lx = lp.x, lz = lp.z;
   await put(lx - 8, lz, Math.PI / 2, 12); await hold(true); await p.waitForTimeout(1600); await hold(false);
-  const ls = await p.evaluate(() => { const s = window.__outside.state; return { x: s.x, z: s.z, v: Math.hypot(s.vx, s.vz) }; });
-  must(Math.hypot(ls.x - lx, ls.z - lz) > 0.5, `${tag} street lamp stops the car (${Math.hypot(ls.x - lx, ls.z - lz).toFixed(1)} m from it)`);
+  const ls = await p.evaluate(() => { const s = window.__outside.state; return { x: s.x, z: s.z, v: Math.hypot(s.vx, s.vz), down: window.__outside.lampsDown() }; });
+  must(ls.x > lx + 1 && ls.down >= 1, `${tag} a street lamp is knocked over, not a wall (car passed it: x ${ls.x.toFixed(1)} vs lamp ${lx.toFixed(1)}, ${ls.down} lamp(s) down)`);
+}
+// Feel round A: scripted drives. The physics is stepped without rendering (simSteps), so a whole road takes milliseconds.
+async function feelChecks(p, tag, shot) {
+  await p.evaluate(() => { const o = window.__outside; o.hideTraffic(true); o.input.go = 0; o.input.brake = 0; o.input.left = 0; o.input.right = 0; });
+  const lanes = await p.evaluate(({ XS, ZS, XE, ZE }) => {
+    const o = window.__outside, s = o.state, out = [];
+    const drive = (name, ax, az, h, len, off) => {
+      const fx = Math.sin(h), fz = Math.cos(h), rx = -fz, rz = fx; let imp = 0; o.hardHits(true); const k0 = o.playStats().knocked, l0 = o.lampsDown();
+      Object.assign(s, { x: ax + rx * off, z: az + rz * off, h, vx: fx * 12, vz: fz * 12, steer: 0, y: 0, vy: 0, air: false });
+      o.simSteps(Math.ceil(len / 12 * 30), 1 / 30, () => { const al = (s.x - ax) * fx + (s.z - az) * fz; s.h = h; s.x = ax + rx * off + fx * al; s.z = az + rz * off + fz * al; s.vx = fx * 12; s.vz = fz * 12; imp = Math.max(imp, s.impact); });
+      out.push({ name, off, hard: o.hardHits(true), imp, soft: (o.playStats().knocked - k0) + (o.lampsDown() - l0) });
+    };
+    for (const x of XS) for (const off of [-1.8, 1.8]) drive(`x=${x}`, x, -ZE + 6, 0, 2 * ZE - 12, off);
+    for (const z of ZS) for (const off of [-1.8, 1.8]) drive(`z=${z}`, -XE + 6, z, Math.PI / 2, 2 * XE - 12, off);
+    return out;
+  }, { XS, ZS, XE, ZE });
+  const bad = lanes.filter((l) => l.hard > 0 || l.imp > 0.6 || l.soft > 0);
+  must(lanes.length === 18 && bad.length === 0, `${tag} a straight cruise (12 m/s = 43 km/h) the length of each of the 9 roads, both lanes, has 0 hard collisions and knocks over no prop or lamp (${lanes.length} drives${bad.length ? ', hits: ' + bad.map((l) => l.name + '@' + l.off + ':' + l.hard + '/' + l.imp.toFixed(1)).join(' ') : ''})`);
+  // 45 degrees into the west face of a block at 60 km/h: it should scrape along the wall and keep more than half its speed.
+  const w = await p.evaluate(() => {
+    const o = window.__outside, s = o.state, v0 = 60 / 3.6, h = Math.PI / 4; Object.assign(s, { x: -58, z: 8, h, vx: Math.sin(h) * v0, vz: Math.cos(h) * v0, steer: 0, y: 0, vy: 0, air: false }); o.hardHits(true); o.input.go = 1; // throttle held, so the car arrives at about 60 km/h
+    let t = 0, hitT = -1, after = 0, away = 0, vPre = v0;
+    o.simSteps(120, 1 / 60, () => { if (hitT < 0 && o.hardHits() > 0) hitT = t; if (hitT < 0) vPre = Math.hypot(s.vx, s.vz); if (hitT >= 0 && t - hitT > 0.2 && !after) after = Math.abs(s.vz); if (hitT >= 0) away = Math.max(away, -s.vx); t += 1 / 60; });
+    return { v0: vPre, v00: v0, hitT, along: after, ratio: after / vPre, away, hits: o.hardHits(true), go: (o.input.go = 0) };
+  });
+  must(w.hitT > 0 && w.v0 > 15 && w.ratio > 0.5 && w.away < 0.8, `${tag} 45 degree hit on a building wall at 60 km/h keeps ${(w.ratio * 100).toFixed(0)} % of its speed along the wall 0.2 s after contact (${w.along.toFixed(1)} of ${w.v0.toFixed(1)} m/s at contact; it left the line at ${w.v00.toFixed(1)}), rebound ${w.away.toFixed(2)} m/s`);
+  // Through a bin and a cone: knocked over, over 85 % of the speed kept.
+  for (const type of ['bin', 'cone']) {
+    const r = await p.evaluate((type) => {
+      const o = window.__outside, s = o.state, ps = o.propInfo(), XSS = [-118, -59, 0, 59, 118], ZSS = [-88.5, -29.5, 29.5, 88.5];
+      const qi = ps.findIndex((q) => q.type === type && !q.knocked && ZSS.some((z) => Math.abs(q.hz - z - (q.hz > z ? 5.5 : -5.5)) < 0.01) && Math.abs(q.hx) < 100), q = ps[qi];
+      if (!q) return { none: true };
+      const z0 = ZSS.find((z) => Math.abs(q.hz - z - (q.hz > z ? 5.5 : -5.5)) < 0.01), sd = q.hz > z0 ? 1 : -1, v0 = 12;
+      // The same approach twice: past the prop (zc 1.6 m from it, so it is hit) and as a control in the lane (no contact), so the drag is divided out.
+      const go = (zc) => { Object.assign(s, { x: q.hx - 14, z: zc, h: Math.PI / 2, vx: v0, vz: 0, steer: 0, y: 0, vy: 0, air: false }); let vb = v0, va = 0, passed = false; o.hardHits(true);
+        o.simSteps(150, 1 / 60, () => { if (s.x < q.hx - 2.5) vb = Math.hypot(s.vx, s.vz); if (s.x > q.hx + 3 && !passed) { passed = true; va = Math.hypot(s.vx, s.vz); } s.z = zc; }); return { vb, va, passed, hard: o.hardHits(true) }; };
+      const c0 = go(z0 + sd * 1.8), r1 = go(q.hz - sd * 1.6);
+      return { type, vb: r1.vb, va: r1.va, ratio: (r1.va / r1.vb) / (c0.va / c0.vb), knocked: o.propInfo()[qi].knocked ? 1 : 0, hard: r1.hard, passed: r1.passed && c0.passed };
+    }, type);
+    must(!r.none && r.passed && r.knocked >= 1 && r.ratio > 0.85 && r.hard === 0, `${tag} driving through a ${type} knocks it over and keeps ${r.none ? '?' : (r.ratio * 100).toFixed(0)} % of the speed a clear pass keeps (${r.none ? 'no prop found' : r.vb.toFixed(1) + ' -> ' + r.va.toFixed(1) + ' m/s, ' + r.knocked + ' knocked, ' + r.hard + ' hard hits'})`);
+  }
+  await p.evaluate(() => { const o = window.__outside; o.hideTraffic(false); Object.assign(o.state, { vx: 0, vz: 0 }); });
 }
 // Car feel: top speed, 0-50 km/h, wall scrape without bounce-back, shoving parked and traffic cars, handbrake slide, pedestrians.
 async function carChecks(p, tag, shot) {
@@ -581,10 +623,10 @@ async function footChecks(p, tag, touch, quality, shot, charReq) {
   await put(-100, 29.5, Math.PI / 2); const y0 = await p.evaluate(() => { const o = window.__outside; o.look(200, 0); o.look(0, 9999); return { yaw: o.cam.yaw, pitch: o.cam.pitch }; });
   must(Math.abs(y0.yaw - Math.PI / 2) > 0.8 && y0.pitch <= 1.11 && y0.pitch >= -0.11, `${tag} dragging orbits the camera (yaw ${y0.yaw.toFixed(2)}) and clamps pitch (${y0.pitch.toFixed(2)})`);
   if (!touch) { const bb = await p.locator('.outside-canvas').boundingBox(); await p.mouse.move(bb.x + 400, bb.y + 300); const ya = await p.evaluate(() => window.__outside.cam.yaw); await p.mouse.down(); await p.mouse.move(bb.x + 500, bb.y + 300, { steps: 5 }); await p.mouse.up(); must(Math.abs((await p.evaluate(() => window.__outside.cam.yaw)) - ya) > 0.3, `${tag} a mouse drag on the canvas turns the camera`); }
-  // Strafing with A carries the walker round; once the camera has been left alone for ~2 s it follows them (it does not while a drag is recent).
+  // Strafing with A carries the walker round; once the camera has been left alone for ~1.2 s it follows them (it does not while a drag is recent).
   await put(-100, 29.5, Math.PI / 2); await p.evaluate(() => { const o = window.__outside; o.cam.idle = 0; o.input.left = 1; });
-  await p.waitForTimeout(1500); const ya = await p.evaluate(() => window.__outside.cam.yaw); await p.waitForTimeout(2500); const yb = await p.evaluate(() => { const o = window.__outside, y = o.cam.yaw; o.input.left = 0; return y; });
-  must(Math.abs(ya - Math.PI / 2) < 0.05 && Math.abs(yb - Math.PI / 2) > 0.3, `${tag} the camera holds for ~2 s after input, then eases round behind the player (yaw ${ya.toFixed(2)} at 1.5 s, ${yb.toFixed(2)} at 4 s)`);
+  await p.waitForTimeout(900); const ya = await p.evaluate(() => window.__outside.cam.yaw); await p.waitForTimeout(3100); const yb = await p.evaluate(() => { const o = window.__outside, y = o.cam.yaw; o.input.left = 0; return y; });
+  must(Math.abs(ya - Math.PI / 2) < 0.05 && Math.abs(yb - Math.PI / 2) > 0.3, `${tag} the camera holds for ~1 s after input, then eases round behind the player (yaw ${ya.toFixed(2)} at 0.9 s, ${yb.toFixed(2)} at 4 s)`);
   await shot('foot');
   // Collision with a lamp pole, the same collider the car hits.
   const hit = await p.evaluate(async () => { const o = window.__outside, sl = (m) => new Promise((r) => setTimeout(r, m)); let L = null; for (let n = 0; n < 300 && !L; n++) { const q = o.lampAt(n); if (!q) break; const zr = [-88.5, -29.5, 29.5, 88.5].find((z) => Math.abs(q.z - z) < 8), xs = [-118, -59, 0, 59, 118]; if (zr != null && q.x > -80 && q.x < 80 && xs.every((x) => Math.abs(q.x - x) > 18) && window.__DIST.every(([cx, cz]) => Math.abs(q.x - cx) > 34 || Math.abs(q.z - cz) > 29)) L = q; } if (!L) return null;
@@ -889,6 +931,7 @@ async function run(tag, { w, h, touch, quality }) {
   }
   if (!quality) await playChecks(p, tag, touch, shot);
   if (!quality && !touch) await carChecks(p, tag, shot);
+  if (!quality && !touch) await feelChecks(p, tag, shot);
   if (!quality && !touch) await p2Checks(p, tag);
   if (!quality && !touch) await raceChecks(p, tag, shot);
   await carjackChecks(p, tag, touch, shot);

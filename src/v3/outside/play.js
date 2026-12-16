@@ -4,10 +4,10 @@ import { B, XS, ZS, XE, ZE, DISTRICTS, BLOCKS, RAMP, RAMPS } from './city.js';
 
 const rand = (seed) => () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
 const TYPES = [
-  { id: 'cone', geo: () => new THREE.ConeGeometry(0.35, 0.8, 8), h: 0.4, color: '#ff7a1a', n: 44 },
+  { id: 'cone', geo: () => new THREE.ConeGeometry(0.35, 0.8, 8), h: 0.4, color: '#ff7a1a', n: 20 },
   { id: 'bin', geo: () => new THREE.CylinderGeometry(0.4, 0.34, 0.9, 8), h: 0.45, color: '#3f7a5c', n: 18 },
-  { id: 'hydrant', geo: () => new THREE.CylinderGeometry(0.24, 0.3, 0.8, 8), h: 0.4, color: '#d33a2c', n: 14 },
-  { id: 'barrier', geo: () => new THREE.BoxGeometry(1.6, 0.7, 0.3), h: 0.35, color: '#eae6d8', n: 14 },
+  { id: 'hydrant', geo: () => new THREE.CylinderGeometry(0.24, 0.3, 0.8, 8), h: 0.4, color: '#d33a2c', n: 10 },
+  { id: 'barrier', geo: () => new THREE.BoxGeometry(1.6, 0.7, 0.3), h: 0.35, color: '#eae6d8', n: 8 },
 ];
 const G = 20, RESET_S = 30, FAR = 110;
 
@@ -28,15 +28,15 @@ export function buildPlay({ scene, low, lampPos, avoid }) {
   RAMPS.forEach((r, i) => { o.position.set(r.x - Math.sin(r.h) * RAMP.L / 2, 0.02, r.z - Math.cos(r.h) * RAMP.L / 2); o.rotation.set(0, r.h, 0); o.scale.set(1, 1, 1); o.updateMatrix(); rm.setMatrixAt(i, o.matrix); });
   rm.frustumCulled = false; scene.add(rm);
 
-  // Prop homes: along the road kerbs and inside plazas, away from lamps, ramps, billboards and the landmarks.
+  // Prop homes: on the kerb strip (5.5 m from a road centre line, clear of the 3.9 m the driving lanes reach) and inside plazas, away from lamps, ramps, billboards and the landmarks.
   const r = rand(77), homes = [];
   const free = (x, z) => !lampPos.some(([lx, lz]) => Math.hypot(x - lx, z - lz) < 2.5) && !RAMPS.some((q) => Math.hypot(x - q.x, z - q.z) < 7) && !avoid.some(([ax, az, ar]) => Math.hypot(x - ax, z - az) < ar);
   const spot = () => {
     for (let k = 0; k < 30; k++) {
       let x, z;
-      if (r() < 0.7) { // a kerb: 4.6 m from a road centre line, not near a junction
-        if (r() < 0.5) { const j = Math.floor(r() * 4); x = -XE + 12 + r() * (2 * XE - 24); z = ZS[j] + (r() < 0.5 ? -4.6 : 4.6); }
-        else { const i = Math.floor(r() * 5); z = -ZE + 12 + r() * (2 * ZE - 24); x = XS[i] + (r() < 0.5 ? -4.6 : 4.6); }
+      if (r() < 0.7) { // a kerb: 5.5 m from a road centre line, not near a junction
+        if (r() < 0.5) { const j = Math.floor(r() * 4); x = -XE + 12 + r() * (2 * XE - 24); z = ZS[j] + (r() < 0.5 ? -5.5 : 5.5); }
+        else { const i = Math.floor(r() * 5); z = -ZE + 12 + r() * (2 * ZE - 24); x = XS[i] + (r() < 0.5 ? -5.5 : 5.5); }
         if (XS.some((q) => Math.abs(x - q) < 8) && ZS.some((q) => Math.abs(z - q) < 8)) continue;
       } else { const D = DISTRICTS[Math.floor(r() * DISTRICTS.length)]; x = D.cx + (r() - 0.5) * (B - 10); z = D.cz + (r() - 0.5) * (B - 10); }
       if (free(x, z)) return [x, z];
