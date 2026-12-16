@@ -613,12 +613,20 @@ function Preview({ id, alt }) {
 
 // Room tour: the files load when scrolled near (H.264 MP4 first for Safari, WebM as fallback). It plays muted only while
 // at least 60% of it is on screen, pauses when it leaves, and stays paused (controls on) under reduced motion.
+// The poster is set well before the video comes into view, not in the HTML, so it does not compete with the first screen.
+const TOUR_POSTER = '/media/room-tour.webp';
 function TourVideo() {
   const ref = useRef(null);
   useEffect(() => {
     const v = ref.current;
-    if (!v || typeof IntersectionObserver === 'undefined') return undefined;
+    if (!v) return undefined;
+    if (typeof IntersectionObserver === 'undefined') { v.poster = TOUR_POSTER; return undefined; }
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const poster = new IntersectionObserver(([e]) => {
+      if (!e.isIntersecting) return;
+      v.poster = TOUR_POSTER;
+      poster.disconnect();
+    }, { rootMargin: '1200px 0px' });
     const loader = new IntersectionObserver(([e]) => {
       if (!e.isIntersecting || v.querySelector('source')) return;
       [['/media/room-tour.mp4', 'video/mp4'], ['/media/room-tour.webm', 'video/webm']].forEach(([src, type]) => {
@@ -630,12 +638,13 @@ function TourVideo() {
     const player = new IntersectionObserver(([e]) => {
       if (e.isIntersecting && e.intersectionRatio >= 0.6) { if (!calm) v.play().catch(() => {}); } else v.pause();
     }, { threshold: [0, 0.6] });
+    poster.observe(v);
     loader.observe(v);
     player.observe(v);
-    return () => { loader.disconnect(); player.disconnect(); };
+    return () => { poster.disconnect(); loader.disconnect(); player.disconnect(); };
   }, []);
   return (
-    <video className="w-tour" ref={ref} muted loop playsInline controls preload="none" poster="/media/room-tour.webp"
+    <video className="w-tour" ref={ref} muted loop playsInline controls preload="none"
       aria-label="A one-minute guided tour of the 3D room and the demos on its monitor and phone" data-testid="room-tour" />
   );
 }
