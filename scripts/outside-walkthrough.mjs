@@ -316,7 +316,7 @@ async function phoneMap(p, shot) {
   await p.evaluate(() => { const o = window.__outside, s = o.state; o.setWaypoint(0, 0, 1); s.x = -92; s.z = -28.3; s.h = -Math.PI / 2; s.vx = s.vz = 0; });
   await p.locator('[data-testid="outside-open"]').waitFor({ timeout: 4000 }); await p.waitForTimeout(800); await shot('10-phone-route');
   const sel = { back: '[data-testid="outside-back"]', mute: '[data-testid="outside-mute"]', gear: '.gfx-gear', minimap: '[data-testid="outside-minimap"]', route: '[data-testid="outside-route"]', speed: '[data-testid="outside-speed"]', found: '[data-testid="outside-job"]', card: '[data-testid="outside-open"]', carbtn: '.outside-carbtn', padL: '.outside-pad-l', padR: '.outside-pad-r', ask: '#ask-pill-root, #ask-wrap' };
-  const bx = {}; for (const [k, q] of Object.entries(sel)) { const l = p.locator(q).first(); if (await l.count() && await l.isVisible()) bx[k] = await l.boundingBox(); }
+  const bx = {}; for (const [k, q] of Object.entries(sel)) { const l = p.locator(q).first(); if (await l.count() && await l.isVisible()) { const bb = await l.boundingBox({ timeout: 500 }).catch(() => null); if (bb) bx[k] = bb; } }
   const names = Object.keys(bx), hit = (a, c) => a.x < c.x + c.width && a.x + a.width > c.x && a.y < c.y + c.height && a.y + a.height > c.y, bad = [];
   for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) if (hit(bx[names[i]], bx[names[j]])) bad.push(names[i] + '/' + names[j]);
   must(['card', 'speed', 'found', 'minimap', 'padL', 'mute', 'gear'].every((k) => bx[k]), '390 HUD pieces visible: ' + names.join(','));
@@ -421,7 +421,7 @@ async function playChecks(p, tag, touch, shot) {
   const tt = await p.locator('[data-testid="outside-toast"]').textContent().catch(() => '');
   must(/^Stunt \d\.\d s/.test(tt), `${tag} stunt toast shows "${tt}"`);
   must(await p.evaluate(() => !!document.querySelector('[data-testid="outside"]').dataset.best && +document.querySelector('[data-testid="outside"]').dataset.best > 0), `${tag} best airtime kept`);
-  if (touch) { const bxs = {}; for (const [k, q] of Object.entries({ toast: '[data-testid="outside-toast"]', speed: '[data-testid="outside-speed"]', found: '[data-testid="outside-job"]', minimap: '[data-testid="outside-minimap"]', back: '[data-testid="outside-back"]', route: '[data-testid="outside-route"]', gear: '.gfx-gear' })) { const l = p.locator(q).first(); if (await l.count() && await l.isVisible()) bxs[k] = await l.boundingBox(); }
+  if (touch) { const bxs = {}; for (const [k, q] of Object.entries({ toast: '[data-testid="outside-toast"]', speed: '[data-testid="outside-speed"]', found: '[data-testid="outside-job"]', minimap: '[data-testid="outside-minimap"]', back: '[data-testid="outside-back"]', route: '[data-testid="outside-route"]', gear: '.gfx-gear' })) { const l = p.locator(q).first(); if (await l.count() && await l.isVisible()) { const bb = await l.boundingBox({ timeout: 500 }).catch(() => null); if (bb) bxs[k] = bb; } }
     const n = Object.keys(bxs), bad = []; for (let i = 0; i < n.length; i++) for (let j = i + 1; j < n.length; j++) { const u = bxs[n[i]], v = bxs[n[j]]; if (u.x < v.x + v.width && u.x + u.width > v.x && u.y < v.y + v.height && u.y + u.height > v.y) bad.push(n[i] + '/' + n[j]); }
     must(bxs.toast && !bad.length, `${tag} no HUD overlaps with the stunt toast (${n.join(',')}) ${bad.join(' ')}`); await shot('p2-toast'); }
   await hold(false);
@@ -915,7 +915,7 @@ async function landscape(tag, w, h) {
   const SEL = { back: '[data-testid="outside-back"]', mute: '[data-testid="outside-mute"]', gear: '.gfx-gear', minimap: '[data-testid="outside-minimap"]', route: '[data-testid="outside-route"]', turn: '[data-testid="outside-turn"]', found: '[data-testid="outside-job"]', speed: '[data-testid="outside-speed"]', toast: '[data-testid="outside-toast"]', taken: '[data-testid="outside-taken"]', open: '[data-testid="outside-open"]', carbtn: '.outside-carbtn', stick: '[data-testid="outside-stick"]', padL: '.outside-pad-l', padR: '.outside-pad-r', hb: '[data-testid="outside-hb"]', ask: '#ask-pill-root, #ask-wrap' };
   const BTN = ['back', 'mute', 'gear', 'minimap', 'open', 'carbtn', 'stick', 'hb'];
   const audit = async (what) => {
-    const bx = {}; for (const [k, q] of Object.entries(SEL)) { const l = p.locator(q).first(); if (await l.count() && await l.isVisible()) bx[k] = await l.boundingBox(); }
+    const bx = {}; for (const [k, q] of Object.entries(SEL)) { const l = p.locator(q).first(); if (await l.count() && await l.isVisible()) { const bb = await l.boundingBox({ timeout: 500 }).catch(() => null); if (bb) bx[k] = bb; } }
     const names = Object.keys(bx), bad = [], hit = (a, c) => a.x < c.x + c.width && a.x + a.width > c.x && a.y < c.y + c.height && a.y + a.height > c.y;
     for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) if (hit(bx[names[i]], bx[names[j]])) bad.push(names[i] + '/' + names[j]);
     const small = [...names.filter((k) => BTN.includes(k) && (bx[k].width < 43.5 || bx[k].height < 43.5)), ...(await p.locator('.outside-pad .btn, .outside-carbtn, .outside-prompt .btn').evaluateAll((els) => els.filter((e) => e.offsetParent && (e.getBoundingClientRect().height < 43.5 || e.getBoundingClientRect().width < 43.5)).map((e) => e.className.split(' ').pop())))];

@@ -29,7 +29,7 @@ function radialTex(rgb, size = 128) {
 function coneTex() {
   const c = cv(128, 256), x = c.getContext('2d');
   for (let y = 0; y < 256; y++) {
-    const f = y / 256, half = 0.12 + (1 - f) * 0.38, a = Math.pow(f, 1.4) * 0.9, l = 0.5 - half, r = 0.5 + half;
+    const f = y / 256, half = 0.12 + (1 - f) * 0.38, a = Math.pow(f, 2.2) * 0.54, l = 0.5 - half, r = 0.5 + half;
     const g = x.createLinearGradient(0, 0, 128, 0);
     g.addColorStop(Math.max(0, l - 0.06), 'rgba(255,238,190,0)'); g.addColorStop(Math.min(0.49, l + 0.05), `rgba(255,238,190,${a * 0.85})`);
     g.addColorStop(0.5, `rgba(255,244,210,${a})`); g.addColorStop(Math.max(0.51, r - 0.05), `rgba(255,238,190,${a * 0.85})`); g.addColorStop(Math.min(1, r + 0.06), 'rgba(255,238,190,0)');
