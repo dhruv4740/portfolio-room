@@ -258,4 +258,12 @@ Known gaps:
   `git rebase --onto origin/main <previous PR's old tip> <branch>` (or merge `main` into it) before merging, or GitHub
   shows conflicts in the outside files. Simulated on 2026-12-16: each step applies cleanly and the end tree equals PR 43's head.
 - The driving camera has no building clip.
+- Choices made without the owner on 2026-12-16 (unattended run):
+  - The headlight soften commit (549e861) was already on this branch; the owner believed it existed only on the old laptop.
+    Left as is, not reverted or redone: the owner decides which version stays.
+  - The walkthrough crash fix went on this PR, not PR 39: it is test-only, this PR owed the tier run, and it avoided
+    rewriting four branches.
+  - No Lighthouse edits: every remaining finding was a sandbox artifact, already fixed by PR 44, or marginal
+    (a phone video poster, about 30 KB). Adding edits to PR 44's files would only cause conflicts.
+  - Stack branches were not rebased; that is left for merge time (see above).
 - The pier was skipped.
