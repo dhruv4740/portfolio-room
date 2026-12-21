@@ -64,9 +64,9 @@ function useSigns() {
   }, []);
 }
 
-const turnText = (t) => (t.type === 'arrive' ? (t.dist < 10 ? 'Arrive now' : `Arrive in ${t.dist} m`) : `Turn ${t.type} ${t.dist < 10 ? 'now' : `in ${t.dist} m`}`);
+const turnText = (t) => (t.type === 'uturn' ? 'Turn around' : t.type === 'arrive' ? (t.dist < 10 ? 'Arrive now' : `Arrive in ${t.dist} m`) : `Turn ${t.type} ${t.dist < 10 ? 'now' : `in ${t.dist} m`}`);
 function TurnIcon({ type }) {
-  const d = type === 'left' ? 'M16 20V10H7M11 5L6 10l5 5' : type === 'right' ? 'M8 20V10h9M13 5l5 5-5 5' : 'M12 21V6M6 11l6-6 6 6';
+  const d = type === 'uturn' ? 'M7 21V10a5 5 0 0 1 10 0v7M13 14l4 4 4-4' : type === 'left' ? 'M16 20V10H7M11 5L6 10l5 5' : type === 'right' ? 'M8 20V10h9M13 5l5 5-5 5' : 'M12 21V6M6 11l6-6 6 6';
   return <svg className="outside-turn-i" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d={d} fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 }
 

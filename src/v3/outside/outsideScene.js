@@ -795,25 +795,47 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
   // Waypoint and route. The route is the shortest road path from the car; it is rebuilt when the car leaves it.
   function buildRoute() {
     if (!wp) { route = null; chevAll = []; ribbons.forEach((q) => { q.visible = false; }); marker.visible = false; pin.visible = false; updateChevrons(0); return; }
-    const pts = findRoute({ x: F.x, z: F.z }, wp); route = { pts, total: pathLen(pts) }; layoutChevrons();
+    const pts = wp.race ? racePath() : findRoute({ x: F.x, z: F.z }, wp); route = { pts, total: pathLen(pts) }; layoutChevrons();
     ribbons.forEach((q) => { q.geometry.dispose(); q.geometry = ribbonGeo(pts, q.userData.hw, 0.07); q.visible = pts.length > 1; });
     marker.position.set(wp.x, 4, wp.z); marker.visible = !wp.race; pin.position.x = wp.x; pin.position.z = wp.z; pin.visible = !wp.race; updateChevrons(0);
   }
+  // A race follows its designed leg (with its via points), not the shortest path, which would turn the player back.
+  function racePath() {
+    const leg = RACE.legs[race.i], pr = nearestOnPath(leg, F.x, F.z), join = pointAt(leg, pr.along);
+    let acc = 0;
+    const rest = leg.filter((q, i) => { if (i) acc += Math.hypot(q.x - leg[i - 1].x, q.z - leg[i - 1].z); return acc > pr.along + 0.1; });
+    const head = pr.d <= 9 ? [{ x: F.x, z: F.z }, join] : findRoute({ x: F.x, z: F.z }, join);
+    return head.concat(rest).filter((p, i, a) => i === 0 || Math.hypot(p.x - a[i - 1].x, p.z - a[i - 1].z) > 0.05);
+  }
+  // "Turn around": the car has faced away from the way ahead for a second. It clears once the car faces it again.
+  let back = false, awayT = 0;
+  const resetBack = () => { back = false; awayT = 0; };
+  const turnNow = (along) => (back ? { type: 'uturn', dist: 0 } : nextTurn(route.pts, along));
+  function backTick(dt) {
+    if (onFoot || !wp || !route) { if (back) { resetBack(); report(true); } return; }
+    const pr = nearestOnPath(route.pts, F.x, F.z), aim = route.total - pr.along > 10 ? pointAt(route.pts, pr.along + 10) : wp;
+    const ax = aim.x - F.x, az = aim.z - F.z, len = Math.hypot(ax, az);
+    if (len < 4) return;
+    const dot = (Math.sin(S.h) * ax + Math.cos(S.h) * az) / len, reversingThere = S.vx * ax + S.vz * az > len;
+    if (back) { if (dot > 0) { resetBack(); report(true); } return; }
+    awayT = dot < -0.5 && !reversingThere ? awayT + dt : 0;
+    if (awayT > 1) { back = true; report(true); }
+  }
   function report(force) {
     if (!wp || !route) { if (remShown !== -1) { remShown = -1; onRoute?.(null); } return; }
-    const pr = nearestOnPath(route.pts, F.x, F.z), rem = Math.round(Math.max(0, route.total - pr.along) / 5) * 5, turn = nextTurn(route.pts, pr.along), key = rem + (turn ? turn.type + turn.dist : '');
+    const pr = nearestOnPath(route.pts, F.x, F.z), rem = Math.round(Math.max(0, route.total - pr.along) / 5) * 5, turn = turnNow(pr.along), key = rem + (turn ? turn.type + turn.dist : '');
     updateChevrons(pr.along);
-    if (force || key !== remShown) { remShown = key; onRoute?.({ remaining: rem, turn, idx: wp.d, name: wp.d != null ? destName(wp.d) : null }); }
+    if (force || key !== remShown) { remShown = key; onRoute?.({ remaining: rem, turn, idx: wp.d, name: wp.d != null ? destName(wp.d) : wp.label || null }); }
   }
   const placeObjs = PLACES.map((p) => ({ place: true, id: p.id, title: p.name }));
   const nearObj = (k) => (k < ND ? signs[k] : placeObjs[k - ND]);
   const destName = (k) => (k < ND ? signs[k]?.title : PLACES[k - ND].name);
-  function setWaypoint(x, z, d = null) {
+  function setWaypoint(x, z, d = null, label = null) {
     if (race) return null; // the race owns the route
     const q = d != null && DESTS[d] ? { x: DESTS[d].tx, z: DESTS[d].tz } : snap(x, z);
-    wp = { x: q.x, z: q.z, d: d != null && DESTS[d] ? d : null }; buildRoute(); report(true); return { ...wp };
+    wp = { x: q.x, z: q.z, d: d != null && DESTS[d] ? d : null, label }; resetBack(); buildRoute(); report(true); return { ...wp };
   }
-  function clearWaypoint() { if (race) return; wp = null; buildRoute(); report(true); }
+  function clearWaypoint() { if (race) return; wp = null; resetBack(); buildRoute(); report(true); }
   function arrive() {
     const d = wp.d; clearWaypoint();
     if (d != null && nearObj(d)) { pinned = d; near = nearObj(d); onNear(near); }
@@ -833,7 +855,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
   }
   setGates();
   const emitRace = (extra) => onRace?.({ ready: raceReady, active: !!race, i: race ? race.i : 0, n: RN, best: readBest(), ...extra });
-  function raceLeg() { const c = RACE.cps[race.i]; wp = { x: c.x, z: c.z, d: null, race: true }; buildRoute(); report(true); }
+  function raceLeg() { const c = RACE.cps[race.i]; wp = { x: c.x, z: c.z, d: null, race: true }; resetBack(); buildRoute(); report(true); }
   function raceStart() {
     if (race || mode !== 'drive' || onFoot || paused || trans) return false;
     if (Math.hypot(F.x - RACE.start.x, F.z - RACE.start.z) > RACE_START_RADIUS + 3) return false;
@@ -841,11 +863,11 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
   }
   function raceQuit(why) {
     if (!race) return false;
-    race = null; wp = null; buildRoute(); report(true); setGates(); emitRace({ event: 'quit', why }); return true;
+    race = null; wp = null; resetBack(); buildRoute(); report(true); setGates(); emitRace({ event: 'quit', why }); return true;
   }
   function raceFinish() {
     const t = race.t, prev = readBest(), isBest = !prev || t < prev; if (isBest) writeBest(t);
-    race = null; wp = null; buildRoute(); report(true); setGates(); audio.finish(); emitRace({ event: 'finish', time: t, best: isBest ? t : prev, isBest });
+    race = null; wp = null; resetBack(); buildRoute(); report(true); setGates(); audio.finish(); emitRace({ event: 'finish', time: t, best: isBest ? t : prev, isBest });
   }
   function raceTick(dt) {
     if (race) {
@@ -934,6 +956,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
         if (!wp.race && Math.hypot(F.x - wp.x, F.z - wp.z) < 10) arrive();
         else if ((rt += dt) > 0.25) { rt = 0; if (nearestOnPath(route.pts, F.x, F.z).d > 9) buildRoute(); report(); }
       }
+      backTick(dt);
       // What F would do right now: get in, take a traffic car, or get out.
       let h2 = null;
       if (!trans && !paused) { if (onFoot) { const v = actor ? veh.nearest(W.x, W.z, NEAR_CAR) : null; h2 = v ? (v.role === 'traffic' ? 'jack' : 'enter') : null; } else if (actor) h2 = 'exit'; }
@@ -1030,7 +1053,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     routeInfo() {
       if (!wp || !route) return { wp: null, pts: [], total: 0, along: 0, remaining: 0, off: 0 };
       const pr = nearestOnPath(route.pts, F.x, F.z);
-      return { turn: nextTurn(route.pts, pr.along), wp: { ...wp }, pts: route.pts, total: route.total, along: pr.along, remaining: Math.max(0, route.total - pr.along), off: pr.d };
+      return { turn: turnNow(pr.along), wp: { ...wp }, pts: route.pts, total: route.total, along: pr.along, remaining: Math.max(0, route.total - pr.along), off: pr.d };
     },
     navDebug(hide) { if (hide) { chev.visible = false; pin.visible = false; } return { chevrons: chev.visible ? chev.count : 0, pin: pin.visible, pts: chevVis.map((q) => ({ ...q })), cam: { x: camPos.x, z: camPos.z } }; },
     landmarkInfo() { return lm.info; },
