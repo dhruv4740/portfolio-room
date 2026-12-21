@@ -844,10 +844,10 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
   // Checkpoint race. The gates are one InstancedMesh (start line gate when idle, the next gate and a dimmer one after it while racing).
   const RN = RACE.cps.length;
   let race = null, raceReady = false, snapCam = false;
-  const gateGeo = mergeGeometries([[0.14, 5.2, 0.14, -4.6, 2.6], [0.14, 5.2, 0.14, 4.6, 2.6], [9.3, 0.55, 0.06, 0, 5.0], [9.2, 0.06, 0.9, 0, 0.06]].map(([w, h, d, x, y]) => new THREE.BoxGeometry(w, h, d).translate(x, y, 0)));
+  const gateGeo = mergeGeometries([[0.32, 5.2, 0.32, -4.6, 2.6], [0.32, 5.2, 0.32, 4.6, 2.6], [9.5, 0.9, 0.12, 0, 4.9], [9.2, 0.06, 0.9, 0, 0.06]].map(([w, h, d, x, y]) => new THREE.BoxGeometry(w, h, d).translate(x, y, 0)));
   const gate = new THREE.InstancedMesh(gateGeo, new THREE.MeshBasicMaterial({ color: '#ffffff', fog: false }), 2);
   gate.frustumCulled = false; gate.count = 1; scene.add(gate);
-  const GCOL = { start: '#46526e', next: '#ff8a3d', after: '#5a3322' }, gc = new THREE.Color();
+  const GCOL = { start: '#d9cda8', next: '#ff8a3d', after: '#5a3322' }, gc = new THREE.Color();
   function setGates() {
     const list = !race ? [[RACE.start, GCOL.start]] : [[RACE.cps[race.i], race.i === RN - 1 ? GCOL.start : GCOL.next], ...(race.i + 1 < RN ? [[RACE.cps[race.i + 1], GCOL.after]] : [])];
     list.forEach(([c, col], n) => { dummy.position.set(c.x, 0, c.z); dummy.rotation.set(0, c.ry, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix(); gate.setMatrixAt(n, dummy.matrix); gate.setColorAt(n, gc.set(col)); });
@@ -887,7 +887,16 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     const dx = D.cx - D.tx, dz = D.cz - D.tz, h = Math.atan2(dx, dz), len = Math.hypot(dx, dz) || 1;
     if (onFoot) { Object.assign(W, { x: D.tx + dx / len * 3.5, z: D.tz + dz / len * 3.5, h, vx: 0, vz: 0, sp: 0, y: 0 }); cam.yaw = h; cam.pitch = 0.22; cam.idle = 9; }
     else { Object.assign(S, { hLag: 0, x: D.tx, z: D.tz, h, vx: 0, vz: 0, steer: 0, y: 0, vy: 0, air: false }); cam.ch = h; cam.off = 0; cam.poff = 0; pitch = 0; }
-    snapCam = true; pinned = -1; if (wp) buildRoute();
+    snapCam = true; pinned = -1; resetBack(); if (wp) buildRoute();
+    return true;
+  }
+  // Puts the car just behind the start line, facing the first leg. A player on foot gets their own car there.
+  function jumpToRace() {
+    if (race || mode !== 'drive' || trans) return false;
+    if (onFoot) enterCar(veh.ownV);
+    const st = RACE.start, a = RACE.legs[0].find((q) => Math.hypot(q.x - st.x, q.z - st.z) > 3), h = Math.atan2(a.x - st.x, a.z - st.z);
+    Object.assign(S, { hLag: 0, x: st.x - Math.sin(h) * 4, z: st.z - Math.cos(h) * 4, h, vx: 0, vz: 0, steer: 0, y: 0, vy: 0, air: false });
+    cam.ch = h; cam.off = 0; cam.poff = 0; pitch = 0; snapCam = true; pinned = -1; resetBack(); if (wp) buildRoute();
     return true;
   }
 
@@ -1045,7 +1054,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     audio: { finish: () => audio.finish(), check: () => audio.check(), debug: () => audio.debug(), setMuted: (m) => audio.setMuted(m), muted: () => audio.muted(), start: () => audio.start() },
     fxInfo() { return { marks: MARKS, puffs: PUFFS, marksLaid: mk.n, puffsLive: pf.live }; },
     setPaused(v) { paused = !!v; if (paused) Object.keys(input).forEach((k) => { input[k] = 0; }); },
-    setWaypoint, clearWaypoint, jumpTo,
+    setWaypoint, clearWaypoint, jumpTo, jumpToRace,
     raceStart, raceQuit: () => raceQuit('quit'),
     raceInfo() { return { active: !!race, ready: raceReady, i: race ? race.i : 0, n: RN, time: race ? race.t : 0, best: readBest(), cps: RACE.cps, start: RACE.start, gate: { count: gate.count, visible: gate.visible } }; },
     raceView() { return { start: RACE.start, active: !!race, i: race ? race.i : 0, cps: RACE.cps, loop: RACE.loop }; },

@@ -59,6 +59,13 @@ function gateMark(ctx, x, y, r, kind) {
   ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(x - r * 0.45, y + r * 0.5); ctx.lineTo(x - r * 0.45, y - r * 0.55); ctx.lineTo(x + r * 0.5, y - r * 0.25); ctx.lineTo(x - r * 0.45, y + r * 0.05); ctx.strokeStyle = kind === 'next' ? '#0b1222' : ctx.strokeStyle; ctx.lineWidth = 1.6; ctx.stroke();
 }
+// Race start: a chequered flag on a cream disc, unlike the numbered pins and the teal places.
+function flagMark(ctx, x, y, r) {
+  ctx.save(); ctx.translate(x, y); ctx.fillStyle = '#f3ecd8'; ctx.strokeStyle = '#0b1222'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fill(); ctx.stroke();
+  const u = r / 10; ctx.scale(u, u); ctx.fillStyle = '#0b1222'; ctx.fillRect(-5.2, -6.5, 1.6, 13);
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) { ctx.fillStyle = (i + j) % 2 ? '#FF5F1F' : '#0b1222'; ctx.fillRect(-3.6 + i * 3.1, -6 + j * 3.4, 3.1, 3.4); }
+  ctx.restore();
+}
 function waypointMark(ctx, x, y, r) {
   ctx.fillStyle = '#fff3d6'; ctx.strokeStyle = ACCENT; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath(); ctx.fill(); ctx.stroke();
 }
@@ -119,8 +126,8 @@ export function drawMini(canvas, S, info, race) {
   }
   let shown = 0;
   for (const P of PLACES) { const e = mark(P.px, P.pz, 6, (x, y, r, out) => { if (!out) { placeIcon(ctx, P.id, x, y, r); shown++; } }); void e; }
-  if (info?.wp && !info.wp.race) mark(info.wp.x, info.wp.z, 6, (x, y, r) => waypointMark(ctx, x, y, r));
-  if (race) { const g = race.active ? race.cps[race.i] : race.start; mark(g.x, g.z, 6.5, (x, y, r) => gateMark(ctx, x, y, r, race.active ? 'next' : 'start')); }
+  if (info?.wp && !info.wp.race && info.wp.label !== 'Race start') mark(info.wp.x, info.wp.z, 6, (x, y, r) => waypointMark(ctx, x, y, r));
+  if (race) { const g = race.active ? race.cps[race.i] : race.start; mark(g.x, g.z, race.active ? 9 : 14, (x, y, r) => (race.active ? gateMark(ctx, x, y, r, 'next') : flagMark(ctx, x, y, r))); }
   ctx.translate(c, c); arrow(ctx, 8); ctx.restore();
   ctx.strokeStyle = COL.rim; ctx.globalAlpha = 0.7; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(c, c, rad, 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
   // North tick on the rim, so the rotation reads.
@@ -163,9 +170,9 @@ export function drawFull(canvas, S, info, race) {
   for (const P of PLACES) placeIcon(ctx, P.id, ox + P.px * s, oz + P.pz * s, pr);
   if (race) {
     if (race.active) race.cps.forEach((c, n) => { if (n >= race.i) gateMark(ctx, ox + c.x * s, oz + c.z * s, pr * (n === race.i ? 0.85 : 0.6), n === race.i ? 'next' : 'rest'); });
-    else gateMark(ctx, ox + race.start.x * s, oz + race.start.z * s, pr * 0.8, 'start');
+    else { const x = ox + race.start.x * s, y = oz + race.start.z * s; flagMark(ctx, x, y, pr * 1.15); label(ctx, 'RACE', x, y - pr * 1.9, fs * 1.15, 0, '#ffb067'); }
   }
-  if (info?.wp && !info.wp.race) waypointMark(ctx, ox + info.wp.x * s, oz + info.wp.z * s, pr * 0.8);
+  if (info?.wp && !info.wp.race && info.wp.label !== 'Race start') waypointMark(ctx, ox + info.wp.x * s, oz + info.wp.z * s, pr * 0.8);
   ctx.save(); ctx.translate(ox + S.x * s, oz + S.z * s); ctx.rotate(Math.PI - S.h); arrow(ctx, 9 * dpr); ctx.restore();
 }
 // Pixel position of a district marker on the full map, and the world point under a canvas pixel.
