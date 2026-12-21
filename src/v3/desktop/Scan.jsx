@@ -1167,11 +1167,7 @@ body[data-tour-open] .seat-corner { display:none; }
 .tour-welcome-count { font-variant-numeric:tabular-nums; color:var(--bone); }
 .tour-welcome-actions { display:flex; gap:8px; margin-top:16px; flex-wrap:wrap; }
 @keyframes launchpad-in { from { opacity:0; } }
-body[data-launchpad-open] .escape-link { display:none; }
 @media(max-height:450px) { .scan-hint { display:none; } }
-@media(pointer:coarse) and (max-height:450px) { .escape-link { display:none !important; } }
-/* On a phone the monitor fills the screen and its own BACK TO ROOM bar sits where this link floats. */
-@media(max-width:600px) { body:has([data-testid="dhruv-os-frame"]) .escape-link { display:none; } }
 @media(max-width:640px) { .arrival-cue { top:68px; right:12px; } }
 
 .seat-exit { display:flex; align-items:center; gap:8px; flex-wrap:wrap; max-width:calc(100% - 280px); position:absolute; bottom:calc(var(--gutter) + 48px); left:var(--gutter); z-index:var(--z-panel); }

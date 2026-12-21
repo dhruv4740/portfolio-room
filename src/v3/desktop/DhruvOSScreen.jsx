@@ -256,7 +256,7 @@ const DhruvOSScreen = forwardRef(function DhruvOSScreen({
             onClick={onRequestLeave}
             disabled={phase === 'leaving'}
           >
-            BACK TO ROOM <span aria-hidden="true">↗</span>
+            Back to room <span aria-hidden="true">↗</span>
           </button>
         </div>
 
@@ -440,6 +440,18 @@ const css = `
 
 .os-screen-title { color: var(--signal); }
 
+/* Same exit, same corner and same look as the phone's "Back to room". The top
+   padding keeps the frame clear of it and of the page's "Back to portfolio". */
+.dhruv-os-screen.is-inside { padding-top: 66px; }
+.dhruv-os-screen.is-inside .os-screen-back {
+  position: fixed; z-index: 2;
+  top: max(14px, env(safe-area-inset-top)); right: max(18px, env(safe-area-inset-right));
+  min-height: 44px; padding: 0 13px;
+  border: 1px solid rgba(217,212,199,.55); border-radius: 999px;
+  background: #16161A; color: #d9d4c7;
+  font: 13px 'Space Grotesk', system-ui, sans-serif; text-transform: none; letter-spacing: normal;
+}
+
 .os-screen-back {
   margin-left: auto;
   color: var(--bone);
@@ -478,7 +490,8 @@ const css = `
 .os-screen-error button:hover { color: var(--signal); }
 
 .os-screen-foot {
-  justify-content: space-between;
+  justify-content: flex-start;
+  gap: 2rem;
   color: var(--dim);
   border-top: var(--hair) solid var(--faint);
   border-bottom: 0;
@@ -487,6 +500,7 @@ const css = `
 /* Landscape phones: the monitor chrome would otherwise take half the height. */
 @media (max-height: 520px) {
   .dhruv-os-screen { padding: 0; }
+  .dhruv-os-screen.is-inside { padding-top: 66px; }
   .os-screen-frame { grid-template-rows: auto 1fr; }
   .os-screen-bar { min-height: 0; padding: 0.3rem 0.7rem; }
   .os-screen-foot { display: none; }
@@ -494,6 +508,5 @@ const css = `
 
 @media (max-width: 640px) {
   .os-screen-foot span:first-child { display: none; }
-  .os-screen-foot { justify-content: flex-end; }
 }
 `;
