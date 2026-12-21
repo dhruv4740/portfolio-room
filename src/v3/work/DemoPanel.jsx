@@ -44,8 +44,12 @@ function WebDemo({ demo, title, onClose }) {
       win.addEventListener('keydown', (event) => {
         if (event.key !== 'Escape') return;
         // Looked at before the app reacts: it may close its own dialog first.
-        const dialog = [...win.document.querySelectorAll('[role="dialog"], [aria-modal="true"], dialog[open]')]
-          .some((node) => node.getClientRects().length && win.getComputedStyle(node).visibility !== 'hidden');
+        // .fixed.inset-0 is how the CrisisWatch verdict card (no dialog role) covers the page.
+        const dialog = [...win.document.querySelectorAll('[role="dialog"], [aria-modal="true"], dialog[open], .fixed.inset-0')]
+          .some((node) => {
+            const style = win.getComputedStyle(node);
+            return node.getClientRects().length && style.visibility !== 'hidden' && style.pointerEvents !== 'none';
+          });
         setTimeout(() => { if (!dialog && !event.defaultPrevented) closeRef.current(); });
       }, true);
     } catch { /* cross-origin: leave it */ }
