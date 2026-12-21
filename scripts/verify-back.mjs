@@ -1,0 +1,180 @@
+// Back / Home / Exit behaves the same everywhere. GPU=1 BASE=http://localhost:8799 node scripts/verify-back.mjs
+import { chromium } from 'playwright';
+const BASE = process.env.BASE || 'http://localhost:8799';
+const SHOTS = 'tmp-measure/back';
+const b = await chromium.launch(process.env.GPU === '1' ? { channel: 'chromium', args: ['--use-angle=d3d11', '--ignore-gpu-blocklist'] } : {});
+let total = 0, failed = 0;
+const record = (name, ok, detail = '') => { total++; if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? ' — ' + detail : ''}`); };
+const until = (p, fn, arg) => p.waitForFunction(fn, arg, { timeout: 8000 }).then(() => true, () => false);
+async function open(path, size = { width: 1440, height: 900 }) {
+  const ctx = await b.newContext({ viewport: size });
+  const p = await ctx.newPage();
+  const errors = [];
+  p.on('pageerror', (e) => errors.push(e.message));
+  await p.addInitScript(() => { sessionStorage.setItem('v3:arrival-seen', '1'); localStorage.setItem('v3:surface-override', 'scan'); });
+  await p.goto(BASE + path);
+  return { p, ctx, errors };
+}
+const app = (p, id) => until(p, (id) => document.querySelector('.phone-screen')?.dataset.app === id, id);
+const tab = (p, t) => until(p, (t) => document.querySelector('.phone-screen')?.dataset.flTab === t, t);
+const shown = (p, text) => p.locator('.phone-screen .ps-full-app.is-active').getByText(text, { exact: true }).first().waitFor({ timeout: 8000 }).then(() => true, () => false);
+const gone = (p, sel) => p.locator(sel).waitFor({ state: 'detached', timeout: 8000 }).then(() => true, () => false);
+const active = (p) => p.locator('.phone-screen .ps-full-app.is-active');
+
+// One level deep, then what each Back press must show before the phone home screen.
+const APPS = {
+  focuslock: {
+    deep: (p) => p.locator('.fl-nav-item[data-tab="settings"]').click(),
+    steps: [['dashboard tab', (p) => tab(p, 'dashboard')]],
+  },
+  expense: {
+    deep: async (p) => { await active(p).getByRole('button', { name: 'Feed' }).click(); await active(p).locator('header button[title^="About"]').click(); },
+    steps: [
+      ['dialog closed', (p) => until(p, () => !document.querySelector('.phone-screen .ps-full-app.is-active [role="dialog"]'))],
+      ['dashboard', (p) => shown(p, 'Total Spent This Month')],
+    ],
+  },
+  basketproof: {
+    deep: (p) => active(p).getByRole('button', { name: /saved/i }).first().click(),
+    steps: [['shopping list', (p) => shown(p, 'Shopping list')]],
+  },
+  blackout: {
+    deep: (p) => active(p).getByRole('button', { name: 'Black out screen' }).click(),
+    steps: [['screen uncovered', (p) => until(p, () => document.querySelector('[data-testid="blackout-app"]')?.dataset.black === 'false')]],
+  },
+  contact: {
+    deep: (p) => active(p).getByRole('button', { name: 'Answer' }).click(),
+    steps: [['ringing again', (p) => shown(p, 'INCOMING')]],
+  },
+};
+
+async function walk(p, id, how, label, closed) {
+  const press = () => (how === 'Back' ? p.getByRole('button', { name: 'Back', exact: true }).click() : p.keyboard.press('Escape'));
+  await APPS[id].deep(p);
+  for (const [name, check] of APPS[id].steps) { await press(); record(`${label} ${how}: ${name}`, await check(p) && await app(p, id)); }
+  await press(); record(`${label} ${how}: phone home`, await app(p, 'home'));
+  await press(); record(`${label} ${how}: closed`, await closed(p));
+}
+
+const TITLES = { focuslock: 'FocusLock', expense: 'Expense', basketproof: 'BasketProof', blackout: 'Blackout' };
+async function tryIt(p, title) {
+  const buttons = p.getByRole('button', { name: 'Try it', exact: true });
+  await buttons.first().waitFor({ timeout: 30000 });
+  for (let i = 0; i < await buttons.count(); i++) {
+    await buttons.nth(i).click();
+    const heading = p.locator('.work-demo-title');
+    await heading.waitFor();
+    if ((await heading.textContent()).includes(title)) return true;
+    await p.getByRole('button', { name: '← Back to portfolio' }).click();
+    await gone(p, '[data-testid="work-demo"]');
+  }
+  return false;
+}
+
+for (const how of ['Back', 'Escape']) {
+  for (const id of Object.keys(TITLES)) {
+    const { p, ctx, errors } = await open('/');
+    record(`home ${id} opens`, await tryIt(p, TITLES[id]));
+    if (id === 'focuslock') await p.getByRole('button', { name: 'Android app' }).click();
+    record(`home ${id} on screen`, await app(p, id));
+    await walk(p, id, how, `home ${id}`, (p) => gone(p, '[data-testid="work-demo"]'));
+    record(`home ${id} ${how}: no page errors, still on /`, !errors.length && new URL(p.url()).pathname === '/', errors.join('; '));
+    await ctx.close();
+  }
+  for (const id of Object.keys(APPS)) {
+    const { p, ctx, errors } = await open(`/room/#/phone/${id}`);
+    await p.waitForFunction((id) => document.querySelector('.phone-screen')?.dataset.app === id && document.querySelector('.phone-screen')?.dataset.phoneMode !== 'projected' && !!document.querySelector('.ps-nav'), id, { timeout: 60000 });
+    await p.waitForTimeout(500);
+    await walk(p, id, how, `room ${id}`, (p) => until(p, () => document.querySelector('.phone-presentation')?.dataset.phoneMode === 'projected'));
+    record(`room ${id} ${how}: no page errors`, !errors.length, errors.join('; '));
+    await ctx.close();
+  }
+}
+
+{ // FocusLock web demo: Escape inside the frame, its own close button, browser Back, double close.
+  const { p, ctx } = await open('/');
+  const panel = '[data-testid="work-demo"]';
+  const web = async () => {
+    await tryIt(p, 'FocusLock');
+    await p.getByRole('button', { name: 'Windows app' }).click();
+    const frame = p.frameLocator('.work-demo-frame');
+    await frame.locator('body').waitFor();
+    await p.waitForFunction(() => document.querySelector('.work-demo-wait')?.textContent === '');
+    return frame;
+  };
+  let frame = await web();
+  await p.screenshot({ path: `${SHOTS}/demo-panel.png` });
+  await frame.locator('body').click({ position: { x: 300, y: 300 } });
+  await p.keyboard.press('Escape');
+  record('Escape inside the web demo closes the panel', await gone(p, panel));
+  frame = await web();
+  await frame.locator('body').evaluate(() => window.parent.postMessage({ source: 'dhruvOS', type: 'app-close' }, location.origin));
+  record('the demo\'s own close message closes the panel', await gone(p, panel));
+  await web();
+  await p.goBack();
+  record('browser Back closes the panel', await gone(p, panel) && new URL(p.url()).pathname === '/');
+  await web();
+  await p.getByRole('button', { name: '← Back to portfolio' }).evaluate((el) => { el.click(); el.click(); });
+  await p.waitForTimeout(600);
+  record('double close stays on the site', await gone(p, panel) && p.url().startsWith(BASE));
+  await ctx.close();
+}
+
+// The exits are visible and overlap nothing at the four sizes.
+for (const [width, height] of [[1440, 900], [1280, 720], [1024, 768], [390, 844]]) {
+  const size = `${width}x${height}`;
+  const boxes = (p, selectors) => p.evaluate((selectors) => selectors.map((s) => {
+    const el = document.querySelector(s); if (!el) return null;
+    const r = el.getBoundingClientRect(); return r.width && getComputedStyle(el).visibility !== 'hidden' ? { x: r.x, y: r.y, r: r.right, b: r.bottom } : null;
+  }), selectors);
+  const hit = (a, c) => a && c && a.x < c.r && c.x < a.r && a.y < c.b && c.y < a.b;
+  {
+    const { p, ctx } = await open('/room/', { width, height });
+    await p.waitForTimeout(1500);
+    const link = p.getByRole('link', { name: '← Back to portfolio' });
+    record(`${size} room opening screen links to /`, await link.isVisible() && await link.getAttribute('href') === '/');
+    await p.screenshot({ path: `${SHOTS}/room-front-${size}.png` });
+    const enter = p.locator('#fd-room');
+    if (await enter.isVisible()) await enter.click();
+    await p.locator('#front-door').waitFor({ state: 'detached', timeout: 60000 }).catch(() => {});
+    await p.waitForTimeout(2500);
+    record(`${size} room links to / after entering`, await link.isVisible());
+    await p.screenshot({ path: `${SHOTS}/room-${size}.png` });
+    await ctx.close();
+  }
+  {
+    const { p, ctx } = await open('/room/#/phone/expense', { width, height });
+    await p.waitForFunction(() => document.querySelector('.ps-nav'), null, { timeout: 60000 });
+    await p.waitForTimeout(800);
+    const [link, exit, screen, heading] = await boxes(p, ['.escape-link', '[data-phone-stage-control="exit"]', '.phone-screen', '.phone-stage-heading']);
+    record(`${size} phone: link and exit clear of the phone and heading`, !!link && !!exit && ![screen, heading, exit].some((c) => hit(link, c)) && !hit(exit, screen) && !hit(heading, screen));
+    await p.screenshot({ path: `${SHOTS}/phone-${size}.png` });
+    await ctx.close();
+  }
+  {
+    const { p, ctx } = await open('/room/#/os/projects', { width, height });
+    await p.waitForFunction(() => document.querySelector('.scan-root')?.dataset.entranceState === 'inside', null, { timeout: 60000 });
+    await p.waitForTimeout(2500);
+    const [link, exit, frame, title] = await boxes(p, ['.escape-link', '.os-screen-back', '.os-screen-viewport', '.os-screen-title']);
+    record(`${size} monitor: link and exit clear of the screen and title`, !!link && !!exit && ![frame, title, exit].some((c) => hit(link, c)) && !hit(exit, frame));
+    await p.screenshot({ path: `${SHOTS}/monitor-${size}.png` });
+    await ctx.close();
+  }
+}
+
+for (const [width, height] of [[1440, 900], [390, 844], [390, 660]]) {
+  const { p, ctx } = await open('/', { width, height });
+  await tryIt(p, 'FocusLock');
+  const android = p.getByRole('button', { name: 'Android app' });
+  if (await android.getAttribute('aria-pressed') !== 'true') await android.click();
+  await p.locator('.ps-nav').waitFor();
+  await p.waitForTimeout(800);
+  const box = await p.locator('.ps-nav').boundingBox();
+  record(`${width}x${height} home demo: phone buttons on screen`, !!box && box.y + box.height <= height);
+  await p.screenshot({ path: `${SHOTS}/home-phone-${width}x${height}.png` });
+  await ctx.close();
+}
+
+await b.close();
+console.log(`\n${total - failed}/${total} passed`);
+process.exit(failed ? 1 : 0);
