@@ -344,7 +344,7 @@ async function phoneMap(p, shot) {
 // Chevrons that are behind the car or right next to the camera must not be drawn (slack of 1 m on both limits, since the car moves between frames).
 const chevBad = (p) => p.evaluate(() => { const o = window.__outside, nd = o.navDebug(), s = o.state, fx = Math.sin(s.h), fz = Math.cos(s.h); return { n: nd.pts.length, bad: nd.pts.filter((q) => (q.x - s.x) * fx + (q.z - s.z) * fz < 4 || Math.hypot(q.x - nd.cam.x, q.z - nd.cam.z) < 7).length }; });
 const STOP = { resume: [-97.5, 29.5], post: [82, -28.3], ask: [-36, 29.5], garage: [82, 29.5], home: [4, 92.3] }; // round B: the new layout moved the places
-const VERB = { resume: /résumé/i, post: /post office/i, ask: /ask about dhruv/i, garage: /car colour/i, home: /back inside/i };
+const VERB = { resume: /résumé/i, post: /post office/i, ask: /ask about dhruv/i, garage: /car colour/i, home: /back to (the )?room/i };
 // Landmarks and places: they exist, are on the map list, show a prompt when stopped there, and each action works.
 async function placeChecks(p, tag, touch, withHome) {
   const li = await p.evaluate(() => window.__outside.landmarkInfo());

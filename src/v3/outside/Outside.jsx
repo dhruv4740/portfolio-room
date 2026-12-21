@@ -19,7 +19,7 @@ const PLACE_UI = {
   post: { key: 'visit the post office', btn: 'Visit the post office', line: 'Write to me here.', links: () => [[`mailto:${contact.email}`, contact.email]] },
   ask: { key: 'ask about Dhruv', btn: 'Ask about Dhruv' },
   garage: { key: 'change your car colour', btn: 'Change car colour' },
-  home: { key: 'go back inside', btn: 'Go back inside' },
+  home: { key: 'go back to the room', btn: 'Back to room' },
 };
 // Jobs: job 1 is getting in the car, then one job per project in district order. Saved so a return visit carries on.
 const JOBS_KEY = 'v3:outside-jobs', FLY_KEY = 'v3:outside-intro-seen';
@@ -304,7 +304,7 @@ export default function Outside({ onExit }) {
   return (
     <div className="outside-root" data-testid="outside" data-mode={mode} data-fly={fly ? '1' : undefined} data-level={level} data-best={bestShown.toFixed(2)}>
       <canvas key={level} ref={canvas} className="outside-canvas" aria-label="A night city with a car to drive" onPointerDown={lookDown} onPointerMove={lookMove} onPointerUp={lookEnd} onPointerCancel={lookEnd} onContextMenu={(e) => e.preventDefault()} />
-      <button type="button" className="btn btn-secondary outside-back" data-testid="outside-back" onClick={onExit}>Back inside</button>
+      <button type="button" className="btn btn-secondary outside-back" data-testid="outside-back" onClick={onExit}>Back to room</button>
       <button type="button" className="btn btn-secondary btn-icon outside-mute" data-testid="outside-mute" aria-pressed={muted} aria-label={muted ? 'Unmute sound (N)' : 'Mute sound (N)'} title={muted ? 'Unmute (N)' : 'Mute (N)'} onClick={() => muteRef.current()}>
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
           <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" />
