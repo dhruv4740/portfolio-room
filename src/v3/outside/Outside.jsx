@@ -487,6 +487,7 @@ body[data-outside] .escape-link { display:none !important; }
 .outside-rotate-card p { margin:0; font:400 15px/1.45 system-ui, sans-serif; }
 .outside-back { position:absolute; top:12px; left:12px; }
 .outside-mute { position:absolute; top:12px; right:calc(12px + var(--btn-h) + 8px); z-index:3; padding:0; }
+body:has(.outside-fly) #ask-wrap { visibility:hidden; pointer-events:none; }
 .outside-drive { position:absolute; left:50%; bottom:max(28px, env(safe-area-inset-bottom)); transform:translateX(-50%); display:grid; gap:10px; justify-items:center; text-align:center; font-size:13px; }
 .outside-drive p { margin:0; padding:8px 16px; border-radius:999px; background:rgba(13,16,17,.7); }
 .outside-pad .btn { min-width:var(--btn-h); touch-action:none; }
