@@ -44,7 +44,7 @@ function skyTexture() {
 }
 
 // Facade tiles: 8 columns x 6 floors, each cell 3 m x 3.4 m with a 1.2 x 1.6 m framed window, mullions and a floor ledge.
-const WALLS = ['#15213f', '#2a3447', '#2f1f24', '#13303a', '#1b2238'];
+const WALLS = ['#25355c', '#3d4a63', '#46313a', '#204855', '#2d3752'];
 const GLOW = [[0.55, '#ffb45a'], [0.8, '#f3e6c0'], [0.9, '#ff8a3d'], [1, '#6f9dff']];
 function facadeTextures(style, seed, cell, aniso) {
   const r = rand(seed), W = cell * 8, H = cell * 6, wall = cv(W, H), lit = cv(W, H), a = wall.getContext('2d'), b = lit.getContext('2d');
@@ -165,7 +165,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(PAL.fog); scene.fog = new THREE.FogExp2(PAL.fog, low ? 0.013 : 0.009);
   const camera = new THREE.PerspectiveCamera(60, 1, 0.5, 520);
-  scene.add(new THREE.HemisphereLight('#6f86b8', '#1a2236', 1.1));
+  scene.add(new THREE.HemisphereLight('#8298cc', '#2c3654', 2.1));
   const moon = new THREE.DirectionalLight('#9db4e6', 0.7); moon.position.set(-30, 50, -20); scene.add(moon);
 
   // Sky dome (gradient matching the fog at the horizon), stars and moon glow; it follows the camera.
@@ -250,8 +250,8 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
   const districtNear = (x, z) => { let best = null, bd = 60; for (const D of DISTRICTS) { const d = Math.hypot(x - D.cx, z - D.cz); if (d < bd) { bd = d; best = D; } } return best; };
   const cell = low ? 64 : 96, aniso = low ? 1 : 4;
   const wallMats = WALLS.map((_, i) => { const t = facadeTextures(i, 11 + i * 12, cell, aniso); return new THREE.MeshLambertMaterial({ map: t.map, emissiveMap: t.emissiveMap, emissive: '#ffffff', emissiveIntensity: low ? 0.85 : 1 }); });
-  const shopMats = [0, 1, 2].map((i) => new THREE.MeshBasicMaterial({ map: shopTexture(i), color: '#d8d8d8' }));
-  const signTex = signStripTextures(), signMats = signTex.map((t) => new THREE.MeshBasicMaterial({ map: t, color: '#e0e0e0' })), signOff = signTex.map((t) => new THREE.MeshBasicMaterial({ map: t, color: '#2c3140' }));
+  const shopMats = [0, 1, 2].map((i) => new THREE.MeshBasicMaterial({ map: shopTexture(i), color: '#ffffff' }));
+  const signTex = signStripTextures(), signMats = signTex.map((t) => new THREE.MeshBasicMaterial({ map: t, color: '#ffffff' })), signOff = signTex.map((t) => new THREE.MeshBasicMaterial({ map: t, color: '#2c3140' }));
   const roofMat = new THREE.MeshLambertMaterial({ color: '#0f1626' }), railMat = new THREE.MeshLambertMaterial({ color: '#242d44' });
   const bx = { par: new THREE.BoxGeometry(1, 0.6, 1), unit: new THREE.BoxGeometry(2, 1.2, 2), tank: new THREE.CylinderGeometry(1.2, 1.2, 2.2, 8), slab: new THREE.BoxGeometry(1.9, 0.12, 0.9), rail: new THREE.BoxGeometry(1.9, 0.55, 0.06), strip: new THREE.BoxGeometry(3.6, 0.5, 0.16) };
   const r = rand(5); let bi = 0;
