@@ -2813,7 +2813,7 @@ const css = `
 .phone-screen--stage .ps-full-app,
 .phone-screen--stage .fl-root,
 .phone-screen--stage .fl-friction-root,
-.phone-screen--stage .ps-lock { bottom: auto; height: calc(100% - 56px); }
+.phone-screen--stage .ps-lock { bottom: auto; height: calc(100% - 56px); box-sizing: border-box; }
 /* On a narrow screen the floating Ask pill would sit on the app's own tab bar. */
 @media (max-width: 699px) { body:has(.ps-nav) #ask-pill-root { display: none; } }
 .ps-nav {
