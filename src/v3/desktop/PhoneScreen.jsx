@@ -20,7 +20,7 @@
 //    - If Instagram is unblocked in FocusLock, tapping Instagram shows the mock feed.
 // ============================================================================
 
-import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import ExpenseApp from './phone-apps/ExpenseApp.jsx';
 import BasketProofApp from './phone-apps/BasketProofApp.jsx';
 import ContactApp from './phone-apps/ContactApp.jsx';
@@ -356,10 +356,18 @@ const PhoneScreen = forwardRef(function PhoneScreen({
     if (notify) onHome?.();
   }
 
-  function handleStageEscape(event) {
-    if (event.key !== 'Escape' || !stageMode || !interactive) return;
+  // Each app registers its own "go back one step" here, keyed by app id. It returns
+  // false when the app is already at its root.
+  const appBack = useRef({});
+  const registerBack = useMemo(() => Object.fromEntries(['expense', 'basketproof', 'contact'].map((id) => [id, (fn) => {
+    appBack.current[id] = fn;
+    return () => { if (appBack.current[id] === fn) delete appBack.current[id]; };
+  }])), []);
+  const goBackRef = useRef(null);
 
-    // App dialogs own Escape before the phone navigation does. The two
+  // The one back order: open dialog, previous in-app screen, phone home, then exit.
+  function goBack() {
+    // App dialogs own Back before the phone navigation does. The two
     // Android reconstructions mark their dialogs explicitly so this remains
     // true even when focus is inside a form control.
     const dialog = [...(rootRef.current?.querySelectorAll('[role="dialog"]') || [])]
@@ -371,22 +379,25 @@ const PhoneScreen = forwardRef(function PhoneScreen({
     if (dialog) {
       const close = dialog.querySelector('[data-phone-dialog-close], button[title="Close"], button');
       if (close) {
-        event.preventDefault();
-        event.stopPropagation();
         close.click();
         return;
       }
     }
 
-    event.preventDefault();
-    event.stopPropagation();
-    if (app !== 'home') goHome();
+    if (appBack.current[app]?.()) return;
+    if (app === 'focuslock' && flTab !== 'dashboard') setFlTab('dashboard');
+    else if (app !== 'home') goHome();
     else onExit?.();
   }
+  goBackRef.current = goBack;
 
   function handleStageKeydown(event) {
     if (event.key === 'Escape') {
-      handleStageEscape(event);
+      // The Ask card has its own Escape.
+      if (!stageMode || !interactive || event.target?.closest?.('#ask-pill-root')) return;
+      event.preventDefault();
+      event.stopPropagation();
+      goBackRef.current();
       return;
     }
     if (event.key !== 'Tab' || !stageMode || !interactive || embedded) return;
@@ -478,8 +489,7 @@ const PhoneScreen = forwardRef(function PhoneScreen({
         el.style.removeProperty('transform-origin');
       }
 
-      const focusTarget = presentation?.querySelector('[data-phone-stage-control="exit"]')
-        || presentation?.querySelector('[data-phone-stage-control="home"]');
+      const focusTarget = presentation?.querySelector('[data-phone-stage-control="exit"]');
       if (!embedded) focusTarget?.focus({ preventScroll: true });
       const fadeTimer = window.setTimeout(() => presentation?.classList.remove('phone-stage-entering'), duration);
       return () => {
@@ -497,7 +507,7 @@ const PhoneScreen = forwardRef(function PhoneScreen({
   }, [stageMode]);
 
   useEffect(() => {
-    if (!stageMode || !interactive || embedded) return undefined;
+    if (!stageMode || !interactive) return undefined;
     window.addEventListener('keydown', handleStageKeydown, true);
     return () => window.removeEventListener('keydown', handleStageKeydown, true);
   }, [stageMode, interactive, app]);
@@ -659,8 +669,11 @@ const PhoneScreen = forwardRef(function PhoneScreen({
     if (!interactive || embedded) return undefined;
     const frame = requestAnimationFrame(() => {
       const root = rootRef.current;
+      // In the stage, never pull focus onto the exit on an app change: a second
+      // Enter on Back would leave the phone.
+      if (stageMode && root?.closest('.phone-presentation')?.contains(document.activeElement)) return;
       const target = stageMode
-        ? root?.closest('.phone-presentation')?.querySelector('[data-phone-stage-control="exit"]')
+        ? root?.querySelector('.ps-nav-back')
         : app === 'home'
         ? root?.querySelector('.ps-app')
         : root?.querySelector(math ? 'input' : '.ps-btn, .fl-back, .fl-nav-item');
@@ -1729,7 +1742,7 @@ const PhoneScreen = forwardRef(function PhoneScreen({
         aria-hidden={app !== 'expense'}
         inert={app !== 'expense'}
       >
-          <ExpenseApp onClose={() => goHome()} />
+          <ExpenseApp registerBack={registerBack.expense} />
           <button type="button" className="ps-home-bar-btn" aria-label="Go home" onClick={() => goHome()}>
             <span className="ps-home-bar" />
           </button>
@@ -1743,7 +1756,7 @@ const PhoneScreen = forwardRef(function PhoneScreen({
         aria-hidden={app !== 'basketproof'}
         inert={app !== 'basketproof'}
       >
-          <BasketProofApp onClose={() => goHome()} />
+          <BasketProofApp registerBack={registerBack.basketproof} />
           <button type="button" className="ps-home-bar-btn" aria-label="Go home" onClick={() => goHome()}>
             <span className="ps-home-bar" />
           </button>
@@ -1767,11 +1780,24 @@ const PhoneScreen = forwardRef(function PhoneScreen({
         aria-hidden={app !== 'contact'}
         inert={app !== 'contact'}
       >
-          {app === 'contact' && <ContactApp onClose={() => goHome()} />}
+          {app === 'contact' && <ContactApp onClose={() => goHome()} registerBack={registerBack.contact} />}
           <button type="button" className="ps-home-bar-btn" aria-label="Go home" onClick={() => goHome()}>
             <span className="ps-home-bar" />
           </button>
       </div>
+
+      {stageMode && (
+        <nav className="ps-nav" aria-label="Phone buttons">
+          <button type="button" className="ps-nav-btn ps-nav-back" aria-label="Back" onClick={() => goBackRef.current()}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+            <span>Back</span>
+          </button>
+          <button type="button" className="ps-nav-btn" aria-label="Phone home" onClick={() => goHome()}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7" /></svg>
+            <span>Home</span>
+          </button>
+        </nav>
+      )}
 
       </div>
       {stageMode && !embedded && (
@@ -1781,15 +1807,6 @@ const PhoneScreen = forwardRef(function PhoneScreen({
             <span className="phone-stage-title">Interactive phone demo</span>
           </div>
           <div className="phone-stage-actions">
-            <button
-              type="button"
-              className="phone-stage-home"
-              data-phone-stage-control="home"
-              onClick={() => goHome()}
-              disabled={app === 'home'}
-            >
-              Phone home
-            </button>
             <button
               type="button"
               className="phone-stage-exit"
@@ -1846,9 +1863,11 @@ const css = `
   background: transparent;
   overflow: visible;
 }
+/* Fill the panel body, whatever height its header leaves, so the buttons never fall off the bottom. */
+.phone-presentation--stage.phone-presentation--embedded { height: 100%; }
 .phone-presentation--embedded .phone-screen.phone-screen--stage {
-  height: min(844px, calc(100dvh - 128px));
-  max-height: calc(100dvh - 128px);
+  height: min(844px, calc(100% - 16px));
+  max-height: calc(100% - 16px);
 }
 .phone-presentation--stage.phone-stage-entering {
   background: transparent;
@@ -1894,14 +1913,20 @@ const css = `
   z-index: 3;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 18px;
   color: #E8E4DC;
   font-family: 'Space Grotesk', system-ui, sans-serif;
   pointer-events: none;
 }
 .phone-stage-heading, .phone-stage-actions { pointer-events: auto; }
-.phone-stage-heading { display: flex; flex-direction: column; gap: 2px; }
+.phone-stage-heading { display: flex; flex-direction: column; gap: 2px; position: absolute; top: 58px; left: 0; }
+/* Top corners belong to "Back to portfolio" and "Back to room"; the phone starts below them. */
+@media (max-width: 760px) {
+  .phone-stage-heading { display: none; }
+}
+.phone-presentation--stage:not(.phone-presentation--embedded) { padding-block: 68px 16px; }
+.phone-presentation--stage:not(.phone-presentation--embedded) .phone-screen--stage { height: min(844px, calc(100dvh - 84px)); max-height: calc(100dvh - 84px); }
 .phone-stage-kicker {
   color: #8D8D95;
   font-family: 'JetBrains Mono', ui-monospace, monospace;
@@ -1923,7 +1948,6 @@ const css = `
 }
 .phone-stage-actions button:hover,
 .phone-stage-actions button:focus-visible { border-color: #E8E4DC; }
-.phone-stage-actions button:disabled { opacity: .46; cursor: default; }
 /* Beside the phone, only where there is room for it. */
 .phone-walkthrough {
   position: absolute;
@@ -2784,6 +2808,28 @@ const css = `
   border-radius: 22px;
 }
 .phone-screen--stage .ps-home-bar-btn { display: none; }
+/* Android-style buttons. The screens above stop where the strip starts. */
+.phone-screen--stage .ps-home,
+.phone-screen--stage .ps-full-app,
+.phone-screen--stage .fl-root,
+.phone-screen--stage .fl-friction-root,
+.phone-screen--stage .ps-lock { bottom: auto; height: calc(100% - 56px); }
+/* On a narrow screen the floating Ask pill would sit on the app's own tab bar. */
+@media (max-width: 699px) { body:has(.ps-nav) #ask-pill-root { display: none; } }
+.ps-nav {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 56px; z-index: 60;
+  display: flex; align-items: center; justify-content: space-evenly;
+  background: #000; border-top: 1px solid #23232b;
+}
+.ps-nav-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-width: 112px; min-height: 44px; border: 0; border-radius: 22px;
+  background: transparent; color: #E8E4DC; font-size: 13px; cursor: pointer;
+}
+.ps-nav-btn:hover, .ps-nav-btn:focus-visible { background: #1c1c24; }
+.ps-nav-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* The stage's 44px floor stretched the round info button into an oval. */
+.phone-screen--stage .ps-full-app header button { width: 44px !important; min-height: 44px; height: 44px !important; padding: 0 !important; flex: none; }
 .phone-screen--stage .ps-full-app button,
 .phone-screen--stage .ps-full-app input,
 .phone-screen--stage .ps-full-app select,

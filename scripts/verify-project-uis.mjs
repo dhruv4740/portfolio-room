@@ -138,7 +138,7 @@ function attachPageListeners(p) {
     console.log('PASS [phone:expense] Screen 2 (Uber Splits) verified & saved');
 
     // Close back to phone home
-    await phoneScreen.locator('.ps-full-app.is-active button[title="Close"]').click();
+    await phoneScreen.getByRole('button', { name: 'Phone home', exact: true }).click();
     await page.waitForTimeout(400);
   }
 
@@ -176,7 +176,7 @@ function attachPageListeners(p) {
     console.log('PASS [phone:basket] Screen 2 (Resolution) verified & saved');
 
     // Close back to phone home
-    await phoneScreen.locator('.ps-full-app.is-active button[title="Close"]').click();
+    await phoneScreen.getByRole('button', { name: 'Phone home', exact: true }).click();
     await page.waitForTimeout(400);
   }
 

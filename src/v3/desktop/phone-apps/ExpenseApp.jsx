@@ -10,7 +10,7 @@
 // 5. Settings (SettingsScreen.tsx) — Native SMS peek/ack buffer diagnostics & local SQLite state
 // ============================================================================
 
-import { useState, useMemo } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 
 // Design tokens from src/theme.ts
 const THEME = {
@@ -37,8 +37,13 @@ const INITIAL_TRANSACTIONS = [
   { id: 'tx-6', merchant: 'Uber Ride — BKC to Bandra', category: 'Uber', amount: 420, type: 'expense', date: '12 Sep, 8:15 PM', account: 'UPI', splitEligible: true },
 ];
 
-export default function ExpenseApp({ onClose }) {
+export default function ExpenseApp({ registerBack }) {
   const [tab, setTab] = useState('dashboard'); // dashboard | transactions | uber | insights | settings
+  useEffect(() => registerBack?.(() => {
+    if (tab === 'dashboard') return false;
+    setTab('dashboard');
+    return true;
+  }));
   const [transactions, setTransactions] = useState(INITIAL_TRANSACTIONS);
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
@@ -157,20 +162,6 @@ export default function ExpenseApp({ onClose }) {
             title="About Expense Tracker"
           >
             ⓘ
-          </button>
-          <button
-            onClick={onClose}
-            style={{
-              background: 'transparent',
-              border: 'none',
-              color: THEME.textSecondary,
-              fontSize: '18px',
-              cursor: 'pointer',
-              padding: '2px 6px',
-            }}
-            title="Close"
-          >
-            ✕
           </button>
         </div>
       </header>

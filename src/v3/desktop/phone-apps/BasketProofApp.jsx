@@ -9,7 +9,7 @@
 // 4. SavedListsScreen (BasketCompareScreens.kt:963) — Preconfigured family baskets
 // ============================================================================
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 const THEME = {
   bg: '#121316',
@@ -32,8 +32,13 @@ const DEFAULT_ITEMS = [
   { id: 'item-3', name: 'Sample Farm Eggs 6pk', quantity: '1' },
 ];
 
-export default function BasketProofApp({ onClose }) {
+export default function BasketProofApp({ registerBack }) {
   const [screen, setScreen] = useState('shopping'); // shopping | resolution | results | saved
+  useEffect(() => registerBack?.(() => {
+    const previous = { resolution: 'shopping', results: 'resolution', saved: 'shopping' }[screen];
+    if (previous) setScreen(previous);
+    return Boolean(previous);
+  }));
   const [items, setItems] = useState(DEFAULT_ITEMS);
   const [newItemName, setNewItemName] = useState('');
   const [showAboutModal, setShowAboutModal] = useState(false);
@@ -114,20 +119,6 @@ export default function BasketProofApp({ onClose }) {
             title="About BasketProof"
           >
             ⓘ
-          </button>
-          <button
-            onClick={onClose}
-            style={{
-              background: 'transparent',
-              border: 'none',
-              color: THEME.textSecondary,
-              fontSize: '18px',
-              cursor: 'pointer',
-              padding: '2px 6px',
-            }}
-            title="Close"
-          >
-            ✕
           </button>
         </div>
       </header>
