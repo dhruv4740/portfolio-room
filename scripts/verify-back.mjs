@@ -110,6 +110,16 @@ for (const how of ['Back', 'Escape']) {
   frame = await web();
   await frame.locator('body').evaluate(() => window.parent.postMessage({ source: 'dhruvOS', type: 'app-close' }, location.origin));
   record('the demo\'s own close message closes the panel', await gone(p, panel));
+  frame = await web();
+  await frame.locator('body').evaluate((body) => body.insertAdjacentHTML('beforeend', '<div id="t" role="dialog" style="position:fixed;inset:0">dialog</div>'));
+  await frame.locator('#t').click();
+  await p.keyboard.press('Escape');
+  await p.waitForTimeout(500);
+  record('Escape with a dialog open in the demo leaves the panel', await p.locator(panel).count() === 1);
+  await frame.locator('#t').evaluate((el) => el.remove());
+  await frame.locator('body').click({ position: { x: 300, y: 300 } });
+  await p.keyboard.press('Escape');
+  record('and the next Escape closes it', await gone(p, panel));
   await web();
   await p.goBack();
   record('browser Back closes the panel', await gone(p, panel) && new URL(p.url()).pathname === '/');
@@ -118,6 +128,53 @@ for (const how of ['Back', 'Escape']) {
   await p.waitForTimeout(600);
   record('double close stays on the site', await gone(p, panel) && p.url().startsWith(BASE));
   await ctx.close();
+}
+
+// FocusLock's friction and locked screens go back to the phone home, then close.
+for (const [screen, width, height] of [['friction', 390, 660], ['locked', 390, 660]]) {
+  for (const how of ['Back', 'Escape']) {
+    const { p, ctx } = await open('/room/#/phone/focuslock', { width, height });
+    await p.locator('.ps-nav').waitFor({ timeout: 60000 });
+    await p.waitForTimeout(500);
+    if (screen === 'locked') {
+      await p.locator('.fl-nav-item[data-tab="blocklist"]').click();
+      await p.locator('.fl-toggle-row').filter({ hasText: 'Hard block after limit' }).locator('.fl-switch').click();
+    }
+    await p.getByRole('button', { name: 'Phone home', exact: true }).click();
+    await p.locator('.phone-screen .ps-app').click();
+    record(`${screen} ${how}: shown`, await app(p, screen));
+    const clear = await p.evaluate((s) => document.querySelector(s).getBoundingClientRect().bottom <= document.querySelector('.ps-nav').getBoundingClientRect().top + 1, screen === 'locked' ? '.ps-lock' : '.fl-friction-root');
+    record(`${screen} ${how}: ends above the buttons`, clear);
+    await p.screenshot({ path: `${SHOTS}/${screen}.png` });
+    const press = () => (how === 'Back' ? p.getByRole('button', { name: 'Back', exact: true }).click() : p.keyboard.press('Escape'));
+    await press(); record(`${screen} ${how}: phone home`, await app(p, 'home'));
+    await press(); record(`${screen} ${how}: closed`, await until(p, () => document.querySelector('.phone-presentation')?.dataset.phoneMode === 'projected'));
+    await ctx.close();
+  }
+}
+
+// NEW TAB sits at the right edge, and the front door (first visit) leaves the link clear.
+for (const [width, height] of [[1440, 900], [1280, 720], [1024, 768], [390, 844]]) {
+  const size = `${width}x${height}`;
+  const { p, ctx } = await open('/', { width, height });
+  await tryIt(p, 'FocusLock');
+  const gap = await p.evaluate(() => document.querySelector('.work-demo-head').getBoundingClientRect().right - document.querySelector('.work-demo-actions').getBoundingClientRect().right);
+  record(`${size} demo header actions are on the right`, gap < 24, `${Math.round(gap)}px`);
+  await p.screenshot({ path: `${SHOTS}/head-${size}.png` });
+  await ctx.close();
+  const first = await b.newContext({ viewport: { width, height } });
+  const q = await first.newPage();
+  await q.addInitScript(() => localStorage.setItem('v3:surface-override', 'scan'));
+  await q.goto(`${BASE}/room/`);
+  await q.locator('#fd-room').waitFor({ timeout: 8000 }).catch(() => {});
+  const clear = await q.evaluate(() => {
+    const a = document.querySelector('.escape-link').getBoundingClientRect();
+    const name = document.querySelector('#front-door .fd-name')?.getBoundingClientRect();
+    return !!a.width && (!name || name.top >= a.bottom || name.left >= a.right);
+  });
+  record(`${size} front door leaves the link clear`, clear);
+  await q.screenshot({ path: `${SHOTS}/door-${size}.png` });
+  await first.close();
 }
 
 // The exits are visible and overlap nothing at the four sizes.
