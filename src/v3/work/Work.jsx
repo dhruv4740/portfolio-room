@@ -555,6 +555,28 @@ const css = `
     .h-link { font-size: 15.6px; }
   }
   html[data-hero-ask] #ask-wrap { visibility: hidden; }
+  /* Phones: the floating pill waits for the bottom bar. Before that it sat over the hero's room link, and the hero
+     Ask card is one scroll below anyway. */
+  @media (max-width: 699px) { html:not([data-pinned]) #ask-wrap { visibility: hidden; } }
+
+  /* Standalone title links reach the 24px minimum target (WCAG 2.5.8). */
+  .w-t a, .w-card h3 a { display: inline-block; padding: 2px 0; }
+
+  /* Phones and narrow tablets: a project row reads title, description, then its buttons. */
+  @media (max-width: 719px) {
+    .w-row--c { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 12px; }
+    .w-row--c > .w-r1 { display: contents; }
+    .w-row--c .w-r1 .w-acts { order: 3; flex-basis: 100%; margin: 12px 0 0 64px; }
+    .w-row--c > .w-r2 { order: 2; flex-basis: 100%; }
+    .w-row--c > .w-more { order: 4; flex-basis: 100%; }
+  }
+  @media (max-width: 559px) { .w-row--c .w-r1 .w-acts { margin-left: 0; } }
+
+  /* Tech stack line under each project row's description. */
+  .w-row .w-stack { margin: 6px 0 0 64px; font: 12.5px/1.4 var(--mono); color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  @media (max-width: 559px) { .w-row .w-stack { margin-left: 0; white-space: normal; } }
+  @media (max-width: 719px) { .w-row--c > .w-stack { order: 2; flex-basis: 100%; } }
+  .w-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
   @media (prefers-reduced-motion: reduce) {
     .w-root *, .w-root *::before, .w-root *::after { transition: none !important; scroll-behavior: auto !important; }
@@ -571,7 +593,23 @@ const PROOF_SHORT = {
   '2×': 'hackathon wins at Innovathon 2025 and REALMS 2025',
 };
 
-const PREVIEWS = { focuslock: '/previews/focuslock.jpg', darksentinel: '/previews/darksentinel.jpg', expense: '/previews/expense.jpg', portfolio3d: '/previews/portfolio3d.jpg' };
+// Screenshot per featured project: WebP at 800 px and full width (scripts/make-webp.mjs), JPEG as the fallback.
+const PREVIEWS = {
+  focuslock: { w: 1600, h: 1000, small: true },
+  darksentinel: { w: 780, h: 1040 },
+  expense: { w: 1600, h: 1000, small: true },
+  portfolio3d: { w: 1280, h: 800, small: true },
+};
+function Preview({ id, alt }) {
+  const p = PREVIEWS[id];
+  const srcSet = p.small ? `/previews/${id}-800.webp 800w, /previews/${id}.webp ${p.w}w` : `/previews/${id}.webp ${p.w}w`;
+  return (
+    <picture>
+      <source type="image/webp" srcSet={srcSet} sizes="(min-width: 1024px) min(620px, 50vw), calc(100vw - 40px)" />
+      <img src={`/previews/${id}.jpg`} alt={alt} width={p.w} height={p.h} loading="lazy" decoding="async" />
+    </picture>
+  );
+}
 
 // Room tour: the files load when scrolled near (H.264 MP4 first for Safari, WebM as fallback). It plays muted only while
 // at least 60% of it is on screen, pauses when it leaves, and stays paused (controls on) under reduced motion.
@@ -597,7 +635,7 @@ function TourVideo() {
     return () => { loader.disconnect(); player.disconnect(); };
   }, []);
   return (
-    <video className="w-tour" ref={ref} muted loop playsInline controls preload="none" poster="/media/room-tour.jpg"
+    <video className="w-tour" ref={ref} muted loop playsInline controls preload="none" poster="/media/room-tour.webp"
       aria-label="A one-minute guided tour of the 3D room and the demos on its monitor and phone" data-testid="room-tour" />
   );
 }
@@ -879,6 +917,11 @@ export default function Work() {
     window.addEventListener('resize', on);
     return () => { window.removeEventListener('scroll', on); window.removeEventListener('resize', on); cancelAnimationFrame(raf); };
   }, []);
+  // The floating Ask pill (ask-pill.js) keys its phone visibility off this.
+  useEffect(() => {
+    document.documentElement.toggleAttribute('data-pinned', pin);
+    return () => document.documentElement.removeAttribute('data-pinned');
+  }, [pin]);
   const toTop = (e) => { e.preventDefault(); window.scrollTo({ top: 0 }); };
   const warmAsk = () => document.getElementById('ask-pill')?.dispatchEvent(new Event('pointerenter'));
   const askFromHero = (q, tries = 0) => {
@@ -934,6 +977,7 @@ export default function Work() {
           </span>
         </div>
         <p className="w-r2">{p.tagline || p.description}</p>
+        {p.tech?.length > 0 && <p className="w-stack"><span className="w-sr">Built with </span>{p.tech.slice(0, 4).join(' · ')}</p>}
         {isOpen && (
           <div className="w-more" id={`more-${p.id}`}>
             {didLine(p.id)}
@@ -964,7 +1008,7 @@ export default function Work() {
     <article className="w-card" key={project.id} id={`p-${project.id}`}>
       {PREVIEWS[project.id] && (
         <div className="w-shot">
-          <img src={PREVIEWS[project.id]} alt={`${project.name} screenshot`} loading="lazy" />
+          <Preview id={project.id} alt={`${project.name} screenshot`} />
         </div>
       )}
       <div className="w-ci">
@@ -1037,7 +1081,7 @@ export default function Work() {
                 </div>
               </div>
               <div className="h-glow" ref={askCardRef}>
-                <form className="h-ask" role="search" onSubmit={(e) => { e.preventDefault(); askFromHero(askText); }}>
+                <form className="h-ask" role="search" aria-label="Ask about my work" onSubmit={(e) => { e.preventDefault(); askFromHero(askText); }}>
                   <h2>Ask about my work</h2>
                   <p className="h-ask-sub">An AI answers from my projects and résumé.</p>
                   <div className="h-field" ref={askRowRef}>
@@ -1058,7 +1102,7 @@ export default function Work() {
                 )}
                 <a className="h-btn h-btn--s" href={`mailto:${contact.email}`}>Email</a>
                 <a className="h-room w-roomlink" href={roomHref(true)}>
-                  <img src="/media/room-tour.jpg" alt="" width="96" height="64" loading="lazy" />
+                  <img src="/media/room-tour-thumb.webp" alt="" width="96" height="64" loading="lazy" decoding="async" />
                   <span className="h-room-text"><b>Walk into my 3D room</b><small>Built with Three.js. Sit at my desk or drive the city.</small></span>
                   <span className="h-room-go" aria-hidden="true">&rarr;</span>
                 </a>
