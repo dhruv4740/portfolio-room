@@ -89,8 +89,8 @@ const css = `
 
   .w-root .work-demo-head {
     display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
+    flex-wrap: wrap;
+    align-items: center;
     gap: 1rem;
     padding: 1rem 1.25rem;
     border-bottom: var(--hair) solid var(--faint);
@@ -116,12 +116,24 @@ const css = `
 
   .work-demo-actions {
     display: flex;
+    flex-wrap: wrap;
     gap: 0.5rem;
     flex: none;
+    margin-left: auto;
   }
+  .work-demo-switch { display: flex; }
+  @media (max-width: 600px) {
+    .w-root .work-demo-head { gap: 0.5rem; padding: 0.5rem; }
+    .work-demo-kicker, .work-demo-title span { display: none; }
+  }
+  .work-demo .work-demo-switch button.work-demo-action[aria-pressed="true"] { background: var(--bone); color: var(--void); }
 
   .w-root .work-demo-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     min-height: 44px;
+    line-height: 1;
     font-size: var(--t-micro);
     letter-spacing: var(--track-data);
     padding: 0.5rem 0.75rem;
@@ -758,14 +770,18 @@ export default function Work() {
   // The résumé reader and demo panels are in-page overlays. Each pushes one history entry when it opens, so browser
   // Back (or the trackpad gesture) closes the overlay instead of leaving the site; the close button pops that same
   // entry, so no dangling entry is left behind.
+  // history.back() is asynchronous: a second close before popstate would leave the site.
+  const closing = useRef(false);
   const closeOverlay = useCallback((el) => {
-    if (window.history.state?.wOverlay) window.history.back(); // popstate below closes it and returns focus
+    if (closing.current) return;
+    if (window.history.state?.wOverlay) { closing.current = true; window.history.back(); } // popstate below closes it and returns focus
     else { setReaderOpen(false); setOpen(null); el.current?.focus({ preventScroll: true }); }
   }, []);
   const closeReader = useCallback(() => closeOverlay(readerTrigger), [closeOverlay]);
   const closeDemo = useCallback(() => closeOverlay(trigger), [closeOverlay]);
   useEffect(() => {
     const onPop = () => {
+      closing.current = false;
       if (window.history.state?.wOverlay) return;
       setReaderOpen(false);
       setOpen(null);
@@ -1237,6 +1253,7 @@ export default function Work() {
           <DemoPanel
             project={projects.find((p) => p.id === open.id)}
             demo={DEMOS[open.id][open.index]}
+            onSelect={(index) => setOpen({ id: open.id, index })}
             onClose={closeDemo}
           />
         )}
