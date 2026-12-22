@@ -121,6 +121,14 @@ for (const [width, height] of [[844, 390], [768, 1024]]) {
   await ctx.close();
 }
 
+{ // DarkSentinel: the first start button shows without scrolling.
+  const { ctx, page } = await sized('/?demo=darksentinel&notrack=1', 390, 844);
+  const start = page.frameLocator('.work-demo-frame').getByRole('button', { name: 'Launch Automated Mode' });
+  const box = await start.boundingBox({ timeout: 30000 }).catch(() => null);
+  check('DarkSentinel start button on the first screen', !!box && box.y + box.height <= 844, JSON.stringify(box));
+  await ctx.close();
+}
+
 { // The city map at tablet width keeps its list on screen.
   const { ctx, page } = await sized('/room/?room=phone&notrack=1', 768, 1024);
   await page.locator('[data-launchpad-action="explore-room"]').tap({ timeout: 60000 });

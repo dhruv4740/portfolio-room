@@ -945,6 +945,19 @@
 }
 
 @media (max-width: 720px) {
+  /* Phones: the two start buttons come before the explanation, so they show without scrolling. */
+  .hero + .sectionBlock {
+    order: 1;
+  }
+
+  .modeGrid ~ * {
+    order: 2;
+  }
+
+  .modeFeatures {
+    order: 1;
+  }
+
   .navbar {
     flex-direction: column;
     align-items: flex-start;
