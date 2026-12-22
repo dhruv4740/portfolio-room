@@ -32,4 +32,5 @@ try{
   await writeFile('scripts/shots/phone-grip-results.json',JSON.stringify({results,errors},null,2));
   assert.deepEqual(errors,[]);
   assert.ok(results.every(r=>r.inside===0),'Sampled skin vertices must remain outside the case interior');
+  console.log('PASS no page errors, hand stays outside the phone case in '+results.length+' samples');
 }finally{await browser.close();}
