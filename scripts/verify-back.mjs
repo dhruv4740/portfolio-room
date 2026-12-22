@@ -137,7 +137,7 @@ for (const [screen, width, height] of [['friction', 390, 660], ['locked', 390, 6
     await p.locator('.ps-nav').waitFor({ timeout: 60000 });
     await p.waitForTimeout(500);
     if (screen === 'locked') {
-      await p.locator('.fl-nav-item[data-tab="blocklist"]').click();
+      await p.locator('.fl-nav-item[data-tab="rules"]').click();
       await p.locator('.fl-toggle-row').filter({ hasText: 'Hard block after limit' }).locator('.fl-switch').click();
     }
     await p.getByRole('button', { name: 'Phone home', exact: true }).click();
