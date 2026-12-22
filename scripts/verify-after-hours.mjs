@@ -351,24 +351,24 @@ async function runAssetFallback(browser) {
   }
 }
 
-async function runStaticFallback(browser) {
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-  const page = await ctx.newPage();
+async function runStaticFallback() {
+  // A real software renderer, whatever GPU the rest of the run uses.
+  const soft = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  const page = await soft.newPage({ viewport: { width: 1440, height: 900 } });
   const requests = [];
   page.on('request', (request) => requests.push(request.url()));
   try {
-    // The work page is /, so that is where a visitor without a GPU lands.
-    await page.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(1_200);
+    await page.goto(`${BASE}/room/`, { waitUntil: 'domcontentloaded' });
+    const notice = await page.getByTestId('no-room').waitFor({ timeout: 15_000 }).then(() => true).catch(() => false);
     const stage = await page.locator('.workspace-stage').count();
-    const work = new URL(page.url()).pathname === '/';
+    const toWork = notice && await page.getByRole('link', { name: 'See my work instead' }).getAttribute('href') === '/';
     const three = requests.filter((url) => /three|spark|\.splat|\.ply|\.spz/i.test(url));
-    record('fallback: software-capable browser reaches /work', work && stage === 0,
-      `work=${work} stage=${stage} url=${page.url()}`);
-    record('fallback: /work does not request 3D runtime or capture assets', three.length === 0,
+    record('fallback: a software renderer gets the no-room notice with a way to the work page', notice && toWork && stage === 0,
+      `notice=${notice} workLink=${toWork} stage=${stage}`);
+    record('fallback: the notice does not request 3D runtime or capture assets', three.length === 0,
       three.join(' | ') || 'no three/spark/capture requests');
   } finally {
-    await ctx.close();
+    await soft.close();
   }
 }
 
