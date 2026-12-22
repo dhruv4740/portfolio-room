@@ -985,14 +985,12 @@ export default function Scan() {
         </div>
       )}
 
-      {screenPhase === 'room' && seated && !overviewOpen && !activeId && !outside && !tour && (
-        <div className="seat-corner">
-          <button type="button" className="btn btn-primary" data-testid="seat-tour" onClick={startTour}>Take the tour</button>
-          <button type="button" className="btn btn-secondary" data-testid="go-outside" onClick={() => handleSelect('outside')}>Go outside and drive</button>
-        </div>
-      )}
       {screenPhase === 'room' && seated && !overviewOpen && (
         <div className="seat-exit" data-open={controlsOpen}>
+          {!activeId && !outside && !tour && <>
+            <button type="button" className="btn btn-primary" data-testid="seat-tour" onClick={startTour}>Take the tour</button>
+            <button type="button" className="btn btn-secondary" data-testid="go-outside" onClick={() => handleSelect('outside')}>Go outside and drive</button>
+          </>}
           <button className="btn btn-secondary seat-exit-toggle" aria-expanded={controlsOpen} onClick={toggleControls}>Objects {controlsOpen ? '▾' : '▸'}</button>
           {controlsOpen && <>
             <button type="button" className="btn btn-secondary" aria-pressed={!roomMuted} onClick={toggleRoomMute}>Room sound {roomMuted ? 'off' : 'on'}</button>
@@ -1003,9 +1001,8 @@ export default function Scan() {
             <button className="btn btn-secondary" data-testid="step-outside" onClick={() => handleSelect('outside')}>Step outside</button>
             <button className="btn btn-secondary" onClick={() => handleEnterScreen()}>Monitor</button>
           </>}
-          {activeId && <button className="btn btn-secondary seat-exit-back" onClick={handleClose}>Back</button>}
-          {!activeId && <button className="btn btn-secondary seat-exit-back" onClick={returnToOverview}>Back</button>}
-          {controlsOpen && <button className="btn btn-secondary seat-exit-back" onClick={() => { setActiveId(null); setSeated(false); returnToOverview(); }}>Stand up</button>}
+          {activeId && <button className="btn btn-secondary seat-exit-back" onClick={handleClose}>Back to desk</button>}
+          {(!activeId || controlsOpen) && <button className="btn btn-secondary seat-exit-back" onClick={returnToOverview}>Stand up</button>}
         </div>
       )}
       {/* ---- masthead ---------------------------------------------------- */}
@@ -1094,8 +1091,6 @@ body[data-tour-open] .seat-exit { display:none; }
 .launchpad-card-line { font-size:13px; font-weight:400; line-height:1.4; opacity:.85; }
 .launchpad-tag { font-size:11px; font-weight:600; padding:3px 8px; border-radius:999px; background:rgba(16,18,19,.12); }
 .launchpad-resume { display:inline-block; margin-top:14px; pointer-events:auto; color:#d3d4cc; font-size:14px; text-decoration:underline; text-underline-offset:3px; text-shadow:0 1px 10px #000; }
-.seat-corner { position:absolute; top:64px; right:var(--gutter); z-index:var(--z-panel); display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; }
-body[data-tour-open] .seat-corner { display:none; }
 .launchpad-line { width:fit-content; max-width:100%; }
 .launchpad-actions { display:flex; flex-wrap:wrap; gap:8px; pointer-events:auto; }
 .launchpad-line { margin:12px 0 20px; color:#d3d4cc; font-size:15px; line-height:1.45; text-shadow:0 1px 12px #000; }
@@ -1146,7 +1141,7 @@ body[data-tour-open] .seat-corner { display:none; }
 @media(max-height:450px) { .scan-hint { display:none; } }
 @media(max-width:640px) { .arrival-cue { top:68px; right:12px; } }
 
-.seat-exit { display:flex; align-items:center; gap:8px; flex-wrap:wrap; max-width:calc(100% - 280px); position:absolute; bottom:calc(var(--gutter) + 48px); left:var(--gutter); z-index:var(--z-panel); }
+.seat-exit { display:flex; align-items:center; gap:8px; flex-wrap:wrap; max-width:calc(100% - 280px); width:max-content; position:absolute; bottom:calc(var(--gutter) + 48px); left:var(--gutter); z-index:var(--z-panel); }
 .workspace-stage[data-phone-state="zoomed"] ~ .seat-exit,
 .workspace-stage[data-phone-state="focuslock"] ~ .seat-exit {
   max-width: 260px;
@@ -1160,7 +1155,9 @@ body[data-tour-open] .seat-corner { display:none; }
   display: none;
 }
 /* Bottom left holds the hackathon plaque from 700px up, so the bar sits bottom centre between it and the Ask pill. */
-@media (min-width: 700px) { .seat-exit { left: 50%; transform: translateX(-50%); max-width: calc(100% - 560px); } }
+/* Below 1100px a centred bar would run under the Ask pill, so it stays to the left of it. */
+@media (min-width: 700px) and (max-width: 1099px) { .seat-exit { max-width: calc(100% - 320px); } }
+@media (min-width: 1100px) { .seat-exit { left: 50%; transform: translateX(-50%); justify-content: center; max-width: calc(100% - 560px); } }
 .scan-root { position: fixed; inset: 0; overflow: hidden; }
 /* The room is an interface, not a document: Ctrl+A must not paint everything blue. */
 .scan-root, .scan-root * { -webkit-user-select: none; user-select: none; }
@@ -1270,7 +1267,6 @@ body[data-tour-open] .seat-corner { display:none; }
   .launchpad::before { background:linear-gradient(0deg, rgba(8,9,11,.92) 0%, rgba(8,9,11,.6) 40%, rgba(8,9,11,0) 65%); }
   .launchpad-choices { flex-direction:column; }
   .launchpad .btn.launchpad-card { flex:0 0 auto; }
-  .seat-corner { top:60px; right:12px; left:12px; }
   .launchpad-block { left:20px; right:20px; bottom:24px; width:auto; }
   .launchpad h1 { font-size:38px; }
   .launchpad-line { margin:10px 0 18px; font-size:16px; }
