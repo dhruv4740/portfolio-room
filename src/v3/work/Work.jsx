@@ -307,12 +307,13 @@ const css = `
   .w-case { margin-top: 6px; }
   .w-case > summary { margin-top: 0; width: fit-content; }
   .w-case[open] > summary { margin-bottom: 10px; }
-  .w-bul a { display: inline-block; padding: 8px 0; margin: -5px 0; }
+  .w-bul a { display: inline-block; position: relative; padding: 10px 0; margin: -7px 0; }
   .w-bul { font-size: 14.5px; color: var(--ink2); padding: 0 6px 0 18px; display: flex; flex-direction: column; gap: 8px; }
 
   .w-list { border-top: 1px solid var(--line); }
   /* Blink and Personal side by side from 1100px. Hackathon is its own full-width block with two columns. Below 1100px everything is one column. */
   .w-root .w-two > div > .w-label:first-child, .w-root .w-hack > .w-label:first-child, .w-root .w-exp > .w-label:first-child { margin-top: 56px; }
+  @media (max-width: 639px) { .w-root .w-two > div > .w-label:first-child, .w-root .w-hack > .w-label:first-child, .w-root .w-exp > .w-label:first-child { margin-top: 44px; } }
   @media (min-width: 1100px) {
     .w-two, .w-hgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 48px; align-items: start; }
   }
@@ -575,8 +576,8 @@ const css = `
 
   /* Standalone title links reach the 24px minimum target (WCAG 2.5.8). */
   .w-t a, .w-card h3 a { display: inline-block; padding: 2px 0; }
-  /* 44px tap areas; nothing drawn moves. */
-  .w-root .w-t a, .w-root .w-card h3 a { padding: 10px 0; margin: -10px 0; }
+  /* 44px tap areas; the layout stays as it was. */
+  .w-root .w-t a, .w-root .w-card h3 a { position: relative; z-index: 1; padding: 10px 0; margin: -8px 0; }
   .w-root .w-theme, .w-root .h-go, .w-root .h-chip, .w-root .w-act, .w-root .w-go { position: relative; }
   .w-theme::after, .h-go::after, .h-chip::after, .w-act::after, .w-go::after, .w-pdfq::after { content: ''; position: absolute; inset: -5px 0; }
   .w-theme::after, .h-go::after { inset: -5px; }
@@ -809,7 +810,10 @@ export default function Work() {
   // this entry itself is the overlay, so closing (history.back) returns there; otherwise one entry is pushed and
   // closing lands on the home page. After a reload the panel is gone, so its leftover history state is dropped.
   const [fromProject, setFromProject] = useState(false);
+  const demoRead = useRef(false); // once, also under dev StrictMode
   useEffect(() => {
+    if (demoRead.current) return;
+    demoRead.current = true;
     const url = new URL(window.location.href);
     const id = url.searchParams.get('demo');
     const state = window.history.state;

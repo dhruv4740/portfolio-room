@@ -123,7 +123,7 @@ p{margin:0 0 14px}ul{margin:0 0 14px;padding-left:22px}li{margin:0 0 8px}
 .links li{margin:0}.links a{display:inline-block;padding:9px 18px;border:1px solid var(--ink);border-radius:99px;text-decoration:none;font-size:15px}
 .links a:hover,.links a:focus-visible{background:var(--ink);color:var(--bg)}
 .more{margin-top:44px;padding-top:20px;border-top:1px solid var(--line)}
-.more ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px}.more li{margin:0}
+.more ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:0 18px}.more li{margin:0}.more li a{display:inline-flex;align-items:center;min-height:44px;min-width:44px}
 .back{display:inline-flex;align-items:center;min-height:44px;margin:0;font-weight:500}
 .facts{display:flex;flex-wrap:wrap;gap:1px;margin:22px 0 0;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .facts div{flex:1 1 150px;background:var(--paper);padding:12px 14px}.facts div.wide{flex-basis:100%}
