@@ -16,10 +16,15 @@ try {
   const button = name => p.getByRole('button', { name, exact: true });
   for (const [name, key, held, idle] of [['Award', 'actionState', 'award-reading', 'idle'], ['Resume', 'actionState', 'resume-reading', 'idle'], ['Coffee', 'actionState', 'idle', 'idle'], ['Lamp', 'actionState', 'idle', 'idle'], ['Headphones', 'actionState', 'idle', 'idle'], ['Phone', 'phoneState', 'zoomed', 'desk']]) {
     const t0 = Date.now(); await button(name).click(); await data(key, held); const ms = Date.now() - t0;
+    assert.ok(ms < 500, `${name} should land at once, took ${ms} ms`);
+    // Coffee, lamp and headphones end idle, which they also start as: check what the action changed.
+    if (name === 'Coffee') await data('coffeeLevel', '0.75');
+    if (name === 'Lamp') await data('lampOn', '0');
+    if (name === 'Headphones') await data('headphonesOn', 'true');
     const hands = await p.evaluate(() => window.__v3test.hands());
     console.log(name, 'held in', ms, 'ms', 'wrist', hands.map(h => h.wristDeg).join('/'));
     if (held !== idle) { await p.keyboard.press('Escape'); await data(key, idle); }
-    if (name === 'Headphones') { await button('Headphones').click(); await data(key, idle); }
+    if (name === 'Headphones') { await button('Headphones').click(); await data('headphonesOn', 'false'); }
     console.log('PASS', name, 'lands held at once');
     await p.waitForTimeout(200);
   }
