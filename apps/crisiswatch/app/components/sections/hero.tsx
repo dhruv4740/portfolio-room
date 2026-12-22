@@ -476,12 +476,14 @@ export function Hero() {
               </span>
             </span>
             <span className="text-white"> or </span>
+            <span className="whitespace-nowrap">
             <span className="relative inline-block">
               <span className="relative z-10 text-transparent bg-clip-text bg-gradient-to-r from-red-400 via-orange-400 to-red-400">
                 Cap
               </span>
             </span>
             <span className="text-white">?</span>
+            </span>
           </motion.h1>
         </div>
 

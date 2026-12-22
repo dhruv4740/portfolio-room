@@ -179,7 +179,7 @@ export function Navbar() {
                   <span className="inline-flex text-xs px-3 py-1.5 rounded-full bg-accent-500/10 border border-accent-500/20 text-accent-400 font-medium">
                     Hackathon 2025
                   </span>
-                  <MagneticButton variant="primary" className="w-full justify-center" href="#demo">
+                  <MagneticButton variant="primary" className="w-full justify-center" href="#demo" onClick={() => setIsMobileMenuOpen(false)}>
                     Try Demo
                   </MagneticButton>
                 </motion.div>
