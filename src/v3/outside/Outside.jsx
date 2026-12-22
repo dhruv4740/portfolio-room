@@ -546,7 +546,7 @@ body[data-outside] .escape-link { display:none !important; }
 .outside-mute { position:absolute; top:12px; right:calc(12px + var(--btn-h) + 8px); z-index:3; padding:0; }
 .outside-help { position:absolute; top:12px; right:calc(12px + 2 * (var(--btn-h) + 8px)); z-index:3; }
 body:has(.outside-fly) #ask-wrap, body:has(.outside-map) #ask-wrap { visibility:hidden; pointer-events:none; }
-.outside-racechip { animation:none !important; }
+.outside-taken.outside-racechip { animation-duration:5s; }
 .outside-drive { position:absolute; left:50%; bottom:max(28px, env(safe-area-inset-bottom)); transform:translateX(-50%); display:grid; gap:10px; justify-items:center; text-align:center; font-size:13px; }
 .outside-drive p { margin:0; padding:8px 16px; border-radius:999px; background:rgba(13,16,17,.7); }
 .outside-pad .btn { min-width:var(--btn-h); touch-action:none; }
