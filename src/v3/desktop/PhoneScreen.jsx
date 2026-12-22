@@ -59,7 +59,7 @@ const WALKTHROUGH = {
   expense: {
     title: 'Expense Tracker',
     body: 'Reads bank SMS and UPI notifications and parses them on the phone into a local SQLite database. No backend, no accounts.',
-    steps: ['The bottom bar has the feed, Uber splits and stats.'],
+    steps: ['Tap Simulate a payment text and watch the app read it.', 'Open a transaction to change it, or set a budget on the home tab.', 'The Uber card splits fares and settles them up.'],
   },
   basketproof: {
     title: 'BasketProof',
