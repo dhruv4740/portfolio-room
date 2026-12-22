@@ -1,4 +1,4 @@
-// Rebuilds public/previews/focuslock.jpg and expense.jpg (1600x1000, 16:10) from the live demos.
+// Rebuilds public/previews/focuslock.jpg, expense.jpg and basket.jpg (1600x1000, 16:10) from the live demos.
 // Needs a server with the built site: npm run build && npx vite preview --port 4199, then
 //   BASE=http://localhost:4199 node scripts/capture-previews.mjs
 import { chromium } from 'playwright';
@@ -59,5 +59,18 @@ const exTx = await phoneShot();
   const ph = Math.round(H * 0.85), pw = Math.round(ph * 390 / 772), gap = 70, left = Math.round((W - (pw * 2 + gap)) / 2), top = Math.round((H - ph) / 2);
   const layers = [...(await card(exDash, pw, ph, 36, left, top)), ...(await card(exTx, pw, ph, 36, left + pw + gap, top))];
   await out(backdrop().composite(layers), 'expense');
+}
+// BasketProof: home and a finished comparison, side by side, in the app's dark theme.
+await page.emulateMedia({ colorScheme: 'dark' });
+await openPhone('basket');
+const bpHome = await phoneShot();
+await page.locator('.bp-cartbar').click();
+await page.getByRole('button', { name: 'Compare prices' }).click();
+await page.getByTestId('winner').waitFor(); await page.waitForTimeout(400);
+const bpResult = await phoneShot();
+{
+  const ph = Math.round(H * 0.85), pw = Math.round(ph * 390 / 772), gap = 70, left = Math.round((W - (pw * 2 + gap)) / 2), top = Math.round((H - ph) / 2);
+  const layers = [...(await card(bpHome, pw, ph, 36, left, top)), ...(await card(bpResult, pw, ph, 36, left + pw + gap, top))];
+  await out(backdrop().composite(layers), 'basket');
 }
 await browser.close();
