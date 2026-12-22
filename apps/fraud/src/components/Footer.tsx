@@ -1,5 +1,6 @@
 import { motion } from 'framer-motion';
 import { FaTwitter, FaLinkedin, FaGithub } from 'react-icons/fa';
+import { notInDemo } from '../lib/note';
 
 export default function Footer() {
   return (
@@ -18,24 +19,24 @@ export default function Footer() {
           <h4 className="text-gray-200 font-semibold mb-4">Quick Links</h4>
           <ul className="space-y-2">
             <li>
-              <a href="#" className="text-gray-400 hover:text-cyber-primary transition-colors">
+              <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} className="text-gray-400 hover:text-cyber-primary transition-colors">
                 Home
-              </a>
+              </button>
             </li>
             <li>
-              <a href="#" className="text-gray-400 hover:text-cyber-primary transition-colors">
+              <button type="button" onClick={() => document.getElementById('features')?.scrollIntoView({ behavior: 'smooth' })} className="text-gray-400 hover:text-cyber-primary transition-colors">
                 Features
-              </a>
+              </button>
             </li>
             <li>
-              <a href="#" className="text-gray-400 hover:text-cyber-primary transition-colors">
+              <button type="button" onClick={() => notInDemo()} className="text-gray-400 hover:text-cyber-primary transition-colors">
                 Pricing
-              </a>
+              </button>
             </li>
             <li>
-              <a href="#" className="text-gray-400 hover:text-cyber-primary transition-colors">
+              <button type="button" onClick={() => notInDemo()} className="text-gray-400 hover:text-cyber-primary transition-colors">
                 Contact
-              </a>
+              </button>
             </li>
           </ul>
         </div>
@@ -44,33 +45,33 @@ export default function Footer() {
         <div>
           <h4 className="text-gray-200 font-semibold mb-4">Follow Us</h4>
           <div className="flex space-x-4">
-            <motion.a 
+            <motion.button
+              type="button"
               whileHover={{ scale: 1.1 }}
-              href="https://twitter.com"
-              target="_blank"
-              rel="noopener noreferrer"
+              aria-label="twitter"
+              onClick={() => notInDemo()}
               className="text-gray-400 hover:text-cyber-primary transition-colors"
             >
               <FaTwitter size={24} />
-            </motion.a>
-            <motion.a 
+            </motion.button>
+            <motion.button
+              type="button"
               whileHover={{ scale: 1.1 }}
-              href="https://linkedin.com"
-              target="_blank"
-              rel="noopener noreferrer"
+              aria-label="linkedin"
+              onClick={() => notInDemo()}
               className="text-gray-400 hover:text-cyber-primary transition-colors"
             >
               <FaLinkedin size={24} />
-            </motion.a>
-            <motion.a 
+            </motion.button>
+            <motion.button
+              type="button"
               whileHover={{ scale: 1.1 }}
-              href="https://github.com"
-              target="_blank"
-              rel="noopener noreferrer"
+              aria-label="github"
+              onClick={() => notInDemo()}
               className="text-gray-400 hover:text-cyber-primary transition-colors"
             >
               <FaGithub size={24} />
-            </motion.a>
+            </motion.button>
           </div>
         </div>
       </div>

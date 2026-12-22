@@ -31,7 +31,7 @@ export default function Navbar() {
       <div className="container mx-auto px-4">
         <div className="flex items-center justify-between h-16">
           {/* Logo */}
-          <Link to="/" className="flex items-center gap-2 group">
+          <Link to="/home" title="About FraudShield" className="flex items-center gap-2 group">
             <ShieldAlert className="text-cyber-primary w-7 h-7 transition-transform group-hover:scale-110" />
             <span className="text-xl font-bold text-cyber-primary glow">FraudShield</span>
           </Link>

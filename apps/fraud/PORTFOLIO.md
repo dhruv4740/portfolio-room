@@ -41,3 +41,11 @@ is already signed in), so a visitor reaches the working demo from the hero.
 Refresh the committed static export manually with
 `node scripts/build-apps.mjs fraud`; the portfolio build does not run this
 toolchain automatically.
+
+Working-demo changes (2026-12): the app uses `HashRouter` and opens on the
+dashboard with a sample sales file already analysed (dates relative to today);
+the landing page is at `#/home`, reached from the navbar logo. New
+`src/lib/analyse.ts` (one CSV analysis path with reasons) and `src/lib/note.ts`
+("Not part of this demo" toast). `Dashboard`, `CsvUploader` and `DataTable`
+were rewritten around them; `Footer`, `Login`, `Signup` and `Profile` controls
+that did nothing now work or show the note. `Landing` stacks on narrow screens.

@@ -56,7 +56,7 @@ export default function Landing() {
           transition={{ duration: 0.8 }}
           className="text-center px-4"
         >
-          <h1 className="text-6xl font-bold mb-6 glow">
+          <h1 className="text-4xl sm:text-6xl font-bold mb-6 glow">
             Stop Financial Fraud
             <span className="text-cyber-primary block mt-2">Before It Starts</span>
           </h1>
@@ -94,11 +94,11 @@ export default function Landing() {
               initial={{ opacity: 0, x: -50 }}
               whileInView={{ opacity: 1, x: 0 }}
               viewport={{ once: true, margin: "-100px" }}
-              className="flex items-center gap-8"
+              className="flex flex-col md:flex-row items-center gap-4 md:gap-8"
             >
               <div className="text-cyber-primary text-6xl">{item.step}</div>
-              <div className="flex-1 h-1 bg-gradient-to-r from-cyber-primary to-transparent" />
-              <div className="w-96 p-8 bg-gray-900/50 rounded-xl border border-cyber-primary/20">
+              <div className="hidden md:block flex-1 h-1 bg-gradient-to-r from-cyber-primary to-transparent" />
+              <div className="w-full md:w-96 p-8 bg-gray-900/50 rounded-xl border border-cyber-primary/20">
                 <h3 className="text-2xl mb-4">{item.title}</h3>
                 <p className="text-gray-400">{item.desc}</p>
               </div>
@@ -108,7 +108,7 @@ export default function Landing() {
       </section>
 
       {/* Features */}
-      <section className="py-20 px-6">
+      <section id="features" className="py-20 px-6">
         <h2 className="text-4xl font-bold text-center mb-16">Key Features</h2>
         <div className="grid md:grid-cols-3 gap-8 max-w-6xl mx-auto">
           {features.map((feature, i) => (
@@ -136,7 +136,7 @@ export default function Landing() {
             <motion.div
               key={testimonial.name}
               whileHover={{ scale: 1.05 }}
-              className="min-w-[400px] p-8 bg-gray-900/50 rounded-xl border border-cyber-primary/20 shadow-md hover:shadow-xl transition-shadow"
+              className="min-w-[280px] sm:min-w-[400px] p-8 bg-gray-900/50 rounded-xl border border-cyber-primary/20 shadow-md hover:shadow-xl transition-shadow"
             >
               <div className="text-cyber-primary mb-4">🌟</div>
               <p className="text-xl mb-4 italic">"{testimonial.text}"</p>

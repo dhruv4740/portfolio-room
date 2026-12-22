@@ -1,7 +1,9 @@
+import { notInDemo } from '../lib/note';
 import { motion } from 'framer-motion';
 import { Lock, Mail, User, ShieldAlert } from 'lucide-react';
 import GoogleLoginButton from '../components/GoogleLoginButton';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { signInWithPopup } from '../firebase/firebase';
 import { useState as reactUseState } from 'react';
 
 function useState<T>(initialValue: T): [T, React.Dispatch<React.SetStateAction<T>>] {
@@ -10,6 +12,7 @@ function useState<T>(initialValue: T): [T, React.Dispatch<React.SetStateAction<T
 }
 
 export default function Signup() {
+    const navigate = useNavigate();
     const [passwordStrength, setPasswordStrength] = useState(0);
     const [errors] = useState<Record<string, string>>({});
 
@@ -24,7 +27,7 @@ export default function Signup() {
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
-        // Add your signup logic here
+        signInWithPopup().then(() => navigate('/dashboard'));
     };
 
     return (
@@ -144,8 +147,8 @@ export default function Signup() {
 
                     <p className="text-center text-cyber-primary/60 text-xs mt-6">
                         By continuing, you agree to our{' '}
-                        <a href="#" className="hover:text-cyber-primary underline">Terms of Service</a> and{' '}
-                        <a href="#" className="hover:text-cyber-primary underline">Privacy Policy</a>
+                        <button type="button" onClick={() => notInDemo()} className="hover:text-cyber-primary underline">Terms of Service</button> and{' '}
+                        <button type="button" onClick={() => notInDemo()} className="hover:text-cyber-primary underline">Privacy Policy</button>
                     </p>
                 </form>
             </motion.div>

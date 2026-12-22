@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { User, Lock, ShieldAlert, Clock, LogOut, Key, Mail } from 'lucide-react';
 import { useAuthState, auth, signOut } from '../firebase/firebase';
 import Loading from '../components/Loading';
+import { notInDemo } from '../lib/note';
 
 export default function Profile() {
   const [user] = useAuthState(auth);
@@ -103,7 +104,7 @@ export default function Profile() {
                       </p>
                     </div>
                   </div>
-                  <button className="px-4 py-2 bg-cyber-primary/20 text-cyber-primary rounded-lg hover:bg-cyber-primary/30 transition">
+                  <button onClick={() => notInDemo()} className="px-4 py-2 bg-cyber-primary/20 text-cyber-primary rounded-lg hover:bg-cyber-primary/30 transition">
                     Change Password
                   </button>
                 </div>
