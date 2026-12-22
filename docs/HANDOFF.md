@@ -209,8 +209,8 @@ correction; link-preview images; contact-form sender on the new domain; Search C
 
 ## Housekeeping (no decision needed)
 
-- Stale suites: `verify-project-uis` and `verify-held-objects` still fail on old assumptions, not on
-  site bugs. GitHub's unauthenticated API 403s after 60 requests/hour; use `_gh-mock.mjs`.
+- `scripts/run-suites.sh` runs the GPU suites against port 8799 (2026-12-22). `verify-panels` and `verify-game`
+  test `?panel=` and `?game`, which no longer exist, so they check nothing. GitHub's unauthenticated API 403s after 60 requests/hour; use `_gh-mock.mjs`.
 - Remove merged worktrees/branches and `dist-ab/`, `dist-old/`, the garbled-name file in
   `pf-truescale` once nothing needs them.
 
