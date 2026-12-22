@@ -384,6 +384,23 @@ for (const name of ['Blackout', 'Fact or Cap']) {
   await ctx.close();
 }
 
+{ // An open side panel does not cover the room's exit buttons; the palette input shows focus.
+  const { p, ctx } = await open('/room/');
+  await p.locator('[data-launchpad-action="explore-room"]').click({ timeout: 30000 });
+  await p.getByRole('button', { name: /Objects/ }).click({ timeout: 30000 });
+  await p.locator('.seat-exit').getByRole('button', { name: 'Contact', exact: true }).click();
+  await p.locator('.anchor-panel-root.is-open').waitFor();
+  await p.waitForTimeout(800);
+  const clear = await p.evaluate(() => { const left = document.querySelector('.anchor-panel-root').getBoundingClientRect().left; return [...document.querySelectorAll('.seat-exit button')].every((x) => x.getBoundingClientRect().right <= left); });
+  record('room: exit buttons stay left of the open side panel', clear);
+  await p.keyboard.press('Control+k');
+  await p.locator('[data-testid="command-palette"] input').waitFor();
+  await p.waitForTimeout(200);
+  const ring = await p.locator('[data-testid="command-palette"] input').evaluate((el) => getComputedStyle(el).outlineStyle);
+  record('command palette: focused input has a ring', ring !== 'none', ring);
+  await ctx.close();
+}
+
 await b.close();
 console.log(`\n${total - failed}/${total} passed`);
 process.exit(failed ? 1 : 0);
