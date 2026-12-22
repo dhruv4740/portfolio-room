@@ -920,7 +920,7 @@ export default function Scan() {
                 <span className="launchpad-card-line">You sit at my desk. Pick the monitor, the phone or the window.</span>
               </button>
             </div>
-            <Link className="launchpad-resume" to="/work" onClick={cancelArrival}>Résumé</Link>
+            <a className="launchpad-resume" href="/resume/" onClick={cancelArrival}>Résumé</a>
             {!roomRevealed && <p className="launchpad-pending" role="status">{queuedAction ? 'Getting the room ready. Your choice starts by itself.' : 'The 3D room is loading.'}</p>}
           </div>
         </section>
