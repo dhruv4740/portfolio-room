@@ -398,8 +398,8 @@ const PhoneScreen = forwardRef(function PhoneScreen({
 
   function handleStageKeydown(event) {
     if (event.key === 'Escape') {
-      // The Ask card has its own Escape.
-      if (!stageMode || !interactive || event.target?.closest?.('#ask-pill-root')) return;
+      // The Ask card and the About panel above the phone have their own Escape.
+      if (!stageMode || !interactive || event.target?.closest?.('#ask-pill-root') || document.querySelector('.about-scrim')) return;
       event.preventDefault();
       event.stopPropagation();
       goBackRef.current();
