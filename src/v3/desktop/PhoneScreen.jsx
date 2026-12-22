@@ -2853,7 +2853,7 @@ const css = `
 .phone-screen--stage:has([data-blackout-cover="true"]) .ps-status-bar { display: none; }
 .phone-screen--stage .ps-full-app:has([data-blackout-cover="true"]) { top: 0; height: calc(100% - 56px); border-radius: 22px; }
 /* On a narrow screen the floating Ask pill would sit on the app's own tab bar. */
-@media (max-width: 699px) { body:has(.ps-nav) #ask-pill-root { display: none; } }
+@media (max-width: 959px), (max-height: 500px) { body:has(.ps-nav) #ask-pill-root { display: none; } }
 .ps-nav {
   position: absolute; left: 0; right: 0; bottom: 0; height: 56px; z-index: 60;
   display: flex; align-items: center; justify-content: space-evenly;
@@ -3012,6 +3012,20 @@ const css = `
   .phone-presentation--stage { align-items: flex-start; padding-block: 62px 18px; }
   .phone-screen.phone-screen--stage { width: clamp(280px, calc(100vw - 32px), 390px); max-height: none; }
   .phone-stage-chrome { position: fixed; }
+}
+/* A phone held sideways: give the screen the full height and let tall screens scroll. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .phone-presentation--stage:not(.phone-presentation--embedded) { padding-block: 8px; }
+  .phone-presentation--stage:not(.phone-presentation--embedded) .phone-screen--stage { width: clamp(280px, calc(100vw - 390px), 390px); height: calc(100dvh - 16px); max-height: none; }
+  .phone-stage-heading { display: none; }
+  .phone-screen--stage .ps-home { overflow-y: auto; }
+  .phone-screen--stage .ps-bigclock, .phone-screen--stage .ps-date, .phone-screen--stage .ps-apps-grid { position: static; }
+  .phone-screen--stage .ps-bigclock { padding-top: 40px; font-size: 40px; }
+  .phone-screen--stage .ps-date { font-size: 14px; }
+  .phone-screen--stage .ps-apps-grid { gap: 16px 12px; padding: 16px 7cqw; }
+  .phone-screen--stage .fl-root { overflow-y: auto; }
+  .phone-screen--stage .fl-content { flex: none; overflow: visible; padding-bottom: 14px; }
+  .phone-screen--stage .fl-nav { position: sticky; bottom: 0; flex: none; height: 56px; margin-top: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
   .phone-stage-backdrop,

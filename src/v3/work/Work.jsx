@@ -582,6 +582,15 @@ const css = `
   .w-theme::after, .h-go::after, .h-chip::after, .w-act::after, .w-go::after, .w-pdfq::after { content: ''; position: absolute; inset: -5px 0; }
   .w-theme::after, .h-go::after { inset: -5px; }
 
+  /* A phone demo on a sideways phone: the header moves to the side so the phone gets the full height. */
+  @media (orientation: landscape) and (max-height: 500px) {
+    .w-root .work-demo[data-demo-kind="phone"] { flex-direction: row; }
+    .w-root .work-demo[data-demo-kind="phone"] .work-demo-head { flex: none; flex-direction: column; flex-wrap: nowrap; align-items: stretch; width: 190px; overflow-y: auto; gap: 0.75rem; padding: 0.75rem; border-bottom: 0; border-right: var(--hair) solid var(--faint); }
+    .w-root .work-demo[data-demo-kind="phone"] .work-demo-actions, .work-demo[data-demo-kind="phone"] .work-demo-switch { flex-direction: column; margin-left: 0; }
+  }
+  /* The demo header's controls stay readable on touch-sized screens. */
+  @media (max-width: 900px) { .w-root .work-demo-action { font-size: 12px; letter-spacing: 0.04em; } }
+
   /* Phones and narrow tablets: a project row reads title, description, then its buttons. */
   @media (max-width: 719px) {
     .w-row--c { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 12px; }
