@@ -1292,8 +1292,8 @@ body[data-tour-open] .seat-exit { display:none; }
   /* Start and the tour show nothing else on a phone: the Ask pill waits. */
   body[data-launchpad-open] #ask-pill-root { display:none; }
   .tour-caption { bottom:max(16px, env(safe-area-inset-bottom)); }
-  /* Seated: the bar drops to one row under the Ask pill (which sits 68px up), and the pill steps aside while the bar is open and tall. */
-  .seat-exit { bottom:max(16px, env(safe-area-inset-bottom)); left:16px; max-width:calc(100% - 32px); }
+  /* Seated: the bar sits above the Ask pill (which is 68px up), and the pill steps aside while the bar is open and tall. */
+  .seat-exit { bottom:124px; left:16px; max-width:calc(100% - 32px); }
   .seat-exit button { white-space:nowrap; }
   body:has(.seat-exit[data-open="true"]) #ask-pill-root { display:none; }
   .launchpad { inset:0; width:100%; }
