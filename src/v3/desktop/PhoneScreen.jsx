@@ -690,10 +690,11 @@ const PhoneScreen = forwardRef(function PhoneScreen({
   }, [app, blockStart, interactive]);
 
   useEffect(() => {
-    if (!interactive || app !== 'home') return undefined;
+    if (!interactive || (app !== 'home' && !stageMode)) return undefined;
+    setTime(clock());
     const tick = setInterval(() => setTime(clock()), 15000);
     return () => clearInterval(tick);
-  }, [interactive, app]);
+  }, [interactive, app, stageMode]);
 
   useEffect(() => {
     if (!status || !interactive) return undefined;
@@ -750,6 +751,19 @@ const PhoneScreen = forwardRef(function PhoneScreen({
         onKeyDown={handleStageKeydown}
       >
       <style>{css}</style>
+
+      {/* Stage only: the projected screen keeps its own painted layout. */}
+      {stageMode && (
+        <div className="ps-status-bar" aria-hidden="true">
+          <span>{time.replace(/\s*[ap]\.?\s?m\.?$/i, '')}</span>
+          <svg viewBox="0 0 46 12" width="46" height="12" fill="currentColor">
+            <path d="M0 12h2.5V9H0zM4 12h2.5V6.5H4zM8 12h2.5V4H8zM12 12h2.5V1H12z" />
+            <rect x="22" y="1.5" width="20" height="9" rx="2.5" fill="none" stroke="currentColor" />
+            <rect x="24" y="3.5" width="13" height="5" rx="1" />
+            <rect x="43" y="4" width="2" height="4" rx="1" />
+          </svg>
+        </div>
+      )}
 
       {/* ==================================================================== */}
       {/* 1. HOME SCREEN                                                       */}
@@ -2814,6 +2828,23 @@ const css = `
 .phone-screen--stage .fl-root,
 .phone-screen--stage .fl-friction-root,
 .phone-screen--stage .ps-lock { bottom: auto; height: calc(100% - 56px); box-sizing: border-box; }
+/* Status bar. Apps start below it; the home wallpaper runs behind it. */
+.ps-status-bar {
+  position: absolute; left: 0; right: 0; top: 0; height: 28px; z-index: 55; box-sizing: border-box;
+  display: flex; align-items: center; justify-content: space-between; padding: 0 18px;
+  font-size: 12px; font-weight: 600; color: #F8FAFC; background: #000; border-radius: 22px 22px 0 0;
+}
+.phone-screen--stage[data-app="home"] .ps-status-bar { background: transparent; }
+.phone-screen--stage[data-app="friction"] .ps-status-bar { background: #0A0E17; }
+.phone-screen--stage[data-app="contact"] .ps-status-bar { background: #0A0E17; }
+.phone-screen--stage[data-app="basketproof"]:has(.basketproof-app-root[data-theme="Light"]) .ps-status-bar { background: #fff; color: #111; }
+.phone-screen--stage .ps-statusbar { display: none; }
+.phone-screen--stage .ps-full-app,
+.phone-screen--stage .fl-root,
+.phone-screen--stage .fl-friction-root,
+.phone-screen--stage .ps-lock { top: 28px; height: calc(100% - 84px); border-radius: 0 0 22px 22px; }
+.phone-screen--stage:has([data-blackout-cover="true"]) .ps-status-bar { display: none; }
+.phone-screen--stage .ps-full-app:has([data-blackout-cover="true"]) { top: 0; height: calc(100% - 56px); border-radius: 22px; }
 /* On a narrow screen the floating Ask pill would sit on the app's own tab bar. */
 @media (max-width: 699px) { body:has(.ps-nav) #ask-pill-root { display: none; } }
 .ps-nav {
