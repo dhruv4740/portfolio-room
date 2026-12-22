@@ -45,6 +45,7 @@ const css = `
   /* ---- skip link --------------------------------------------------------- */
 
   .work-skip {
+    min-height: 44px;
     position: absolute;
     left: 1rem;
     top: -4rem;
@@ -306,7 +307,7 @@ const css = `
   .w-case { margin-top: 6px; }
   .w-case > summary { margin-top: 0; width: fit-content; }
   .w-case[open] > summary { margin-bottom: 10px; }
-  .w-bul a { display: inline-block; padding: 3px 0; }
+  .w-bul a { display: inline-block; padding: 8px 0; margin: -5px 0; }
   .w-bul { font-size: 14.5px; color: var(--ink2); padding: 0 6px 0 18px; display: flex; flex-direction: column; gap: 8px; }
 
   .w-list { border-top: 1px solid var(--line); }
@@ -574,6 +575,11 @@ const css = `
 
   /* Standalone title links reach the 24px minimum target (WCAG 2.5.8). */
   .w-t a, .w-card h3 a { display: inline-block; padding: 2px 0; }
+  /* 44px tap areas; nothing drawn moves. */
+  .w-root .w-t a, .w-root .w-card h3 a { padding: 10px 0; margin: -10px 0; }
+  .w-root .w-theme, .w-root .h-go, .w-root .h-chip, .w-root .w-act, .w-root .w-go { position: relative; }
+  .w-theme::after, .h-go::after, .h-chip::after, .w-act::after, .w-go::after, .w-pdfq::after { content: ''; position: absolute; inset: -5px 0; }
+  .w-theme::after, .h-go::after { inset: -5px; }
 
   /* Phones and narrow tablets: a project row reads title, description, then its buttons. */
   @media (max-width: 719px) {
