@@ -1084,6 +1084,7 @@ export function LiveDemo() {
                 ) : notPrepared ? (
                   <motion.div
                     key="not-prepared"
+                    ref={(el) => el?.scrollIntoView({ block: "nearest", behavior: "smooth" })}
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     className="flex flex-col items-center justify-center min-h-[16rem] text-center gap-3"
