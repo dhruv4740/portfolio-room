@@ -269,6 +269,8 @@ export default function Outside({ onExit }) {
   const startRace = useCallback(() => { api.current?.raceStart(); }, []);
   const raceAgain = () => { const a = api.current; if (!a) return; a.setPaused(false); a.jumpToRace(); a.raceStart(); setRaceDone(null); };
   const quitRace = useCallback(() => { api.current?.raceQuit(); }, []);
+  // Back to the start line with the clock at zero, for after a crash.
+  const restartRace = () => { const a = api.current; if (!a) return; a.raceQuit(); a.jumpToRace(); a.raceStart(); };
   // Jump: a short fade, the teleport, then the map closes (about 300 ms in all).
   const jump = (k) => {
     if (raceRef.current.active || jumpBusy.current) return;
@@ -388,7 +390,7 @@ export default function Outside({ onExit }) {
           {muted ? <path d="M16 9.5l5 5M21 9.5l-5 5" /> : <path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" />}
         </svg>
       </button>
-      {!intro && !fly && !mapOpen && !race.active && (
+      {!intro && !fly && !mapOpen && (touch || !race.active) && (
         <button type="button" className="btn btn-secondary outside-help" data-testid="outside-help" title="Controls (H)" aria-keyshortcuts="h" onClick={(e) => { openedBy(e, '.outside-help'); setKeysOpen(true); }}>Controls</button>
       )}
       {keysOpen && (
@@ -436,6 +438,7 @@ export default function Outside({ onExit }) {
               <p><span>Checkpoints</span><b data-testid="outside-race-cp">{race.i}/{race.n}</b></p>
               <p><span>Best</span><b data-testid="outside-race-best">{race.best ? fmtTime(race.best) : 'none'}</b></p>
               <button type="button" className="btn btn-secondary" data-testid="outside-race-quit" onClick={quitRace}>Quit race</button>
+              <button type="button" className="btn btn-secondary" data-testid="outside-race-restart" onClick={(e) => { e.currentTarget.blur(); restartRace(); }}>Restart race</button>
             </div>
           )}
           {!fly && !race.active && (
@@ -693,7 +696,7 @@ kbd { display:inline-block; min-width:22px; padding:1px 6px; margin-right:3px; b
   .outside-hb { left:auto; right:12px; bottom:68px; }
   .outside-carbtn { right:12px; bottom:124px; }
   .outside-racebtn { right:12px; bottom:176px; }
-  .outside-race { top:10px; left:50%; transform:translateX(-50%); max-width:none; flex-wrap:nowrap; border-radius:999px; }
+  .outside-race { top:10px; left:150px; right:226px; transform:none; max-width:none; flex-wrap:wrap; justify-content:center; row-gap:4px; border-radius:16px; }
   .outside-carbtn.foot { right:20px; bottom:20px; }
   .outside-drive { bottom:12px; }
   .outside-rotate-card { max-width:520px; }

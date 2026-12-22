@@ -292,11 +292,17 @@ async function raceTouch(p, tag, shot) {
   must(await btn.isVisible() && /^Race$/.test((await btn.textContent()).trim()), `${tag} a Race button shows at the start line`);
   await btn.tap(); await p.waitForTimeout(400);
   must(await p.locator('[data-testid="outside-race"]').isVisible(), `${tag} tapping Race starts the race`);
-  const q2 = { race: '[data-testid="outside-race"]', back: '[data-testid="outside-back"]', mute: '[data-testid="outside-mute"]', found: '[data-testid="outside-job"]', mini: '[data-testid="outside-minimap"]', route: '[data-testid="outside-route"]', turn: '[data-testid="outside-turn"]', speed: '[data-testid="outside-speed"]' }, bb = {};
+  const q2 = { race: '[data-testid="outside-race"]', back: '[data-testid="outside-back"]', mute: '[data-testid="outside-mute"]', found: '[data-testid="outside-job"]', mini: '[data-testid="outside-minimap"]', route: '[data-testid="outside-route"]', turn: '[data-testid="outside-turn"]', speed: '[data-testid="outside-speed"]', help: '[data-testid="outside-help"]', gear: '.gfx-gear' }, bb = {};
   for (const [k, q] of Object.entries(q2)) { const l = p.locator(q).first(); if (await l.count() && await l.isVisible()) bb[k] = await l.boundingBox(); }
   const nm = Object.keys(bb), bad = []; for (let i = 0; i < nm.length; i++) for (let j = i + 1; j < nm.length; j++) { const a = bb[nm[i]], c = bb[nm[j]]; if (a.x < c.x + c.width && a.x + a.width > c.x && a.y < c.y + c.height && a.y + a.height > c.y) bad.push(`${nm[i]}/${nm[j]}`); }
   must(bb.race && !bad.length, `${tag} race HUD overlaps nothing (${nm.join(',')}) ${bad.join(' ')}`);
   await shot('15-phone-race');
+  must(await p.locator('[data-testid="outside-help"]').isVisible(), `${tag} the Controls button stays during a race on touch`);
+  const secs = async () => { const [m, s] = (await p.locator('[data-testid="outside-race-time"]').textContent()).split(':'); return 60 * m + +s; };
+  await p.waitForTimeout(1500);
+  const before = await secs();
+  await p.locator('[data-testid="outside-race-restart"]').tap(); await p.waitForTimeout(300);
+  must(before > 1.5 && await secs() < before, `${tag} Restart race sets the clock back (${before} s before)`);
   await p.locator('[data-testid="outside-race-quit"]').tap(); await p.waitForTimeout(300);
   must(!(await p.locator('[data-testid="outside-race"]').count()), `${tag} Quit race clears the HUD on touch`);
 }
