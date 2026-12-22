@@ -39,7 +39,7 @@ const APPS = {
     steps: [['app home', (p) => shown(p, 'Shop by category')]],
   },
   blackout: {
-    deep: (p) => active(p).getByRole('button', { name: 'Black out screen' }).click(),
+    deep: (p) => active(p).getByRole('button', { name: 'Start black screen' }).click(),
     steps: [['screen uncovered', (p) => until(p, () => document.querySelector('[data-testid="blackout-app"]')?.dataset.black === 'false')]],
   },
   contact: {

@@ -12,6 +12,8 @@ portfolio can run without an Android runtime or a backend.
   payment-text button runs a cut-down port of the app's parsing rules (`expenseData.js`).
 - **BasketProof** re-creates the current Android app's screens by eye on
   invented sample data. If a store's fee is not known, it shows no total.
+- **Blackout** follows the Kotlin app's setup screen, cover, peek, call notice
+  and widget. The video app and Quick Settings shade are simulated.
 
 These reconstructions do not auto-sync when the original projects change.
 Future source updates require an intentional parity pass or a generated build;

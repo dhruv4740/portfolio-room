@@ -1,183 +1,276 @@
-// BlackoutApp.jsx — a browser stand-in for the Blackout Android app.
-// A fake player keeps "playing" (a timer, no audio) while the screen is pure black.
-// Unlock is a 600 ms press-and-hold, standing in for the fingerprint sensor.
+// The Blackout Android app, re-created in the browser. The setup screen, cover,
+// peek, call notice and widget follow the app's own source. The video app and
+// the Quick Settings shade around them are a simulation of a phone.
 import { useEffect, useRef, useState } from 'react';
+import { BATTERY, TRACK, fmtPos, lastRows, seedState, usageRows } from './blackoutData.js';
+import './blackout.css';
 
-const T = { bg: '#0A0E17', card: '#141B2A', line: '#243049', ink: '#F8FAFC', mute: '#9AA7BD', go: '#34D399' };
-const LENGTH = 1500; // 25:00 made-up track
-const HOLD_MS = 600;
+const ARM_GUARD_MS = 500; // the real app ignores the tap that armed it
+const PEEK_MS = 12000;
 const CALL_MS = 4000;
+const DOUBLE_TAP_MS = 250;
 
-const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+// Kept for the whole visit, so leaving the app and coming back changes nothing.
+let store = null;
 
-const css = `
-.bo-root{position:absolute;inset:0;background:${T.bg};color:${T.ink};display:flex;flex-direction:column;padding:40px 18px 34px;box-sizing:border-box;font:15px system-ui,sans-serif;overflow:auto;gap:14px}
-.bo-root button{font:inherit;cursor:pointer}
-.bo-root button:focus-visible,.bo-black:focus-visible{outline:2px solid ${T.ink};outline-offset:2px}
-.bo-art{align-self:center;width:120px;height:120px;border-radius:24px;background:linear-gradient(160deg,#1f2a44,#0d1220);border:1px solid ${T.line};display:grid;place-items:center;font-size:40px}
-.bo-bar{height:6px;border-radius:3px;background:${T.line};overflow:hidden}
-.bo-bar i{display:block;height:100%;background:${T.go}}
-.bo-row{display:flex;justify-content:space-between;color:${T.mute};font-size:13px}
-.bo-play{align-self:center;width:56px;height:56px;border-radius:50%;border:0;background:${T.ink};color:#04130D;font-size:20px}
-.bo-main{padding:16px;border:0;border-radius:14px;background:${T.go};color:#04130D;font-weight:700;font-size:18px}
-.bo-tile{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;border:1px solid ${T.line};background:${T.card};color:${T.ink};text-align:left}
-.bo-tile b{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#000;border:1px solid #fff;font-size:0}
-.bo-ghost{border:0;background:none;color:${T.mute};font-size:14px;text-decoration:underline;padding:6px}
-.bo-note{margin:0;padding:10px 12px;border-radius:12px;background:${T.card};border:1px solid ${T.line};font-size:14px}
-.bo-cap{margin:auto 0 0;color:${T.mute};font-size:12px;text-align:center}
-.bo-black{position:absolute;inset:0;z-index:100;background:#000;opacity:0;visibility:hidden;transition:opacity .25s ease,visibility 0s linear .25s;display:grid;place-items:center;touch-action:none;user-select:none;-webkit-user-select:none;outline-offset:-4px}
-.bo-black.is-on{opacity:1;visibility:visible;transition:opacity .25s ease}
-.bo-hint{position:absolute;left:0;right:0;bottom:22%;text-align:center;color:#4a4a4a;font-size:14px;opacity:0;transition:opacity .4s ease;pointer-events:none}
-.bo-hint.is-on{opacity:1}
-.bo-ring{width:64px;height:64px;opacity:0;pointer-events:none}
-.bo-ring.is-on{opacity:1}
-.bo-ring circle{fill:none;stroke:#6b6b6b;stroke-width:2;stroke-dasharray:176;stroke-dashoffset:176;transform:rotate(-90deg);transform-origin:center}
-.bo-ring.is-on circle{animation:bo-fill ${HOLD_MS}ms linear forwards}
-@keyframes bo-fill{to{stroke-dashoffset:0}}
-.bo-sr{position:absolute;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none}
-@media (prefers-reduced-motion:reduce){.bo-black,.bo-black.is-on,.bo-hint{transition:none!important}.bo-ring.is-on circle{animation:none!important;stroke-dashoffset:0}}
-`;
+const ICONS = {
+  moon: 'M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z',
+  wifi: 'M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0M12 19.5h.01',
+  bt: 'M7 7l10 10-5 4V3l5 4L7 17',
+  torch: 'M8 3h8l-1 6v11H9V9zM12 12v2',
+  plane: 'M10 4l4 0 0 6 7 4v2l-7-2v4l2 2H8l2-2v-4l-7 2v-2l7-4z',
+  pause: 'M9 5v14M15 5v14',
+  play: 'M7 4l13 8-13 8z',
+  finger: 'M5 11a7 7 0 0 1 14 0M8 20c-2-3-2-6-2-9a6 6 0 0 1 12 0v2M12 11c0 5 1 7 3 9M9 12a3 3 0 0 1 6 0c0 3 .5 5 2 6',
+};
+const Icon = ({ name }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[name]} /></svg>;
 
-export default function BlackoutApp() {
-  const [pos, setPos] = useState(0);
-  const [playing, setPlaying] = useState(true);
+function Rows({ title, rows }) {
+  return (
+    <>
+      <h3>{title}</h3>
+      <div className="bo-card" data-testid={`blackout-${title.toLowerCase().replace(' ', '-')}`}>
+        {rows.map(([k, v]) => <div className="bo-kv" key={k}><span>{k}</span><b>{v}</b></div>)}
+      </div>
+    </>
+  );
+}
+
+export default function BlackoutApp({ registerBack }) {
+  const [data, setData] = useState(() => store || seedState());
+  const set = (patch) => setData((d) => ({ ...d, ...(typeof patch === 'function' ? patch(d) : patch) }));
+  store = data;
+
   const [black, setBlack] = useState(false);
+  const [shade, setShade] = useState(false);
+  const [prompt, setPrompt] = useState(false);
+  const [peek, setPeek] = useState(null); // where the clock was drawn
   const [hint, setHint] = useState(false);
-  const [holding, setHolding] = useState(false);
-  const [msg, setMsg] = useState('');
-  const [armed, setArmed] = useState(false);
+  const [callDue, setCallDue] = useState(false);
   const [call, setCall] = useState(false);
-  const posRef = useRef(0);
-  const playingRef = useRef(true);
-  const blackRef = useRef(false);
-  const startPos = useRef(0);
-  const holdStart = useRef(0);
-  const hintTimer = useRef(0);
-  const overlay = useRef(null);
-
-  playingRef.current = playing;
+  const [note, setNote] = useState('');
+  const started = useRef(null); // { at, pos } while the cover is up
+  const tapTimer = useRef(0);
+  const posRef = useRef(data.pos);
+  posRef.current = data.pos;
 
   // The player keeps advancing while the screen is black. That is the point.
   useEffect(() => {
+    if (!data.playing) return undefined;
     let last = performance.now();
     const id = setInterval(() => {
       const now = performance.now();
-      if (playingRef.current) {
-        posRef.current = Math.min(LENGTH, posRef.current + (now - last) / 1000);
-        setPos(posRef.current);
-      }
+      const step = (now - last) / 1000;
       last = now;
+      set((d) => ({ pos: (d.pos + step) % TRACK }));
     }, 250);
     return () => clearInterval(id);
-  }, []);
-  useEffect(() => () => clearTimeout(hintTimer.current), []);
+  }, [data.playing]);
 
-  function showHint(ms) {
-    clearTimeout(hintTimer.current);
-    setHint(true);
-    hintTimer.current = setTimeout(() => setHint(false), ms);
-  }
+  const finish = () => {
+    const from = started.current;
+    if (!from) return null;
+    started.current = null;
+    const session = { start: from.at, end: Date.now() };
+    set((d) => ({ sessions: [...d.sessions, session], last: session }));
+    store = { ...store, sessions: [...store.sessions, session], last: session };
+    return from;
+  };
+  // Phone Home unmounts the app: close the running session first.
+  useEffect(() => () => { clearTimeout(tapTimer.current); finish(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  function goBlack() {
-    if (blackRef.current) return;
-    blackRef.current = true;
-    startPos.current = posRef.current;
-    setMsg('');
+  function arm() {
+    started.current = { at: Date.now(), pos: posRef.current };
+    setShade(false);
+    setPrompt(false);
+    setPeek(null);
     setCall(false);
+    setNote('');
     setBlack(true);
-    showHint(2500);
-    setTimeout(() => overlay.current?.focus({ preventScroll: true }), 0);
   }
 
-  function unblack(note = true) {
-    if (!blackRef.current) return;
-    blackRef.current = false;
-    clearTimeout(hintTimer.current);
-    setHint(false);
-    setHolding(false);
-    holdStart.current = 0;
+  function unlock() {
+    const from = finish();
+    clearTimeout(tapTimer.current);
     setBlack(false);
-    if (note) setMsg(`Played ${fmt(posRef.current - startPos.current)} with the screen off.`);
+    setPrompt(false);
+    setPeek(null);
+    if (!from) return;
+    const off = fmtPos((Date.now() - from.at) / 1000);
+    setNote(data.playing ? `Screen was off for ${off}. Playback ran on from ${fmtPos(from.pos)}.` : `Screen was off for ${off}.`);
   }
 
-  function pressStart() {
-    if (holdStart.current) return;
-    holdStart.current = performance.now();
-    setHolding(true);
-  }
-  function pressEnd(cancel) {
-    if (!holdStart.current) return;
-    const held = performance.now() - holdStart.current;
-    holdStart.current = 0;
-    setHolding(false);
-    if (cancel) return;
-    if (held >= HOLD_MS) unblack();
-    else showHint(2000);
-  }
-
-  // A simulated call arms a timer. It only matters if the screen is black when it fires.
+  // A small hint, shown after a moment and then faded.
   useEffect(() => {
-    if (!armed) return undefined;
-    const id = setTimeout(() => {
-      setArmed(false);
-      if (blackRef.current) { unblack(false); setCall(true); }
-    }, CALL_MS);
-    return () => clearTimeout(id);
-  }, [armed]);
+    if (!black) return undefined;
+    setHint(false);
+    const show = setTimeout(() => setHint(true), 1200);
+    const hide = setTimeout(() => setHint(false), 5200);
+    return () => { clearTimeout(show); clearTimeout(hide); };
+  }, [black]);
 
-  const onKeyDown = (e) => {
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); unblack(); }
-    else if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); pressStart(); }
+  useEffect(() => {
+    if (!peek) return undefined;
+    const id = setTimeout(() => setPeek(null), PEEK_MS);
+    return () => clearTimeout(id);
+  }, [peek]);
+
+  useEffect(() => {
+    if (!callDue) return undefined;
+    const id = setTimeout(() => { setCallDue(false); setCall(true); }, CALL_MS);
+    return () => clearTimeout(id);
+  }, [callDue]);
+
+  function openPrompt(withPeek) {
+    if (withPeek) setPeek({ left: 30 + Math.round(Math.random() * 60), top: 60 + Math.round(Math.random() * 90) });
+    setPrompt(true);
+  }
+
+  // One tap: clock and prompt. Two taps: prompt only, the screen stays black.
+  function tapCover(event) {
+    if (Date.now() - (started.current?.at || 0) < ARM_GUARD_MS) return;
+    clearTimeout(tapTimer.current);
+    if (event.detail === 0) openPrompt(true);
+    else if (event.detail > 1) openPrompt(false);
+    else tapTimer.current = setTimeout(() => openPrompt(true), DOUBLE_TAP_MS);
+  }
+
+  // Back goes: prompt, cover, shade, video, setup.
+  const backRef = useRef(null);
+  backRef.current = () => {
+    if (prompt) setPrompt(false);
+    else if (black) unlock();
+    else if (shade) setShade(false);
+    else if (data.screen === 'player') set({ screen: 'setup' });
+    else return false;
+    return true;
   };
-  const onKeyUp = (e) => {
-    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pressEnd(false); }
-  };
+  useEffect(() => registerBack?.(() => backRef.current()), [registerBack]);
+
+  const now = new Date();
+  const checks = [
+    ['Accessibility service', 'Connected'],
+    ['Screen lock', 'Set'],
+    ['Battery optimization', data.batteryExempt ? 'Exempt' : "Exempt Blackout so it isn't stopped overnight"],
+    ['Notifications', 'Allowed'],
+    ['Ringer', 'Normal'],
+    ['Do Not Disturb', 'Off'],
+  ];
+  const toggle = (key, title, detail) => (
+    <div className="bo-card">
+      <button type="button" className="bo-line" role="switch" aria-checked={data[key]} onClick={() => set({ [key]: !data[key] })}>
+        <span>{title}<small>{detail}</small></span><i className="bo-switch" />
+      </button>
+    </div>
+  );
 
   return (
-    <div className="bo-root" data-testid="blackout-app" data-black={black ? 'true' : 'false'}>
-      <style>{css}</style>
-      <div className="bo-art" aria-hidden="true">♪</div>
-      <div style={{ textAlign: 'center' }}>
-        <b style={{ fontSize: 19 }}>Night Shift Lo-fi</b>
-        <div style={{ color: T.mute, fontSize: 13, marginTop: 2 }}>Episode 12 · Quiet Hours Mix</div>
-      </div>
-      <div>
-        <div className="bo-bar" role="progressbar" aria-label="Playback position" aria-valuemin={0} aria-valuemax={LENGTH} aria-valuenow={Math.floor(pos)} aria-valuetext={`${fmt(pos)} of ${fmt(LENGTH)}`} data-testid="blackout-progress">
-          <i style={{ width: `${(pos / LENGTH) * 100}%` }} />
+    <div className="blackout-app-root" data-testid="blackout-app" data-black={black ? 'true' : 'false'} data-screen={data.screen}>
+      {data.screen === 'setup' ? (
+        <div className="bo-scroll" inert={black}>
+          <span className="bo-tag">Sample data · browser demo</span>
+          <h2>Blackout</h2>
+          <small>{black ? 'On. Tap the black screen to unlock.' : 'Ready when you are.'}</small>
+          {note && <p className="bo-note" role="status">{note}</p>}
+          <button type="button" className="bo-start" onClick={arm}>Start black screen</button>
+          <button type="button" className="bo-ghost" onClick={() => { setNote(''); set({ screen: 'player' }); }}>Try it over a video (simulation)</button>
+
+          <h3>SETUP</h3>
+          <div className="bo-card">
+            {checks.map(([title, detail]) => {
+              const warn = title === 'Battery optimization' && !data.batteryExempt;
+              const Tag = warn ? 'button' : 'div';
+              return (
+                <Tag key={title} type={warn ? 'button' : undefined} className="bo-line" onClick={warn ? () => set({ batteryExempt: true }) : undefined}>
+                  <i className={`bo-dot${warn ? ' is-warn' : ''}`} />
+                  <span>{title}<small>{detail}</small></span>
+                  {warn && <em className="bo-fix">Fix</em>}
+                </Tag>
+              );
+            })}
+          </div>
+
+          <Rows title="LAST SESSION" rows={lastRows(data.last)} />
+          <Rows title="USAGE" rows={usageRows(data.sessions)} />
+
+          <h3>OPTIONS</h3>
+          {toggle('alarmFloor', 'Keep alarms loud', 'Raise alarm volume to 80% while on')}
+          {toggle('unplugAlert', 'Charger unplugged alert', 'Sound and a notice if the cable comes out while on')}
+          <small>Alarm volume 13/16 · Ring volume 10/16</small>
+
+          <h3>HOME SCREEN WIDGET</h3>
+          <button type="button" className="bo-widget" onClick={arm}>
+            <Icon name="moon" /><span>Blackout<small>Tap to start</small></span>
+          </button>
+          <button type="button" className="bo-ghost" onClick={() => { setNote(''); setCall(false); setData(seedState()); }}>Reset demo</button>
         </div>
-        <div className="bo-row" aria-hidden="true"><span>{fmt(pos)}</span><span>{fmt(LENGTH)}</span></div>
-      </div>
-      <button type="button" className="bo-play" aria-label={playing ? 'Pause' : 'Play'} onClick={() => setPlaying((p) => !p)}>{playing ? '❚❚' : '▶'}</button>
-      <button type="button" className="bo-main" onClick={goBlack}>Black out screen</button>
-      <button type="button" className="bo-tile" aria-label="Blackout quick settings tile" onClick={goBlack}>
-        <b aria-hidden="true">·</b><span>Blackout<br /><small style={{ color: T.mute }}>Quick Settings tile</small></span>
-      </button>
-      <button type="button" className="bo-ghost" disabled={armed} onClick={() => setArmed(true)}>{armed ? 'Call arrives in 4 seconds' : 'Simulate incoming call'}</button>
-      <div aria-live="polite">
-        {msg && <p className="bo-note">{msg}</p>}
-        {call && <p className="bo-note" role="status"><b>Incoming call</b><br />Blackout uncovers for calls and alarms.</p>}
-      </div>
-      <p className="bo-cap">Demo of the Android app. On an OLED screen, black pixels are switched off.</p>
-      <div
-        ref={overlay}
-        className={`bo-black${black ? ' is-on' : ''}`}
-        role="dialog"
-        aria-label="Screen blacked out. Press and hold to unlock."
-        tabIndex={black ? 0 : -1}
-        inert={!black}
-        data-testid="blackout-screen"
-        onPointerDown={pressStart}
-        onPointerUp={() => pressEnd(false)}
-        onPointerCancel={() => pressEnd(true)}
-        onPointerLeave={() => pressEnd(true)}
-        onKeyDown={onKeyDown}
-        onKeyUp={onKeyUp}
-        onContextMenu={(e) => e.preventDefault()}
-      >
-        <svg className={`bo-ring${holding ? ' is-on' : ''}`} viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="28" /></svg>
-        <p className={`bo-hint${hint ? ' is-on' : ''}`} aria-hidden="true">Audio keeps playing. Hold to unlock.</p>
-        <button type="button" className="bo-sr" tabIndex={-1} data-phone-dialog-close="" aria-label="Unlock screen" onClick={() => unblack()} />
-      </div>
+      ) : (
+        <div className="bo-scroll" inert={black || shade}>
+          <span className="bo-tag">Simulation · a video app on the phone</span>
+          <button type="button" className="bo-start" onClick={() => setShade(true)}>Pull down Quick Settings</button>
+          <div className="bo-video" aria-hidden="true">
+            <svg viewBox="0 0 160 90"><path d="M20 66h120M20 66V20h120v46M36 34h50M36 44h72M36 54h38" /></svg>
+          </div>
+          <p><b>Operating Systems, lecture 12</b><small>Scheduling and context switches</small></p>
+          <div className="bo-bar" role="progressbar" aria-label="Playback position" aria-valuemin={0} aria-valuemax={TRACK} aria-valuenow={Math.floor(data.pos)} data-testid="blackout-progress">
+            <i style={{ width: `${(data.pos / TRACK) * 100}%` }} />
+          </div>
+          <div className="bo-times" aria-hidden="true"><span>{fmtPos(data.pos)}</span><span>{fmtPos(TRACK)}</span></div>
+          <div className="bo-row">
+            <button type="button" className="bo-round" aria-label={data.playing ? 'Pause' : 'Play'} onClick={() => set({ playing: !data.playing })}><Icon name={data.playing ? 'pause' : 'play'} /></button>
+          </div>
+          {note && <p className="bo-note" role="status">{note}</p>}
+          {call && !black && (
+            <div className="bo-note" role="status">
+              <b>Incoming call</b><small>Sample caller</small>
+              <div className="bo-row"><button type="button" className="bo-ghost" onClick={() => setCall(false)}>Dismiss call</button></div>
+            </div>
+          )}
+          <button type="button" className="bo-ghost" disabled={callDue} onClick={() => setCallDue(true)}>
+            {callDue ? 'Call arrives in 4 seconds. Black out now.' : 'Ring me in 4 seconds'}
+          </button>
+          <button type="button" className="bo-ghost" onClick={() => set({ screen: 'setup' })}>Back to the Blackout app</button>
+        </div>
+      )}
+
+      {shade && !black && (
+        <div className="bo-shade" data-testid="blackout-shade">
+          <div className="bo-panel">
+            <div className="bo-qs is-static"><Icon name="wifi" /><span>Wi-Fi</span></div>
+            <div className="bo-qs is-static"><Icon name="bt" /><span>Bluetooth</span></div>
+            <button type="button" className="bo-qs is-target" aria-label="Blackout quick settings tile" onClick={arm}><Icon name="moon" /><span>Blackout<small>Off. Tap me</small></span></button>
+            <div className="bo-qs is-static"><Icon name="torch" /><span>Torch</span></div>
+            <button type="button" className="bo-close" onClick={() => setShade(false)}>Close Quick Settings</button>
+          </div>
+          <button type="button" className="bo-dismiss" tabIndex={-1} aria-hidden="true" onClick={() => setShade(false)} />
+        </div>
+      )}
+
+      {black && (
+        <div className="bo-cover" data-blackout-cover="true" data-testid="blackout-screen">
+          <button type="button" className="bo-tap" aria-label="Screen is black. Tap to unlock." onClick={tapCover} autoFocus />
+          {peek && (
+            <div className="bo-peek" style={peek} data-testid="blackout-peek">
+              <p>{now.toTimeString().slice(0, 5)}</p>
+              <p>{now.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}</p>
+              <p>{BATTERY}% · charging</p>
+              <button type="button" onClick={() => setPrompt(true)}>Unlock</button>
+            </div>
+          )}
+          {call && <p className="bo-ringing" role="status">Incoming call<span>Tap to unlock and answer</span></p>}
+          <p className={`bo-hint${hint && !prompt ? ' is-on' : ''}`} data-testid="blackout-hint">
+            {data.playing ? 'Simulation. Still playing. Tap to unlock.' : 'Simulation. Tap to unlock.'}
+          </p>
+          {prompt && (
+            <div className="bo-auth" data-testid="blackout-auth">
+              <b>Unlock</b>
+              <button type="button" className="bo-finger" aria-label="Use fingerprint" onClick={unlock}><Icon name="finger" /></button>
+              <small>Touch the fingerprint (simulated)</small>
+              <button type="button" className="bo-cancel" onClick={() => setPrompt(false)}>Cancel</button>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

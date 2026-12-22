@@ -1,0 +1,102 @@
+// The Blackout phone demo, every state. GPU=1 BASE=http://localhost:8799 node scripts/verify-blackout.mjs
+import { chromium } from 'playwright';
+import { mkdirSync } from 'node:fs';
+const BASE = process.env.BASE || 'http://localhost:8799';
+const SHOTS = 'tmp-measure/blackout';
+mkdirSync(SHOTS, { recursive: true });
+const b = await chromium.launch(process.env.GPU === '1' ? { channel: 'chromium', args: ['--use-angle=d3d11', '--ignore-gpu-blocklist'] } : {});
+let total = 0, failed = 0;
+const check = (name, ok, detail = '') => { total++; if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? ' - ' + detail : ''}`); };
+
+const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
+const p = await ctx.newPage();
+const errors = [];
+p.on('pageerror', (e) => errors.push(e.message));
+p.setDefaultTimeout(15000);
+await p.addInitScript(() => { sessionStorage.setItem('v3:arrival-seen', '1'); localStorage.setItem('v3:surface-override', 'scan'); });
+await p.goto(BASE + '/');
+const app = p.locator('.phone-screen [data-testid="blackout-app"]');
+const btn = (name) => app.getByRole('button', { name, exact: true });
+const id = (name) => app.getByTestId(`blackout-${name}`);
+const back = () => p.getByRole('button', { name: 'Back', exact: true }).click();
+const shot = async (name) => { await p.waitForTimeout(250); await p.locator('.phone-screen').first().screenshot({ path: `${SHOTS}/${name}.png` }); };
+const seen = (loc) => loc.waitFor({ timeout: 8000 }).then(() => true, () => false);
+const gone = (loc) => loc.waitFor({ state: 'detached', timeout: 8000 }).then(() => true, () => false);
+const statusBar = () => p.locator('.phone-screen .ps-status-bar').isVisible();
+const targets = async (label) => {
+  const bad = await app.locator('button:visible:not([inert] button)').evaluateAll((els) => els.filter((e) => { const r = e.getBoundingClientRect(); return r.height < 43.5 || r.width < 43.5; }).map((e) => e.getAttribute('aria-label') || e.textContent));
+  check(`${label}: tap targets at least 44px`, !bad.length, bad.join(', '));
+};
+const tapCover = async () => { await p.waitForTimeout(600); await id('screen').click({ position: { x: 300, y: 500 } }); };
+
+await p.locator('#p-blackout').getByRole('button', { name: 'Try it' }).first().click();
+await app.waitFor();
+await p.waitForTimeout(600);
+check('setup: status bar shows', await statusBar());
+check('setup: sample data label', await app.getByText('Sample data', { exact: false }).first().isVisible());
+await targets('setup'); await shot('1-setup');
+
+await app.getByRole('button', { name: /Battery optimization/ }).click();
+check('setup: Fix turns the row green', await seen(app.getByText('Exempt', { exact: true })));
+await btn('Try it over a video (simulation)').click();
+check('player: progress shows', await seen(id('progress')));
+await targets('player'); await shot('2-player');
+await btn('Pull down Quick Settings').click();
+await targets('shade'); await shot('3-shade');
+await back();
+check('shade: Back closes it', await gone(id('shade')));
+
+await btn('Ring me in 4 seconds').click();
+await btn('Pull down Quick Settings').click();
+await btn('Blackout quick settings tile').click();
+check('cover: shows', await seen(id('screen')));
+check('cover: status bar hidden', !await statusBar());
+const [cover, screen] = [await id('screen').boundingBox(), await p.locator('.phone-screen').first().boundingBox()];
+check('cover: reaches the top edge', cover.y - screen.y <= 11, `${Math.round(cover.y - screen.y)}px`);
+const before = Number(await id('progress').getAttribute('aria-valuenow'));
+await p.waitForTimeout(1500);
+check('cover: hint appears', await id('hint').evaluate((e) => e.classList.contains('is-on')));
+await shot('4-cover');
+check('cover: playback keeps running', Number(await id('progress').getAttribute('aria-valuenow')) > before);
+check('call: notice shows on the cover', await seen(id('screen').getByText('Incoming call')));
+await shot('5-ringing');
+await p.waitForTimeout(3000);
+check('cover: hint fades', !await id('hint').evaluate((e) => e.classList.contains('is-on')));
+await tapCover();
+check('tap: clock and unlock prompt', await seen(id('peek')) && await seen(id('auth')));
+await shot('6-peek');
+await btn('Cancel').click();
+check('cancel: cover stays with an Unlock button', await seen(id('screen')) && await seen(btn('Unlock')));
+await btn('Unlock').click();
+await btn('Use fingerprint').click();
+check('unlock: back on the video', await gone(id('screen')) && await statusBar());
+check('unlock: says how long', await seen(app.getByText(/Screen was off for/)));
+await shot('7-unlocked');
+
+await btn('Pull down Quick Settings').click();
+await btn('Blackout quick settings tile').click();
+await p.waitForTimeout(600);
+await id('screen').dblclick({ position: { x: 300, y: 500 } });
+check('double tap: prompt without the clock', await seen(id('auth')) && !await id('peek').count());
+await back();
+check('Back: closes the prompt first', await gone(id('auth')) && await seen(id('screen')));
+await back();
+check('Back: then uncovers', await gone(id('screen')));
+await back();
+check('Back: video to setup', await seen(btn('Start black screen')));
+check('setup: last session is this one', await id('last-session').getByText('Screen off for').count() === 1);
+await shot('8-last-session');
+
+await btn('Start black screen').click();
+await p.getByRole('button', { name: 'Phone home', exact: true }).click();
+check('Home: leaves the cover', await p.waitForFunction(() => document.querySelector('.phone-screen')?.dataset.app === 'home').then(() => true, () => false) && await statusBar());
+await shot('9-home');
+await p.locator('.phone-screen').getByRole('button', { name: 'Open Blackout' }).click();
+check('reopen: state is kept', await seen(app.getByText('Exempt', { exact: true })) && !await id('screen').count());
+await btn('Reset demo').click();
+check('reset: seed is back', await seen(app.getByRole('button', { name: /Battery optimization/ })));
+
+check('no page errors', !errors.length, errors.join('; '));
+console.log(`${total - failed}/${total} passed`);
+await b.close();
+process.exit(failed ? 1 : 0);

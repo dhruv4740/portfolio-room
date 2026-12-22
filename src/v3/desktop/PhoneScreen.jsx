@@ -69,7 +69,7 @@ const WALKTHROUGH = {
   blackout: {
     title: 'Blackout',
     body: 'Turns an OLED screen fully black while audio keeps playing. Black pixels are switched off, which saves battery.',
-    steps: ['Tap Black out screen, then press and hold to unlock.'],
+    steps: ['Tap Try it over a video, pull down Quick Settings and tap the tile.', 'Tap the black screen to unlock.'],
   },
 };
 
@@ -359,7 +359,7 @@ const PhoneScreen = forwardRef(function PhoneScreen({
   // Each app registers its own "go back one step" here, keyed by app id. It returns
   // false when the app is already at its root.
   const appBack = useRef({});
-  const registerBack = useMemo(() => Object.fromEntries(['expense', 'basketproof', 'contact'].map((id) => [id, (fn) => {
+  const registerBack = useMemo(() => Object.fromEntries(['expense', 'basketproof', 'contact', 'blackout'].map((id) => [id, (fn) => {
     appBack.current[id] = fn;
     return () => { if (appBack.current[id] === fn) delete appBack.current[id]; };
   }])), []);
@@ -1782,7 +1782,7 @@ const PhoneScreen = forwardRef(function PhoneScreen({
         aria-hidden={app !== 'blackout'}
         inert={app !== 'blackout'}
       >
-          {app === 'blackout' && <BlackoutApp />}
+          {app === 'blackout' && <BlackoutApp registerBack={registerBack.blackout} />}
           <button type="button" className="ps-home-bar-btn" aria-label="Go home" onClick={() => goHome()}>
             <span className="ps-home-bar" />
           </button>
