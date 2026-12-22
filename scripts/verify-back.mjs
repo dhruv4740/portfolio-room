@@ -327,6 +327,29 @@ for (const name of ['Blackout', 'Fact or Cap']) {
     record(`keyboard: focus returns to "${name}"`, await focused(name));
     await p.waitForTimeout(1500);
   }
+  await button('Step outside').press('Enter');
+  await p.getByTestId('outside-intro').waitFor({ timeout: 60000 });
+  await p.waitForTimeout(3000);
+  await p.getByTestId('outside-intro-start').press('Space');
+  await until(p, () => !document.querySelector('.outside-root[data-fly]'));
+  await p.waitForTimeout(1500);
+  for (const [opener, dialog] of [['outside-help', 'outside-controls'], ['.outside-mini', 'outside-map']]) {
+    const from = opener.startsWith('.') ? p.locator(opener) : p.getByTestId(opener);
+    await from.focus();
+    await p.keyboard.press('Shift+Tab');
+    await p.keyboard.press('Tab');
+    await p.keyboard.press('Space');
+    record(`keyboard: Space opens ${dialog}`, await p.getByTestId(dialog).waitFor({ timeout: 8000 }).then(() => true, () => false));
+    let left = false;
+    for (let i = 0; i < 25; i++) { await p.keyboard.press('Tab'); left ||= await p.evaluate(() => !document.activeElement?.closest('.outside-root [role="dialog"]')); }
+    record(`keyboard: Tab stays in ${dialog}`, !left);
+    await p.keyboard.press('Escape');
+    record(`keyboard: focus returns after ${dialog}`, await until(p, (s) => document.activeElement?.matches(s), opener.startsWith('.') ? opener : `[data-testid="${opener}"]`));
+  }
+  await p.keyboard.press('Escape');
+  await gone(p, '[data-testid="outside"]');
+  await p.waitForTimeout(1500);
+
   await p.keyboard.press('Control+k');
   await p.locator('[data-testid="command-palette"]').waitFor();
   await p.waitForTimeout(300);

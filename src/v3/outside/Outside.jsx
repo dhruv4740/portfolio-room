@@ -1,6 +1,7 @@
 // "Step outside": a night city below the window with a small car to drive.
 // This whole folder is a lazy chunk (Scan.jsx imports it with React.lazy), so the room's startup is unchanged.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { focusWhenShown } from '../lib/focusWhenShown.js';
 import { createOutside } from './outsideScene.js';
 import { isMuted } from './audio.js';
 import { drawMini, drawFull, mapToWorld, mapTransform } from './minimap.js';
@@ -215,6 +216,13 @@ export default function Outside({ onExit }) {
     return () => clearInterval(id);
   }, []);
   useEffect(() => { if (mapOpen) firstDest.current?.focus(); }, [mapOpen]);
+  // Closing the map or the controls panel puts focus back on the button that opens it.
+  const lastDialog = useRef(null);
+  useEffect(() => {
+    if (mapOpen) lastDialog.current = '.outside-mini';
+    else if (keysOpen) lastDialog.current = '.outside-help';
+    else if (lastDialog.current) { focusWhenShown(document.querySelector(lastDialog.current)); lastDialog.current = null; }
+  }, [mapOpen, keysOpen]);
   useEffect(() => () => clearTimeout(toastT.current), []);
 
 
@@ -312,6 +320,15 @@ export default function Outside({ onExit }) {
     const down = (e) => {
       if (typing(e.target) || askRef.current || document.getElementById('ask-card')?.classList.contains('open')) return;
       if (flyRef.current) { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) skipFly(); return; }
+      // Tab goes round an open map or panel instead of into the scene behind it.
+      const dialog = e.key === 'Tab' && (keysRef.current || mapRef.current || panelRef.current) && document.querySelector('.outside-root [role="dialog"]');
+      if (dialog) {
+        const stops = [...dialog.querySelectorAll('button:not(:disabled), a[href]')];
+        const at = stops.indexOf(document.activeElement), next = at < 0 ? 0 : (at + (e.shiftKey ? -1 : 1) + stops.length) % stops.length;
+        e.preventDefault(); e.stopImmediatePropagation(); stops[next]?.focus(); return;
+      }
+      // Space and Enter belong to a button reached with the keyboard (a clicked one keeps them for driving).
+      if ((e.key === ' ' || e.key === 'Enter') && e.target instanceof Element && e.target.matches('button:focus-visible')) return;
       if ((e.key === 'n' || e.key === 'N') && !e.metaKey && !e.ctrlKey && !e.altKey && !e.repeat) { e.preventDefault(); e.stopImmediatePropagation(); muteRef.current(); return; }
       if (introRef.current && (e.key === 'Enter' || e.key === ' ' || e.key === 'e' || e.key === 'E')) { e.preventDefault(); e.stopImmediatePropagation(); startDriving(); return; }
       if (e.key === 'Escape') {
@@ -607,7 +624,7 @@ kbd { display:inline-block; min-width:22px; padding:1px 6px; margin-right:3px; b
 .outside-num-place { background:#2aa9a0; }
 .outside-places { grid-template-columns:1fr 1fr; }
 .outside-map-note { margin:0; font:400 13px/1.4 system-ui, sans-serif; }
-.outside-map-actions { display:flex; gap:10px; }
+.outside-map-actions { display:flex; gap:10px; position:sticky; bottom:0; padding:8px 0; background:#080b14; box-shadow:0 24px 0 #080b14; }
 .outside-row { display:flex; gap:8px; }
 .outside-row .btn:first-child { flex:1; min-width:0; }
 .outside-map-side .outside-jump { width:auto; flex:none; justify-content:center; padding:0 14px; }

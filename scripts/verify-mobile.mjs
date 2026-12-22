@@ -130,7 +130,8 @@ for (const [width, height] of [[844, 390], [768, 1024]]) {
   await page.getByRole('button', { name: 'Step out' }).tap({ timeout: 30000 });
   await page.getByRole('button', { name: 'Skip' }).tap({ timeout: 8000 }).catch(() => {});
   await page.locator('.outside-mini').tap({ timeout: 30000 });
-  const side = await rect(page, '.outside-map-side');
+  const side = await rect(page, '.outside-map-side'), close = await rect(page, '[data-testid="outside-map-close"]');
+  check('768x1024 city map: Close on screen', !!close && close.y >= 0 && close.b <= 1024, JSON.stringify(close));
   check('768x1024 city map: list on screen', !!side && side.x >= 0 && side.r <= 768, JSON.stringify(side));
   await ctx.close();
 }
