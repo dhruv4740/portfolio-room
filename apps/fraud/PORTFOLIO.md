@@ -32,8 +32,8 @@ auth state in `src/firebase/firebase.tsx`, `src/components/AuthGuard.tsx`,
 `src/services/api.ts`. No Firebase SDK or axios import remains in the static
 bundle. The untouched CSV uploader still parses user-selected local CSV files.
 
-Portfolio-only behaviour change: the landing page's "Start Free Trial" button
-had no handler in the source; it now navigates to `/dashboard` (the demo user
+Portfolio-only behaviour change: the landing page's hero button (no handler in
+the source, labelled "Open dashboard" here) navigates to `/dashboard` (the demo user
 is already signed in), so a visitor reaches the working demo from the hero.
 `index.html`'s `<title>` is "Fraud Detection" instead of the template's
 "Vite + React + TS" (it is the tab and window title).
@@ -48,4 +48,5 @@ the landing page is at `#/home`, reached from the navbar logo. New
 `src/lib/analyse.ts` (one CSV analysis path with reasons) and `src/lib/note.ts`
 ("Not part of this demo" toast). `Dashboard`, `CsvUploader` and `DataTable`
 were rewritten around them; `Footer`, `Login`, `Signup` and `Profile` controls
-that did nothing now work or show the note. `Landing` stacks on narrow screens.
+that did nothing now work or show the note. `Landing` stacks on narrow screens. Its invented
+testimonials, security, support and integration claims were removed (2026-12).
