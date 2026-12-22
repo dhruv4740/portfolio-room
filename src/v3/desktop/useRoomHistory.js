@@ -1,18 +1,30 @@
-// Keeps exactly one extra history entry while the visitor is deeper than the
-// room's opening screen, so browser Back steps back one level instead of
-// leaving /room/. Mirrors public/os/shell/ask-pill.js.
+// Browser Back steps back one level inside the room instead of leaving /room/.
+//
+// While the visitor is deeper than the opening screen, a small stack of our own
+// history entries sits on top of the room's entry, and each Back uses up one.
+// They are added together on a click, never in answer to a Back: Chrome's Back
+// button skips entries that a page adds without a user gesture, so adding the
+// entry again after every Back let the second press leave the room.
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useLocation, useNavigationType } from 'react-router-dom';
 
 const KEY = 'v3RoomDepth';
+const SPARE = 8; // more than the deepest chain: dialog, app screens, phone home, desk, opening screen
 
-function mergeDepth(state) {
-  return state && typeof state === 'object' ? { ...state, [KEY]: 1 } : { [KEY]: 1 };
+const level = () => window.history.state?.[KEY] || 0;
+const tagged = (n) => ({ ...(window.history.state || {}), [KEY]: n });
+
+function fill(from) {
+  // Everything below the top entry points at the plain room: popping to a deep link would open it again.
+  const { href, pathname, search } = window.location;
+  const plain = `${pathname}${search}#/`;
+  window.history.replaceState(window.history.state, '', plain);
+  for (let n = from + 1; n <= SPARE; n += 1) window.history.pushState(tagged(n), '', n === SPARE ? href : plain);
 }
 
 export default function useRoomHistory(isDeep, onBack) {
-  // A reload keeps our extra entry: adopt it, so it is used or removed rather than left as a dead Back.
-  const pushed = useRef(!!window.history.state?.[KEY]);
+  // A reload keeps our entries: adopt them, so they are used or removed rather than left as dead Backs.
+  const at = useRef(level());
   const expectPop = useRef(false);
   const isDeepRef = useRef(isDeep);
   const onBackRef = useRef(onBack);
@@ -24,67 +36,70 @@ export default function useRoomHistory(isDeep, onBack) {
 
   useLayoutEffect(() => {
     if (isDeep) {
-      if (pushed.current) {
-        // Re-attach the tag if a HashRouter replaceState cleared it.
+      if (at.current) {
         // Never after a POP: the router can re-render before onPop has run.
-        if (navType === 'REPLACE' && !window.history.state?.[KEY] && !window.history.state?.askOpen && !expectPop.current) {
-          window.history.replaceState(mergeDepth(window.history.state), '');
+        if (navType === 'REPLACE' && !level() && !window.history.state?.askOpen && !expectPop.current) {
+          window.history.replaceState(tagged(at.current), '');
         }
-        return undefined;
-      }
-      pushed.current = true;
-      if (!expectPop.current && !window.history.state?.[KEY]) {
-        // The entry left underneath must not keep a deep link: popping to it would open it again.
-        const { href, pathname, search } = window.location;
-        window.history.replaceState(window.history.state, '', `${pathname}${search}#/`);
-        window.history.pushState(mergeDepth(window.history.state), '', href);
+      } else if (!expectPop.current && !level()) {
+        fill(0);
+        at.current = SPARE;
       }
       return undefined;
     }
-    if (!pushed.current) return undefined;
+    if (!at.current) return undefined;
     // Wait a beat: a hand-off (monitor to phone) is shallow for one render while it navigates,
     // and going back then would undo that navigation.
     const timer = setTimeout(() => {
-      pushed.current = false;
-      if (window.history.state?.[KEY] && !expectPop.current) {
+      at.current = 0;
+      const extra = level();
+      if (extra && !expectPop.current) {
         expectPop.current = true;
-        window.history.back();
+        window.history.go(-extra);
       }
     }, 100);
     return () => clearTimeout(timer);
   }, [isDeep, location, navType]);
 
   useEffect(() => {
+    const topUp = () => {
+      if (!isDeepRef.current || expectPop.current || window.history.state?.askOpen || level() !== at.current || at.current >= SPARE) return;
+      fill(at.current);
+      at.current = SPARE;
+    };
+    // After the click's own handlers, while it still counts as a user gesture.
+    const onGesture = (event) => { if (event.key !== 'Escape') setTimeout(topUp); };
     const onPop = () => {
+      const now = level();
       if (expectPop.current) {
         expectPop.current = false;
-        // Entered a deeper level again before our own history.back() landed.
-        if (pushed.current && isDeepRef.current && !window.history.state?.[KEY]) {
-          window.history.pushState(mergeDepth(window.history.state), '');
-        }
+        // Entered a deeper level again before our own history.go() landed.
+        if (isDeepRef.current && !now) { fill(0); at.current = SPARE; }
         return;
       }
-      if (window.history.state?.[KEY]) {
+      if (now === at.current) return; // Ask's entry closing above ours
+      if (now > at.current) {
         // Forward onto a used entry: keep it if deep, otherwise step straight off it.
-        // (While pushed, this is just Ask's entry closing above ours.)
-        if (!pushed.current) {
-          if (isDeepRef.current) pushed.current = true;
-          else { expectPop.current = true; window.history.back(); }
-        }
+        if (isDeepRef.current) at.current = now;
+        else { expectPop.current = true; window.history.go(-now); }
         return;
       }
-      if (!pushed.current) return;
-      // Already at the opening screen, entry not yet removed: let this Back leave.
-      if (!isDeepRef.current) { pushed.current = false; window.history.back(); return; }
-      // Put the entry back at once, so a second quick Back cannot slip past and leave the room.
-      // If this step reaches the opening screen, the effect above removes it again.
-      window.history.pushState(mergeDepth(window.history.state), '');
+      at.current = now;
+      // Already at the opening screen, entries not yet removed: let this Back leave.
+      if (!isDeepRef.current) { at.current = 0; window.history.go(-now - 1); return; }
       onBackRef.current();
+      if (!now) { fill(0); at.current = SPARE; }
     };
     const onShow = () => { expectPop.current = false; };
+    window.addEventListener('click', onGesture, true);
+    window.addEventListener('keydown', onGesture, true);
+    window.addEventListener('os:user-input', onGesture);
     window.addEventListener('popstate', onPop);
     window.addEventListener('pageshow', onShow);
     return () => {
+      window.removeEventListener('click', onGesture, true);
+      window.removeEventListener('keydown', onGesture, true);
+      window.removeEventListener('os:user-input', onGesture);
       window.removeEventListener('popstate', onPop);
       window.removeEventListener('pageshow', onShow);
     };
