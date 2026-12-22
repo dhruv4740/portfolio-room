@@ -837,7 +837,7 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
   }
   function clearWaypoint() { if (race) return; wp = null; resetBack(); buildRoute(); report(true); }
   function arrive() {
-    const d = wp.d; clearWaypoint();
+    const d = wp.d; if (onFoot && wp.label === 'Race start') onToast?.('Get in a car to race'); clearWaypoint();
     if (d != null && nearObj(d)) { pinned = d; near = nearObj(d); onNear(near); }
   }
 

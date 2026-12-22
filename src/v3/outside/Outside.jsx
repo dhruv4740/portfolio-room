@@ -240,6 +240,8 @@ export default function Outside({ onExit }) {
   const cur = nextJob(jobs), curK = cur && !cur.car ? cur.k : -1;
   useEffect(() => { if (raceAim.current) return; if (mode === 'drive' && curK >= 0) api.current?.setWaypoint(0, 0, curK); else if (mode === 'drive' && curK < 0 && jobs.car) api.current?.clearWaypoint(); }, [mode, curK, jobs.car, level, race.active]); // race.active: the job route comes back when a race ends
   useEffect(() => { api.current?.setCarMarker(mode === 'drive' && !jobs.car && !fly && ride.onFoot); }, [mode, jobs.car, fly, ride.onFoot, level]);
+  // The route to the flag may have been cleared by walking to it, so set it again on getting into a car.
+  useEffect(() => { if (!ride.onFoot && raceAim.current && !raceRef.current.ready) api.current?.setWaypoint(RACE.start.x, RACE.start.z, null, 'Race start'); }, [ride.onFoot]);
   // Driving away from the start line without racing gives the job route back.
   useEffect(() => {
     if (wasReady.current && !race.ready && !race.active && raceAim.current) { raceAim.current = false; if (curK >= 0) api.current?.setWaypoint(0, 0, curK); else api.current?.clearWaypoint(); }
