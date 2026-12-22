@@ -58,6 +58,69 @@ const overflowX = (page) => page.evaluate(() => document.documentElement.scrollW
   await ctx.close();
 }
 
+// A phone held sideways (844x390), a narrow tablet and a small phone.
+async function sized(path, width, height) {
+  const ctx = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true });
+  const page = await ctx.newPage();
+  await page.addInitScript(() => { sessionStorage.setItem('v3:arrival-seen', '1'); localStorage.setItem('v3:surface-override', 'scan'); });
+  await page.goto(BASE + path);
+  return { ctx, page };
+}
+const rect = (page, sel) => page.evaluate((s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r && { x: r.left, y: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; }, sel);
+const apart = (a, c) => !a || !c || !c.w || a.r <= c.x || c.r <= a.x || a.b <= c.y || c.b <= a.y;
+{
+  const { ctx, page } = await sized('/?demo=focuslock&notrack=1', 844, 390);
+  await page.getByRole('button', { name: 'Android app' }).tap();
+  await page.locator('.ps-nav').waitFor();
+  await page.waitForTimeout(800);
+  const screen = await rect(page, '.phone-screen');
+  check('sideways demo: phone uses the height', screen.h >= 360, `${Math.round(screen.h)} px`);
+  const top = await rect(page, '.fl-appbar'), bar = await rect(page, '.fl-nav'), nav = await rect(page, '.ps-nav');
+  check('sideways demo: FocusLock content has room', bar.y - top.b >= 60, `${Math.round(bar.y - top.b)} px`);
+  check('sideways demo: Back/Home on screen', nav.b <= 390);
+  await page.getByRole('button', { name: 'Phone home' }).tap();
+  await page.waitForTimeout(600);
+  const date = await rect(page, '.ps-date'), grid = await rect(page, '.ps-apps-grid');
+  check('sideways demo: phone home icons sit under the date', grid.y >= date.b - 1);
+  await ctx.close();
+}
+for (const [width, height] of [[844, 390], [768, 1024]]) {
+  const { ctx, page } = await sized('/room/?room=phone&notrack=1', width, height);
+  await page.locator('#ask-wrap').waitFor({ timeout: 60000 });
+  await page.waitForTimeout(3000);
+  const pill = await rect(page, '#ask-wrap'), cards = await rect(page, '.launchpad-choices'), link = await rect(page, '.launchpad-resume');
+  check(`${width}x${height} room: Ask pill clear of the cards`, !!cards && apart(pill, cards) && apart(pill, link));
+  check(`${width}x${height} room: Résumé link is 44px tall`, link.h >= 43.5, `${Math.round(link.h)} px`);
+  await ctx.close();
+}
+{
+  const { ctx, page } = await sized('/room/?room=phone&notrack=1#/phone/expense', 667, 375);
+  await page.locator('.link-card-go').tap({ timeout: 60000 }); // touch shows a card before opening the app
+  await page.locator('.ps-nav').waitFor({ timeout: 60000 });
+  await page.waitForTimeout(1500);
+  const screen = await rect(page, '.phone-screen'), back = await rect(page, '.escape-link');
+  check('667x375 room phone: link clear of the phone', apart(screen, back), JSON.stringify([screen, back]));
+  await ctx.close();
+}
+{
+  const { ctx, page } = await sized('/?notrack=1', 768, 1024);
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => window.scrollTo(0, 1600));
+  await page.waitForTimeout(800);
+  for (const sel of ['.w-pin .h-btn', '.w-pin .h-link', '.w-pin-name']) {
+    const ok = await page.evaluate((s) => { const el = document.querySelector(s); const r = el.getBoundingClientRect(); const y = r.top + r.height / 2; return [y - 21.5, y + 21.5].every((at) => el.contains(document.elementFromPoint(r.left + r.width / 2, at))); }, sel);
+    check(`home pinned bar: ${sel} takes a 44px tap`, ok);
+  }
+  await ctx.close();
+}
+{
+  const { ctx, page } = await sized('/?demo=fraud&notrack=1', 360, 740);
+  const menu = page.frameLocator('.work-demo-frame').getByRole('button', { name: 'Menu' });
+  const box = await menu.boundingBox({ timeout: 30000 }).catch(() => null);
+  check('F-Shield menu button is 44px', !!box && box.width >= 43.5 && box.height >= 43.5, JSON.stringify(box));
+  await ctx.close();
+}
+
 await browser.close();
 console.log(fails ? `${fails} FAIL` : 'all passed');
 process.exit(fails ? 1 : 0);
