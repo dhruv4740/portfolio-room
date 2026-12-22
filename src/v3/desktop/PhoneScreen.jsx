@@ -33,7 +33,6 @@ export { PHONE_SCREEN, PHONE_STAGE };
 const STORAGE_KEY = 'v3:focuslock';
 const TARGET = 'com.instagram.android';
 const BLOCK_SECONDS = 300;
-const GRANTED = 'Extension granted for 5 minutes. Stay intentional.';
 // Walkthrough beside the phone in the stage view: what each app is and what
 // to try. Facts only from docs/PROJECT-MATERIAL.md.
 const WALKTHROUGH = {
@@ -226,6 +225,7 @@ const PhoneScreen = forwardRef(function PhoneScreen({
   const [status, setStatus] = useState('');
   const [toast, setToast] = useState('');
   const [time, setTime] = useState(clock);
+  const GRANTED = `Extension granted for ${flState.extensionMinutes} minutes. Stay intentional.`;
 
   // Friction Sequence State
   const [frictionSteps, setFrictionSteps] = useState(['decision']);
@@ -733,16 +733,17 @@ const PhoneScreen = forwardRef(function PhoneScreen({
       </button>
     </div>
   );
-  // As in the app: stricter applies at once, weaker waits for the delay or the partner.
-  function saveLimit(value, extra = {}) {
+  // A stricter daily limit applies at once; a weaker one waits for the delay or
+  // the partner. The demo gates the daily limit only.
+  function saveLimit(value) {
     const current = flState.dailyLimitMinutes;
     const weaker = current > 0 && (value === 0 || value > current);
     setLimitDraft(null);
     if (weaker) {
-      updateFlState({ ...extra, pending: { limit: value, partner: flState.partner, at: Date.now() + flState.loosenDelayHours * 3600000 } });
+      updateFlState({ pending: { limit: value, partner: flState.partner, at: Date.now() + flState.loosenDelayHours * 3600000 } });
       triggerSavedBanner(flState.partner ? '✓ Sent to your partner' : '✓ Saved. Applies after the delay');
     } else {
-      updateFlState({ ...extra, dailyLimitMinutes: value, pending: null });
+      updateFlState({ dailyLimitMinutes: value, pending: null });
       triggerSavedBanner('✓ Policy saved');
     }
   }
@@ -750,9 +751,13 @@ const PhoneScreen = forwardRef(function PhoneScreen({
     const preset = PRESETS[name];
     const friction = { ...flState.friction };
     for (const key of PRESETS.Strict.steps) friction[key] = preset.steps.includes(key);
-    saveLimit(preset.limit || flState.dailyLimitMinutes, {
+    // Like the app, a preset keeps a daily limit that is already set.
+    updateFlState({
       preset: name, friction, hardBlockAfterLimit: preset.hardBlockAfterLimit, reelsMode: preset.mode, shortsMode: preset.mode,
+      dailyLimitMinutes: flState.dailyLimitMinutes || preset.limit || 0,
+      ...(preset.quota ? { reelsLimit: preset.quota, shortsLimit: preset.quota } : {}),
     });
+    triggerSavedBanner('✓ Mode applied');
   }
 
   const remaining = Math.max(0, BLOCK_SECONDS - Math.floor((now - blockStart) / 1000));
@@ -938,7 +943,7 @@ const PhoneScreen = forwardRef(function PhoneScreen({
           )}
           {!math && !status && (
             <button type="button" className="ps-btn ps-secondary" onClick={() => setMath(mathQuestion())}>
-              Request 5 Minute Extension
+              Request {flState.extensionMinutes} Minute Extension
             </button>
           )}
           <button type="button" className="ps-btn ps-primary ps-close" onClick={() => goHome()}>
@@ -956,9 +961,9 @@ const PhoneScreen = forwardRef(function PhoneScreen({
         <div className="fl-root">
           {/* Header App Bar */}
           <div className="fl-appbar">
-            <button type="button" className="fl-back" onClick={() => goHome()} aria-label="Back to phone home">
+            <button type="button" className="fl-back" onClick={() => goHome()} aria-label="Exit FocusLock">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7M6 10v10h12V10" /></svg>
-              Home
+              Exit
             </button>
             <div className="fl-header-info">
               <h1 className="fl-app-title">FocusLock</h1>
@@ -1135,14 +1140,14 @@ const PhoneScreen = forwardRef(function PhoneScreen({
                   <div className="fl-mode-block">
                     <span className="fl-subhead">Instagram Reels</span>
                     <div className="fl-mode-pills">
-                      {['off', 'block', 'one_at_a_time'].map((mode) => (
+                      {['off', 'quota', 'block', 'one_at_a_time'].map((mode) => (
                         <button
                           key={mode}
                           type="button"
                           className={`fl-pill-btn ${flState.reelsMode === mode ? 'is-selected' : ''}`}
                           onClick={() => updateFlState({ reelsMode: mode })}
                         >
-                          {mode === 'off' ? 'Off' : mode === 'block' ? 'Block entirely' : 'One at a time'}
+                          {mode === 'off' ? 'Off' : mode === 'quota' ? 'Count, block after limit' : mode === 'block' ? 'Block entirely' : 'One at a time'}
                         </button>
                       ))}
                     </div>
@@ -1151,19 +1156,22 @@ const PhoneScreen = forwardRef(function PhoneScreen({
                   <div className="fl-mode-block">
                     <span className="fl-subhead">YouTube Shorts</span>
                     <div className="fl-mode-pills">
-                      {['off', 'block', 'one_at_a_time'].map((mode) => (
+                      {['off', 'quota', 'block', 'one_at_a_time'].map((mode) => (
                         <button
                           key={mode}
                           type="button"
                           className={`fl-pill-btn ${flState.shortsMode === mode ? 'is-selected' : ''}`}
                           onClick={() => updateFlState({ shortsMode: mode })}
                         >
-                          {mode === 'off' ? 'Off' : mode === 'block' ? 'Block entirely' : 'One at a time'}
+                          {mode === 'off' ? 'Off' : mode === 'quota' ? 'Count, block after limit' : mode === 'block' ? 'Block entirely' : 'One at a time'}
                         </button>
                       ))}
                     </div>
                   </div>
 
+                  {(flState.reelsMode === 'quota' || flState.shortsMode === 'quota') && (
+                    <p className="fl-card-desc">Counting limit: {flState.reelsLimit || 25} a day.</p>
+                  )}
                   <div className="fl-intercept-stat">
                     Today: {usage.reels} Reels · {usage.shorts} Shorts
                   </div>
@@ -2155,7 +2163,7 @@ const css = `
   align-items: center;
   justify-content: center;
   padding: 36px;
-  background: #121820;
+  background: #000000;
   text-align: center;
 }
 .ps-pill {
@@ -2166,8 +2174,8 @@ const css = `
   letter-spacing: .15em;
   text-transform: uppercase;
   color: #EF4444;
-  background: #1E293B;
-  border: 1.5px solid #334155;
+  background: #101010;
+  border: 1.5px solid #2A2A2A;
   border-radius: 24px;
 }
 .ps-title { width: 100%; margin: 0 0 12px; font-size: 36px; font-weight: 700; line-height: 1.2; color: #F8FAFC; overflow-wrap: anywhere; }
@@ -2178,8 +2186,8 @@ const css = `
   align-items: center;
   margin-bottom: 24px;
   padding: 24px;
-  background: #1E293B;
-  border: 1.5px solid #334155;
+  background: #101010;
+  border: 1.5px solid #2A2A2A;
   border-radius: 24px;
 }
 .ps-caption { margin-bottom: 6px; font-size: 16.5px; font-weight: 700; color: #94A3B8; }
@@ -2196,16 +2204,17 @@ const css = `
   font-size: 22.5px;
   text-align: center;
   color: #F8FAFC;
-  background: #111827;
-  border: 1.5px solid #334155;
+  background: #0A0A0A;
+  border: 1.5px solid #2A2A2A;
   border-radius: 15px;
 }
 .ps-math-row input::placeholder { color: #94A3B8; }
 .ps-btn { width: 100%; min-height: 68px; padding: 0 24px; font-size: 20px; border-radius: 18px; cursor: pointer; }
-.ps-secondary { margin-bottom: 15px; color: #F8FAFC; background: #111827; border: 1.5px solid #334155; }
+.ps-secondary { margin-bottom: 15px; color: #F8FAFC; background: #0A0A0A; border: 1.5px solid #2A2A2A; }
 .ps-primary { color: #0A0E17; font-weight: 700; background: #6366F1; border: 0; }
 .ps-close { margin-bottom: 20px; }
 .ps-math-row .ps-btn { width: auto; }
+.phone-screen--stage .ps-math-row input { padding: 10px; font-size: 18px; }
 .ps-btn:focus-visible, .ps-math-row input:focus-visible { outline: 3px solid #A78BFA; outline-offset: 3px; }
 .ps-status { width: 100%; margin: 0; font-size: 20px; color: #94A3B8; }
 .ps-toast {
@@ -2905,8 +2914,8 @@ const css = `
 
 .phone-screen--stage .fl-appbar {
   height: auto;
-  min-height: 80px;
-  padding: 8px 14px;
+  min-height: 60px;
+  padding: 4px 14px 8px;
 }
 .phone-screen--stage .fl-back { min-height: 44px; padding: 8px 11px; font-size: 13px; }
 .phone-screen--stage .fl-app-title { font-size: 19px; }

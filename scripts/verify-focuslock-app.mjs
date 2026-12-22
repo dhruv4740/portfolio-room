@@ -318,7 +318,7 @@ await shootFriction('decision');
 // Click "Open Anyway"
 await phoneScreen.locator('.btn-open-anyway').click();
 const grantedMsg = await phoneScreen.locator('.fl-granted-text').innerText();
-assert.equal(grantedMsg, 'Extension granted for 5 minutes. Stay intentional.');
+assert.equal(grantedMsg, 'Extension granted for 15 minutes. Stay intentional.');
 console.log('PASS decision step: extension granted message displayed');
 
 // Wait for automatic return to home screen

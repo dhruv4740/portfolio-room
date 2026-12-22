@@ -70,7 +70,7 @@ async function phoneMetrics() {
 }
 
 try {
-await page.goto(BASE + '/#/', { waitUntil: 'domcontentloaded' });
+await page.goto(BASE + '/room/#/', { waitUntil: 'domcontentloaded' });
 await page.locator('[data-testid="room-overview"]').waitFor({ timeout: 15_000 });
 await page.locator('[data-launchpad-action="explore-room"]').click();
 await page.waitForFunction(() => document.querySelector('.scan-root')?.dataset.seated === 'true', null, { timeout: 12_000 });
@@ -114,7 +114,7 @@ assert.match(await page.locator('.ps-stats').innerText(), /^1 opens • 0 min sp
 await page.screenshot({ path: 'scripts/shots/phone-focuslock-stage.png' });
 console.log('focuslock passed');
 
-await button('Request 5 Minute Extension').click();
+await button('Request 15 Minute Extension').click();
 const question = await page.locator('.ps-math-q').innerText();
 const [a, b] = question.match(/\d+/g).map(Number);
 await page.getByLabel('Answer').fill(String(a + b));

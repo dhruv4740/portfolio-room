@@ -1,16 +1,17 @@
 // Sample data for the FocusLock demo. One source for every screen, so the
 // numbers agree. Nothing is measured: a browser cannot see your apps.
 const APPS = [
-  { name: 'Instagram', phone: 23, pc: 6 },
-  { name: 'YouTube', phone: 14, pc: 18 },
-  { name: 'TikTok', phone: 9, pc: 0 },
+  { name: 'Instagram', phone: 12, pc: 11 },
+  { name: 'YouTube', phone: 6, pc: 18 },
+  { name: 'TikTok', phone: 4, pc: 0 },
 ];
-const WEEK = [52, 44, 61, 38, 57, 71]; // the six days before today
+const WEEK = [34, 29, 38, 24, 36, 41]; // the six days before today
 
 export function usageToday(now = new Date()) {
-  // Just after midnight there is less day to have used.
+  // Just after midnight there is less day to have used. The PC figures stay
+  // fixed so they match the Windows demo; the whole day stays under the limit.
   const share = Math.min(1, Math.max(0.2, (now.getHours() * 60 + now.getMinutes()) / 720));
-  const apps = APPS.map((a) => ({ name: a.name, phone: Math.round(a.phone * share), pc: Math.round(a.pc * share) }));
+  const apps = APPS.map((a) => ({ name: a.name, phone: Math.round(a.phone * share), pc: a.pc }));
   const phone = apps.reduce((n, a) => n + a.phone, 0);
   const pc = apps.reduce((n, a) => n + a.pc, 0);
   const week = [...WEEK, phone].map((mins, i) => ({
@@ -24,8 +25,8 @@ export function usageToday(now = new Date()) {
 export const HOURS = [6, 2, 0, 0, 0, 0, 1, 4, 9, 5, 3, 4, 12, 14, 6, 3, 5, 8, 11, 9, 14, 22, 27, 18];
 
 export const PRESETS = {
-  Chill: { steps: ['breathing', 'delay'], hardBlockAfterLimit: false, mode: 'off' },
-  Focus: { steps: ['breathing', 'delay', 'intention', 'stats'], hardBlockAfterLimit: false, mode: 'one_at_a_time', limit: 60 },
+  Chill: { steps: ['breathing', 'delay'], hardBlockAfterLimit: false, mode: 'quota', quota: 60 },
+  Focus: { steps: ['breathing', 'delay', 'intention', 'stats'], hardBlockAfterLimit: false, mode: 'quota', quota: 25, limit: 60 },
   Strict: { steps: ['breathing', 'delay', 'intention', 'shake', 'reflection', 'stats', 'math'], hardBlockAfterLimit: true, mode: 'block', limit: 30 },
 };
 
@@ -35,11 +36,11 @@ export const SEED = {
   seedVersion: 2,
   dailyLimitMinutes: 60,
   todos: [
-    { id: 'seed-1', text: 'Finish the OS assignment', completed: false },
-    { id: 'seed-2', text: 'Revise DBMS joins', completed: true },
+    { id: 'demo-1', text: 'Review the FocusLock architecture', completed: true },
+    { id: 'demo-2', text: "Plan tomorrow's deep work block", completed: false },
   ],
-  syncCode: 'sample-01',
-  pairedCode: 'sample-01',
+  syncCode: 'demo-focuslock',
+  pairedCode: 'demo-focuslock',
   partner: '',
   loosenDelayHours: 24,
   pending: null,
