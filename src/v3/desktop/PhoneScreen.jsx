@@ -3028,6 +3028,10 @@ const css = `
   .phone-screen--stage .fl-content { flex: none; overflow: visible; padding-bottom: 14px; }
   .phone-screen--stage .fl-nav { position: sticky; bottom: 0; flex: none; height: 56px; margin-top: auto; }
 }
+/* A keyboard on a sideways phone leaves about 200px: while typing, the tabs step aside. */
+@media (max-height: 300px) {
+  .phone-screen--stage .fl-root:has(input:focus) .fl-nav { display: none; }
+}
 @media (prefers-reduced-motion: reduce) {
   .phone-stage-backdrop,
   .phone-screen.phone-screen--stage.phone-stage-flip { transition: none; }
