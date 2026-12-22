@@ -581,6 +581,9 @@ const css = `
   .w-root .w-theme, .w-root .h-go, .w-root .h-chip, .w-root .w-act, .w-root .w-go { position: relative; }
   .w-theme::after, .h-go::after, .h-chip::after, .w-act::after, .w-go::after, .w-pdfq::after { content: ''; position: absolute; inset: -5px 0; }
   .w-theme::after, .h-go::after { inset: -5px; }
+  .w-root .w-pin .h-btn, .w-root .w-pin .h-link, .w-pin-name { position: relative; }
+  .w-pin .h-btn::after, .w-pin .h-link::after { content: ''; position: absolute; inset: -3px 0; }
+  .w-pin-name::after { content: ''; position: absolute; inset: -10px 0; }
 
   /* A phone demo on a sideways phone: the header moves to the side so the phone gets the full height. */
   @media (orientation: landscape) and (max-height: 500px) {
