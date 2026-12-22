@@ -2,6 +2,7 @@
 // -> tmp-measure/tour/tour.webm + poster.jpg. The committed MP4 and smaller WebM are re-encoded from a CRF=20 take. Frames come from a CDP screencast piped into Playwright's bundled ffmpeg
 // (it has VP9 encode and MJPEG decode only, so Playwright's own recordVideo VP8 output cannot be re-encoded).
 import { chromium } from 'playwright';
+import sharp from 'sharp';
 import { spawn } from 'node:child_process';
 import { mkdir, writeFile, readdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -16,7 +17,7 @@ const ff = spawn(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-y', '-use_wall
   '-an', '-r', '20', '-c:v', 'libvpx-vp9', '-b:v', '0', '-crf', process.env.CRF || '38', '-deadline', 'good', '-cpu-used', '4', '-row-mt', '1', '-pix_fmt', 'yuv420p', '-f', 'webm', `${DIR}/tour.webm`], { stdio: ['pipe', 'inherit', 'inherit'] });
 const done = new Promise((r) => ff.on('close', r));
 const b = await chromium.launch({ channel: 'chromium', args: ['--use-angle=d3d11', '--ignore-gpu-blocklist'] });
-const p = await b.newPage({ viewport: { width: 960, height: 540 } });
+const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
 await p.addInitScript(() => { localStorage.setItem('v3:test', '1'); localStorage.setItem('v3:surface-override', 'scan'); localStorage.setItem('v3:seen-intro', '1'); sessionStorage.setItem('v3:arrival-seen', '1'); });
 // Night and dry, so a daytime recording still shows the lamp-lit room.
 await p.goto(BASE + '/room/?sky=night&weather=clear#/room/explore');
@@ -26,7 +27,9 @@ await p.waitForTimeout(3000);
 await p.keyboard.press('Escape');
 await p.waitForSelector('[data-launchpad-action=tour]', { timeout: 20000 });
 await p.waitForTimeout(1500);
-await p.screenshot({ path: `${DIR}/poster.jpg`, type: 'jpeg', quality: 70 });
+await p.evaluate(() => document.activeElement?.blur()); // no focus ring from the Escape press
+await p.waitForTimeout(300);
+await sharp(await p.screenshot()).resize(960, 540).jpeg({ quality: 70 }).toFile(`${DIR}/poster.jpg`);
 const cdp = await p.context().newCDPSession(p);
 cdp.on('Page.screencastFrame', ({ data, sessionId }) => { ff.stdin.write(Buffer.from(data, 'base64')); cdp.send('Page.screencastFrameAck', { sessionId }).catch(() => {}); });
 await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 80, maxWidth: 960, maxHeight: 540, everyNthFrame: 1 });
