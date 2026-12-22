@@ -73,4 +73,16 @@ const bpResult = await phoneShot();
   const layers = [...(await card(bpHome, pw, ph, 36, left, top)), ...(await card(bpResult, pw, ph, 36, left + pw + gap, top))];
   await out(backdrop().composite(layers), 'basket');
 }
+// Blackout: the setup screen and the black cover with its peek.
+await openPhone('blackout');
+const boSetup = await phoneShot();
+await page.locator('.ps-full-app.is-active').getByRole('button', { name: 'Start black screen' }).click(); await page.waitForTimeout(800);
+await page.getByTestId('blackout-screen').click({ position: { x: 280, y: 420 } }); await page.waitForTimeout(600);
+await page.getByRole('button', { name: 'Cancel' }).click(); await page.waitForTimeout(300);
+const boPeek = await phoneShot();
+{
+  const ph = Math.round(H * 0.85), pw = Math.round(ph * 390 / 772), gap = 70, left = Math.round((W - (pw * 2 + gap)) / 2), top = Math.round((H - ph) / 2);
+  const layers = [...(await card(boSetup, pw, ph, 36, left, top)), ...(await card(boPeek, pw, ph, 36, left + pw + gap, top))];
+  await out(backdrop().composite(layers), 'blackout');
+}
 await browser.close();
