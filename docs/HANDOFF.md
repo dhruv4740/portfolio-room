@@ -9,8 +9,7 @@ Last updated 2026-12-22. The previous version, with the history behind older ite
 - **Now:** `main` is at `e8828a1` (PR #38). Open: PRs #39 to #43 (city, stacked) and #44 (home page),
   all waiting for the owner. Branch `overnight/20261222` contains all of them plus the site-wide pass
   below; it is pushed, not merged and has no PR. #13 is an old mock-up, do not merge.
-- **Preview is behind:** wrangler is not signed in on the Linux machine. The owner runs
-  `npx wrangler login`, then the branch can be deployed to preview.
+- **Preview** shows this branch since 2026-12-22 (wrangler is signed in on the Linux machine).
 - **The room is not frozen** (owner, 2026-12-22). The room, the city and the race are active work.
 - **Graphics settings:** gear top right in the room. Details: [GRAPHICS.md](GRAPHICS.md).
 - **Team:** a lead session plus lean subagents (see AGENTS.md).
@@ -231,12 +230,13 @@ do not reach Playwright console events or the Chrome extension console: check th
   Android updated. Sample data is invented and dated relative to today.
 - **Web demos:** F-Shield opens on an analysed sample file and flags rows with simple browser rules, not the
   real model. Fact or Cap answers four prepared claims and says so for anything else. DarkSentinel runs finish.
+  Made-up quotes and guarantees are gone from F-Shield, and "Trusted by" from Fact or Cap (owner approved).
 - **City:** the race is on the map with a Jump button, wrong-way guidance, a controls panel (H), Race again.
 - **Room:** the Résumé link goes to `/resume/`, the tour stops on any input, one control bar when seated.
 - **Pages:** "Try it" on project pages (`/?demo=<id>`), résumé page restyled, new tour video, dark 404.
 - **Not tested:** real phones, Safari, Firefox.
 - **Droppable commits if the owner dislikes them:** city lighting 249e59e and bf1ed36, résumé restyle 37a01c4.
-- **Open:** no Controls button while racing on touch; no reset after a crash in a race; lamp, blinds and
+- **Open:** browser Back inside the room leaves the room instead of going one screen back; lamp, blinds and
   headphones give little feedback; phone and coffee have no desk marker; no pictures for HexFence,
   Fact or Cap, F-Shield, Cellbook and Blink.
 
