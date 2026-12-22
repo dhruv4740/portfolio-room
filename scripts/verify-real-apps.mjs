@@ -14,11 +14,11 @@ const APPS = [
   { icon: 'FocusLock', path: '/apps/focuslock/', ready: 'h1', expectText: /FocusLock Desktop Dashboard|Overview/, steps: [
     { button: 'Blocked Rules', expect: /System Block Rules/ },
   ] },
-  { icon: 'CrisisWatch', path: '/apps/crisiswatch/', ready: 'h1', expectText: /Is It\s+Fact\s+or\s+Cap/, steps: [
+  { icon: 'Fact or Cap', path: '/apps/crisiswatch/', ready: 'h1', expectText: /Is It\s+Fact\s+or\s+Cap/, steps: [
     { button: 'NASA said a 7.8 magnitude earthquake', expect: /THAT.?S CAP|FALSE/ },
   ] },
-  { icon: 'Fraud Detection', path: '/apps/fraud/', ready: 'h1', expectText: /FraudShield|Stop Financial Fraud/, steps: [
-    { button: 'Dashboard', expect: /Financial Dashboard|Total Transactions/ },
+  { icon: 'Fraud Detection', path: '/apps/fraud/', ready: 'h1', expectText: /Financial Dashboard/, steps: [
+    { button: 'Settings', expect: /Account Settings/ },
   ] },
 ];
 const b = await chromium.launch(process.env.GPU === '1'

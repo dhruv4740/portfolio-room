@@ -9,7 +9,7 @@ const promoted = [
   { id: 'focuslock', title: 'FocusLock', mode: 'minimize', projectKey: 'focuslock' },
   { id: 'skills', title: 'Skills', mode: 'close' },
   { id: 'darksentinel', title: 'DarkSentinel', mode: 'close', projectKey: 'darksentinel' },
-  { id: 'crisiswatch', title: 'CrisisWatch', mode: 'close', projectKey: 'crisiswatch' },
+  { id: 'crisiswatch', title: 'Fact or Cap', mode: 'close', projectKey: 'crisiswatch' },
   { id: 'fraud', title: 'Fraud Detection', mode: 'close', projectKey: 'fraud' },
 ];
 
