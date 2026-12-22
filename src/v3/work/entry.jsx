@@ -16,7 +16,7 @@ const loadAsk = () => {
   if (askLoaded) return;
   askLoaded = true;
   ASK_EVENTS.forEach((t) => removeEventListener(t, loadAsk, true));
-  import(/* @vite-ignore */ '/os/shell/ask-pill.js').then((m) => m.mountAskPill()).catch(() => {});
+  import(/* @vite-ignore */ new URL('/os/shell/ask-pill.js', location.origin).href).then((m) => m.mountAskPill()).catch(() => {});
 };
 ASK_EVENTS.forEach((t) => addEventListener(t, loadAsk, { capture: true, passive: true }));
 if ('requestIdleCallback' in window) requestIdleCallback(loadAsk, { timeout: 2500 });
