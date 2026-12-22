@@ -42,7 +42,7 @@ function attachPageListeners(p) {
     window.__phoneTimeScale = 20;
   });
 
-  await page.goto(`${BASE}/#/`);
+  await page.goto(`${BASE}/room/#/`);
   await page.locator('[data-testid="room-overview"]').waitFor({ timeout: 15000 });
   await page.locator('[data-launchpad-action="explore-room"]').click();
   await page.waitForTimeout(1800);
