@@ -8,7 +8,7 @@ export default function Footer() {
       <div className="max-w-6xl mx-auto px-6 grid grid-cols-1 md:grid-cols-3 gap-8">
         {/* Branding */}
         <div>
-          <h3 className="text-cyber-primary text-2xl font-bold mb-4">CyberSafe</h3>
+          <h3 className="text-cyber-primary text-2xl font-bold mb-4">F-Shield</h3>
           <p className="text-gray-400">
             Protecting your financial transactions with cutting-edge fraud detection.
           </p>
@@ -78,7 +78,7 @@ export default function Footer() {
 
       {/* Copyright */}
       <div className="mt-12 border-t border-gray-800 pt-6 text-center text-gray-500 text-sm">
-        © {new Date().getFullYear()} CyberSafe. All rights reserved.
+        © {new Date().getFullYear()} F-Shield. All rights reserved.
       </div>
     </footer>
   );
