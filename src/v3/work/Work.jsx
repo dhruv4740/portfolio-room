@@ -436,6 +436,7 @@ const css = `
     .w-bar { display: none; }
     .w-root h1 { font-size: 40px; }
     .w-label:first-child { margin-top: 4px; }
+    .w-faq > .w-label:first-child { margin-top: 56px; }
     .w-feat { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
     .w-feat .w-card:first-child { grid-column: 1 / -1; }
     .w-feat > .w-card:not(:first-child) { grid-row: 2; }
