@@ -50,6 +50,9 @@ for (const app of APPS) {
   // signal; the React-built ports keep the generic hydration gate.
   if (app.icon === 'FocusLock') {
     await f.locator('#tab-dashboard .panel-title').waitFor({ timeout: 20000 });
+    // The heading is static HTML. The tab listeners attach on DOMContentLoaded (after the deferred
+    // scripts), so a click before that is dropped.
+    await f.waitForFunction(() => document.readyState === 'complete', null, { timeout: 20000, polling: 100 });
   } else {
     await f.waitForFunction(() => { const b = document.querySelector('button'); return !!b && Object.keys(b).some(k => k.startsWith('__react')); }, null, { timeout: 20000, polling: 300 });
   }
