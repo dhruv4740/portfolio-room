@@ -1500,10 +1500,10 @@ const css = `
 .workspace-stage[data-phone-presentation=stage] ~ .seat-exit {display:none;}
 .workspace-stage canvas { display:block; width:100%; height:100%; touch-action:none; }
 .workspace-marker { position:absolute; top:0; left:0; display:flex; align-items:center; padding:0; gap:12px; opacity:0; visibility:hidden; transition:opacity var(--d-feedback) var(--ease); z-index:2; }
-.workspace-marker:not(.workspace-sit) { padding:12px; margin:-16px 0 0 -16px; }
+.workspace-marker:not(.workspace-sit) { padding:18px; margin:-22px 0 0 -22px; }
 /* The dot sits on the object; the label stands off to the side away from the screen centre so it never covers it. */
-.workspace-marker:not(.workspace-sit) .workspace-marker-label { position:absolute; left:30px; bottom:14px; }
-.workspace-marker[data-side=left]:not(.workspace-sit) .workspace-marker-label { left:auto; right:30px; }
+.workspace-marker:not(.workspace-sit) .workspace-marker-label { position:absolute; left:36px; bottom:20px; }
+.workspace-marker[data-side=left]:not(.workspace-sit) .workspace-marker-label { left:auto; right:36px; }
 .workspace-marker-dot { width:8px; height:8px; border:1px solid var(--bone); border-radius:50%; box-shadow:0 0 0 5px rgba(20,24,25,.18); background:var(--void); }
 .workspace-marker-label { display:flex; align-items:center; gap:12px; padding:8px 11px; background:rgba(20,24,25,.92); border:1px solid rgba(232,228,220,.18); color:var(--bone); font:13px var(--font-display); white-space:nowrap; border-radius:999px; }
 .workspace-marker:hover .workspace-marker-label,.workspace-marker:focus-visible .workspace-marker-label { opacity:1 !important; }

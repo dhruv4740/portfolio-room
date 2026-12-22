@@ -30,6 +30,9 @@ html[data-overlay] #ask-pill-root{display:none}
 #ask-wrap.morph .halo{display:none}
 #ask-pill-root[data-ctx=room] #ask-wrap{left:auto;right:16px;bottom:68px;transform:none;width:min(250px,calc(100vw - 32px))}
 @media (max-width:699px){#ask-pill-root[data-ctx=work] #ask-wrap{bottom:calc(84px + env(safe-area-inset-bottom))}}
+/* Narrow room opening screen: drop below the two choice cards instead of covering the second one. */
+@media (max-width:959px){body:has(.launchpad) #ask-pill-root[data-ctx=room] #ask-wrap{bottom:max(8px,env(safe-area-inset-bottom))}}
+#ask-pill button{position:relative}#ask-pill button::after{content:'';position:absolute;inset:-3px}
 #ask-scrim{position:fixed;z-index:0;inset:0;display:none;background:rgba(8,8,12,.42);opacity:0}
 #ask-card{position:fixed;z-index:1;display:none;overflow:hidden;contain:layout paint;will-change:transform,clip-path;color:#f6f4ee;border-radius:28px;background:linear-gradient(180deg,rgba(255,255,255,.08),rgba(255,255,255,0) 30%),rgba(22,22,26,.74);-webkit-backdrop-filter:blur(28px) saturate(170%);backdrop-filter:blur(28px) saturate(170%);box-shadow:0 24px 70px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.2)}
 #ask-card:focus{outline:none}

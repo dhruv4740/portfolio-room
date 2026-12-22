@@ -1109,7 +1109,7 @@ body[data-tour-open] .seat-exit { display:none; }
 .launchpad-card-title { font-size:17px; font-weight:600; line-height:1.2; }
 .launchpad-card-line { font-size:13px; font-weight:400; line-height:1.4; opacity:.85; }
 .launchpad-tag { font-size:11px; font-weight:600; padding:3px 8px; border-radius:999px; background:rgba(16,18,19,.12); }
-.launchpad-resume { display:inline-block; margin-top:14px; pointer-events:auto; color:#d3d4cc; font-size:14px; text-decoration:underline; text-underline-offset:3px; text-shadow:0 1px 10px #000; }
+.launchpad-resume { display:inline-block; margin-top:3px; padding:11px 0; pointer-events:auto; color:#d3d4cc; font-size:14px; text-decoration:underline; text-underline-offset:3px; text-shadow:0 1px 10px #000; }
 .launchpad-line { width:fit-content; max-width:100%; }
 .launchpad-actions { display:flex; flex-wrap:wrap; gap:8px; pointer-events:auto; }
 .launchpad-line { margin:12px 0 20px; color:#d3d4cc; font-size:15px; line-height:1.45; text-shadow:0 1px 12px #000; }
@@ -1231,7 +1231,7 @@ body[data-tour-open] .seat-exit { display:none; }
   pointer-events: auto;
   animation: hint-in var(--d-reveal) var(--ease) both;
 }
-.scan-hint-x { margin-left: 10px; padding: 0 2px; border: 0; background: none; color: inherit; cursor: pointer; }
+.scan-hint-x { min-width: 44px; min-height: 44px; margin: -12px -8px -12px 0; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
 @keyframes hint-in { from { opacity: 0 } }
 
 @media (prefers-reduced-motion: reduce) {
