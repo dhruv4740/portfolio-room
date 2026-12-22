@@ -70,7 +70,6 @@ const rect = (page, sel) => page.evaluate((s) => { const r = document.querySelec
 const apart = (a, c) => !a || !c || !c.w || a.r <= c.x || c.r <= a.x || a.b <= c.y || c.b <= a.y;
 {
   const { ctx, page } = await sized('/?demo=focuslock&notrack=1', 844, 390);
-  await page.getByRole('button', { name: 'Android app' }).tap();
   await page.locator('.ps-nav').waitFor();
   await page.waitForTimeout(800);
   const screen = await rect(page, '.phone-screen');
