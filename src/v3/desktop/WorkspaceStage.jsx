@@ -703,7 +703,8 @@ export default function WorkspaceStage({
       function pressKey(key,index) {
         if(!state.current.seated || state.current.phase !== 'room' || state.current.activeAnchorId) return;
         callbacks.current.onTypeKey?.(key);
-        const plan = planKey(index, keySurfaceBoxes(model.keys)); if (!plan) return;
+        // Keys still reach the screen before the hands have loaded; only the finger motion is skipped.
+        const plan = model.hands.surfaceReady && planKey(index, keySurfaceBoxes(model.keys)); if (!plan) return;
         const { h, f, from, to, dip } = plan, off = h.typeOffset, k = { t: 0, press: 0 }, tCurl = POSES.rest.tCurl;
         h.typingTween?.kill(); h.typingReturn?.kill(); h.digits.forEach(d => { d.rotation.x = 0; });
         if(h.typingKey!==undefined)model.roomActions.setKey(h.typingKey,0);h.typingKey=index;
@@ -969,6 +970,12 @@ export default function WorkspaceStage({
           controls.minDistance = 0.025; controls.maxDistance = 20;
           controls.minPolarAngle = 0.001; controls.maxPolarAngle = Math.PI - 0.001;
           controls.minAzimuthAngle = -Infinity; controls.maxAzimuthAngle = Infinity;
+          // The skinned hands load after the room is revealed. An action that holds something waits
+          // for them, so nothing floats on its own and no grip is solved without a skin.
+          if (['phone', 'resume', 'award', 'coffee', 'headphones'].includes(selected) && !model.hands.surfaceReady) {
+            model.hands.ensureSurface().then(() => { if (!disposed && state.current.activeAnchorId === selected) fly(); }, () => {});
+            return;
+          }
           if(model.roomActions.objects[selected]){roomAction(selected,reduced);return;}
           if(selected==='keyboard'){renderer.domElement.focus();callbacks.current.onAnchorSelect?.('keyboard');return;}
           if (selected === 'phone') { animatePhone(reduced); return; }
