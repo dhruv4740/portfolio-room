@@ -53,7 +53,7 @@ const flPhone = await phoneShot();
 // Expense Tracker: dashboard and transactions, side by side.
 await openPhone('expense');
 const exDash = await phoneShot();
-await page.locator('.ps-full-app.is-active').getByText('Feed', { exact: true }).click(); await page.waitForTimeout(900);
+await page.locator('.ps-full-app.is-active').getByRole('button', { name: 'Transactions', exact: true }).click(); await page.waitForTimeout(900);
 const exTx = await phoneShot();
 {
   const ph = Math.round(H * 0.85), pw = Math.round(ph * 390 / 772), gap = 70, left = Math.round((W - (pw * 2 + gap)) / 2), top = Math.round((H - ph) / 2);
