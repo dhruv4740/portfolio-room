@@ -9,6 +9,8 @@ import { ProgressStepper, ConnectionStatus, ErrorDisplay } from "../ui/progress-
 import { FadeIn } from "../animations/motion";
 import { ShareVerdictButton } from "../ui/verdict-card";
 import { useClaimCheck, useGamification, BADGES } from "../ui/gamification";
+import { notInDemo } from "../../lib/note";
+import { PREPARED_CLAIMS, findPrepared } from "../../lib/demo-claims";
 
 // Voice Input Hook
 function useVoiceInput() {
@@ -39,6 +41,7 @@ function useVoiceInput() {
 
         recognitionRef.current.onerror = () => {
           setIsListening(false);
+          notInDemo("Voice input is not available here. Type the claim instead.");
         };
       }
     }
@@ -175,33 +178,6 @@ const getReliabilityBadge = (reliability: number) => {
   if (reliability >= 0.6) return { label: "Medium", class: "bg-yellow-500/20 text-yellow-400 border-yellow-500/30" };
   return { label: "Low", class: "bg-red-500/20 text-red-400 border-red-500/30" };
 };
-
-const demoExamples = [
-  {
-    id: 1,
-    claim: "NASA said a 7.8 magnitude earthquake will hit Delhi tomorrow 😱",
-    fallbackVerdict: "FALSE",
-    fallbackConfidence: 98,
-    fallbackSources: 14,
-    fallbackTime: "12.4s",
-  },
-  {
-    id: 2,
-    claim: "Drinking lemon water at 4am can cure any disease",
-    fallbackVerdict: "FALSE",
-    fallbackConfidence: 97,
-    fallbackSources: 12,
-    fallbackTime: "14.8s",
-  },
-  {
-    id: 3,
-    claim: "5G towers are making people sick and spreading viruses",
-    fallbackVerdict: "FALSE",
-    fallbackConfidence: 96,
-    fallbackSources: 18,
-    fallbackTime: "11.2s",
-  },
-];
 
 const verdictColors = {
   TRUE: {
@@ -556,6 +532,7 @@ export function LiveDemo() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [searchedSources, setSearchedSources] = useState<string[]>([]);
   const [showHindi, setShowHindi] = useState(false);
+  const [notPrepared, setNotPrepared] = useState<string | null>(null);
   const [skipCache, setSkipCache] = useState(false);
   const stepIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
@@ -705,34 +682,6 @@ export function LiveDemo() {
     setCurrentStep(3);
   }, []);
 
-  const analyzeWithBackend = async (claim: string): Promise<AnalysisResult> => {
-    const response = await fetch("/api/check", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ claim, skip_cache: skipCache }),
-    });
-
-    if (!response.ok) {
-      const errorData = await response.json();
-      if (errorData.fallback) throw new Error("FALLBACK");
-      throw new Error(errorData.error || "Failed to verify claim");
-    }
-
-    const data = await response.json();
-    return {
-      id: 0,
-      claim: data.data.claim,
-      verdict: data.data.verdict,
-      confidence: data.data.confidence,
-      sources: data.data.sources,
-      time: data.data.time,
-      explanation: data.data.explanation,
-      evidence: data.data.evidence,
-      sideBySide: data.data.side_by_side,
-      misinformationAnalysis: data.data.misinformation_analysis,
-    };
-  };
-
   const analyzeWithSSE = (claim: string): Promise<AnalysisResult> => {
     return new Promise((resolve, reject) => {
       if (eventSourceRef.current) {
@@ -816,80 +765,23 @@ export function LiveDemo() {
     });
   };
 
-  const analyzeWithMock = (claim: string): Promise<AnalysisResult> => {
-    return new Promise((resolve) => {
-      setTimeout(() => {
-        const lowerClaim = claim.toLowerCase();
-        let verdict = "UNVERIFIED";
-        let confidence = 75;
-
-        if (lowerClaim.includes("earthquake") && lowerClaim.includes("predict")) {
-          verdict = "FALSE";
-          confidence = 96;
-        } else if (lowerClaim.includes("cow urine") || lowerClaim.includes("cure cancer")) {
-          verdict = "FALSE";
-          confidence = 97;
-        } else if (lowerClaim.includes("5g") && lowerClaim.includes("corona")) {
-          verdict = "FALSE";
-          confidence = 98;
-        } else if (lowerClaim.includes("flood") || lowerClaim.includes("water")) {
-          verdict = "PARTIALLY TRUE";
-          confidence = 72;
-        } else if (lowerClaim.includes("cure") || lowerClaim.includes("heal")) {
-          verdict = "FALSE";
-          confidence = 94;
-        } else {
-          verdict = Math.random() > 0.6 ? "FALSE" : "PARTIALLY TRUE";
-          confidence = Math.floor(Math.random() * 25) + 70;
-        }
-
-        resolve({
-          id: 0,
-          claim,
-          verdict,
-          confidence,
-          sources: Math.floor(Math.random() * 12) + 8,
-          time: ((Math.random() * 1.5 + 1.5).toFixed(1)) + "s",
-          explanation: "This claim was analyzed using AI-powered verification. " + (verdict === "FALSE" ? "Multiple credible sources contradict this claim." : "The evidence is mixed or insufficient for a definitive verdict."),
-        });
-      }, 2000 + Math.random() * 1000);
-    });
-  };
-
   const performAnalysis = async (claim: string) => {
-    setIsAnalyzing(true);
     setResult(null);
     setError(null);
+    setNotPrepared(null);
+    setShowAllEvidence(false);
     setLastClaim(claim);
+    setActiveExample(findPrepared(claim)?.id ?? null);
+    if (!findPrepared(claim)) {
+      setNotPrepared(claim);
+      return;
+    }
+    setIsAnalyzing(true);
     setSearchedSources([]);
     startStepProgression();
 
     try {
-      let analysisResult: AnalysisResult;
-
-      if (backendAvailable) {
-        try {
-          analysisResult = await analyzeWithSSE(claim);
-        } catch (err) {
-          if (err instanceof Error && err.message === "FALLBACK") {
-            try {
-              analysisResult = await analyzeWithBackend(claim);
-            } catch (backendErr) {
-              if (backendErr instanceof Error && backendErr.message === "FALLBACK") {
-                setBackendAvailable(false);
-                analysisResult = await analyzeWithMock(claim);
-              } else {
-                throw backendErr;
-              }
-            }
-          } else {
-            throw err;
-          }
-        }
-      } else {
-        analysisResult = await analyzeWithMock(claim);
-      }
-
+      const analysisResult = await analyzeWithSSE(claim);
       stopStepProgression();
       setResult(analysisResult);
       addToHistory(analysisResult);
@@ -906,7 +798,6 @@ export function LiveDemo() {
 
   const handleAnalyze = async () => {
     if (!inputValue.trim()) return;
-    setShowAllEvidence(false);
     await performAnalysis(inputValue);
   };
 
@@ -927,59 +818,9 @@ export function LiveDemo() {
     performAnalysis(claim);
   };
 
-  const handleExampleClick = async (example: (typeof demoExamples)[0]) => {
-    setActiveExample(example.id);
+  const handleExampleClick = (example: (typeof PREPARED_CLAIMS)[0]) => {
     setInputValue(example.claim);
-    setShowAllEvidence(false);
-    setIsAnalyzing(true);
-    setResult(null);
-    setError(null);
-    setLastClaim(example.claim);
-    startStepProgression();
-
-    const apiPromise = (async () => {
-      if (backendAvailable) {
-        // Use SSE for live source display
-        return await analyzeWithSSE(example.claim);
-      } else {
-        return await analyzeWithMock(example.claim);
-      }
-    })();
-
-    const timeoutPromise = new Promise<AnalysisResult>((resolve) => {
-      setTimeout(() => {
-        resolve({
-          id: example.id,
-          claim: example.claim,
-          verdict: example.fallbackVerdict,
-          confidence: example.fallbackConfidence,
-          sources: example.fallbackSources,
-          time: example.fallbackTime,
-          explanation: "This result is from our pre-verified cache. The live API is currently slow or unavailable.",
-        });
-      }, 20000);
-    });
-
-    try {
-      const analysisResult = await Promise.race([apiPromise, timeoutPromise]);
-      stopStepProgression();
-      setResult(analysisResult);
-      addToHistory(analysisResult);
-      onClaimChecked(analysisResult.verdict);
-    } catch {
-      stopStepProgression();
-      setResult({
-        id: example.id,
-        claim: example.claim,
-        verdict: example.fallbackVerdict,
-        confidence: example.fallbackConfidence,
-        sources: example.fallbackSources,
-        time: example.fallbackTime,
-        explanation: "This result is from our pre-verified cache due to an API error.",
-      });
-    } finally {
-      setIsAnalyzing(false);
-    }
+    performAnalysis(example.claim);
   };
 
   const getVerdictColor = (verdict: string) => {
@@ -1129,7 +970,7 @@ export function LiveDemo() {
               <div>
                 <p className="text-sm text-dark-500 mb-3">Try these examples:</p>
                 <div className="space-y-2">
-                  {demoExamples.map((example) => (
+                  {PREPARED_CLAIMS.map((example) => (
                     <motion.button
                       key={example.id}
                       onClick={() => handleExampleClick(example)}
@@ -1149,7 +990,7 @@ export function LiveDemo() {
 
           <FadeIn delay={0.4}>
             <GlassCard className="p-8 h-full">
-              <div className="flex items-center justify-between mb-6">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-6">
                 <h3 className="text-xl font-display font-semibold text-white">
                   Verification Result
                 </h3>
@@ -1241,6 +1082,18 @@ export function LiveDemo() {
                       )}
                     </motion.div>
                   </motion.div>
+                ) : notPrepared ? (
+                  <motion.div
+                    key="not-prepared"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    className="flex flex-col items-center justify-center min-h-[16rem] text-center gap-3"
+                    role="status"
+                  >
+                    <p className="text-white font-semibold">This demo only has prepared answers</p>
+                    <p className="text-sm text-dark-400 max-w-sm">It cannot check new claims, so there is no verdict for “{notPrepared}”. Pick one of the examples to see a full check.</p>
+                    <button onClick={() => { setNotPrepared(null); setInputValue(""); }} className="px-4 py-2 rounded-lg bg-white/[0.05] border border-white/[0.1] text-sm text-white">Back to start</button>
+                  </motion.div>
                 ) : error ? (
                   <motion.div
                     key="error"
@@ -1259,6 +1112,7 @@ export function LiveDemo() {
                     exit={{ opacity: 0, y: -20 }}
                     className="space-y-5"
                   >
+                    <button onClick={() => { setResult(null); setInputValue(""); setActiveExample(null); }} className="text-sm text-dark-400 hover:text-white">← Back to start</button>
                     <div className="flex items-center justify-center">
                       <motion.div
                         initial={{ scale: 0 }}

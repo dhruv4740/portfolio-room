@@ -45,7 +45,7 @@ const verdictConfig = {
 const MOCK_TRENDING: TrendingClaim[] = [
   {
     id: "1",
-    claim: "NASA confirms asteroid will hit Earth in 2025",
+    claim: "NASA confirms asteroid will hit Earth next year",
     verdict: "FALSE",
     confidence: 98,
     category: "tech",
@@ -129,7 +129,7 @@ function TrendingCard({ claim, index }: { claim: TrendingClaim; index: number })
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: index * 0.05, duration: 0.3 }}
     >
-      <GlassCard className="p-5 h-full group cursor-pointer">
+      <GlassCard className="p-5 h-full group">
         <div className="flex items-start justify-between gap-3 mb-3">
           <span className={`text-xs px-2.5 py-1 rounded-full border ${verdict.bg} ${verdict.border} ${verdict.color} font-medium`}>
             {verdict.label}
@@ -310,7 +310,8 @@ export function Trending() {
         {/* Stats Footer */}
         <FadeIn delay={0.4}>
           <div className="mt-12 text-center">
-            <GlassCard className="inline-flex flex-row items-center gap-4 sm:gap-6 px-4 sm:px-8 py-4" hoverEffect={false}>
+            <GlassCard className="inline-block px-4 sm:px-8 py-4" hoverEffect={false}>
+              <div className="flex items-center gap-4 sm:gap-6">
               <div className="text-center min-w-0">
                 <p className="text-lg sm:text-2xl font-bold text-white">{formatNumber(claims.reduce((sum, c) => sum + c.checked_count, 0))}</p>
                 <p className="text-xs text-dark-500 whitespace-nowrap">Total Checks</p>
@@ -326,6 +327,7 @@ export function Trending() {
                   {claims.filter(c => c.verdict === "FALSE" || c.verdict === "MOSTLY_FALSE").length}
                 </p>
                 <p className="text-xs text-dark-500 whitespace-nowrap">Debunked</p>
+              </div>
               </div>
             </GlassCard>
           </div>
