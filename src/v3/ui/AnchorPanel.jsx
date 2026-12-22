@@ -239,7 +239,7 @@ const CSS = `
   right: var(--gutter);
   font-size: var(--t-micro);
   letter-spacing: var(--track-data);
-  color: var(--dim);
+  color: var(--bone);
   border: var(--hair) solid var(--faint);
   padding: 0.5em 0.75em;
   transition: color var(--d-feedback) var(--ease), border-color var(--d-feedback) var(--ease);

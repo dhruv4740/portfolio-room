@@ -1198,6 +1198,9 @@ body[data-tour-open] .seat-exit { display:none; }
 /* Below 1100px a centred bar would run under the Ask pill, so it stays to the left of it. */
 @media (min-width: 700px) and (max-width: 1099px) { .seat-exit { bottom: var(--gutter); max-width: calc(100% - 320px); } }
 @media (min-width: 1100px) { .seat-exit { left: 50%; transform: translateX(-50%); justify-content: center; max-width: calc(100% - 560px); } }
+/* An open side panel is 420px wide (768px and down it is a bottom sheet): keep every exit button left of it. */
+@media (min-width: 769px) { body:has(.anchor-panel-root.is-open) .seat-exit { max-width: calc(100% - 420px - 2 * var(--gutter)); } }
+@media (min-width: 1100px) { body:has(.anchor-panel-root.is-open) .seat-exit { left: calc(50% - 210px); } }
 .scan-root { position: fixed; inset: 0; overflow: hidden; }
 /* The room is an interface, not a document: Ctrl+A must not paint everything blue. */
 .scan-root, .scan-root * { -webkit-user-select: none; user-select: none; }
