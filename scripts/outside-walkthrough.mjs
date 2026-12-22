@@ -299,10 +299,16 @@ async function raceTouch(p, tag, shot) {
   await shot('15-phone-race');
   must(await p.locator('[data-testid="outside-help"]').isVisible(), `${tag} the Controls button stays during a race on touch`);
   const secs = async () => { const [m, s] = (await p.locator('[data-testid="outside-race-time"]').textContent()).split(':'); return 60 * m + +s; };
-  await p.waitForTimeout(1500);
+  await p.evaluate(() => { const o = window.__outside, c = o.raceInfo().cps[0]; Object.assign(o.state, { x: c.x, z: c.z, vx: 0, vz: 0 }); });
+  await p.waitForTimeout(400);
+  const passed = await p.evaluate(() => window.__outside.raceInfo().i);
+  // Crashed somewhere else, facing the wrong way.
+  await p.evaluate(() => { const s = window.__outside.state; Object.assign(s, { x: -100, z: 29.5, h: -Math.PI / 2, vx: 0, vz: 0 }); });
+  await p.waitForTimeout(1200);
   const before = await secs();
-  await p.locator('[data-testid="outside-race-restart"]').tap(); await p.waitForTimeout(300);
-  must(before > 1.5 && await secs() < before, `${tag} Restart race sets the clock back (${before} s before)`);
+  await p.locator('[data-testid="outside-race-restart"]').tap(); await p.waitForTimeout(700);
+  const re = await p.evaluate(() => { const o = window.__outside, r = o.raceInfo(), s = o.state; return { active: r.active, i: r.i, d: Math.hypot(s.x - r.start.x, s.z - r.start.z), sp: Math.hypot(s.vx, s.vz) }; });
+  must(passed === 1 && re.active && re.i === 0 && re.d < 7 && re.sp < 0.5 && await secs() < before, `${tag} Restart race goes back to the start line, checkpoints and clock reset (passed ${passed}, then ${re.i}, ${re.d.toFixed(1)} m off, ${before} s before)`);
   await p.locator('[data-testid="outside-race-quit"]').tap(); await p.waitForTimeout(300);
   must(!(await p.locator('[data-testid="outside-race"]').count()), `${tag} Quit race clears the HUD on touch`);
 }
