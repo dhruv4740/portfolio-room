@@ -127,7 +127,7 @@ export function drawMini(canvas, S, info, race) {
   let shown = 0;
   for (const P of PLACES) { const e = mark(P.px, P.pz, 6, (x, y, r, out) => { if (!out) { placeIcon(ctx, P.id, x, y, r); shown++; } }); void e; }
   if (info?.wp && !info.wp.race && info.wp.label !== 'Race start') mark(info.wp.x, info.wp.z, 6, (x, y, r) => waypointMark(ctx, x, y, r));
-  if (race) { const g = race.active ? race.cps[race.i] : race.start; mark(g.x, g.z, race.active ? 9 : 14, (x, y, r) => (race.active ? gateMark(ctx, x, y, r, 'next') : flagMark(ctx, x, y, r))); }
+  if (race) { const g = race.active ? race.cps[race.i] : race.start; mark(g.x, g.z, race.active ? 9 : 8 * px / cs, (x, y, r) => (race.active ? gateMark(ctx, x, y, r, 'next') : flagMark(ctx, x, y, r))); }
   ctx.translate(c, c); arrow(ctx, 8); ctx.restore();
   ctx.strokeStyle = COL.rim; ctx.globalAlpha = 0.7; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(c, c, rad, 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
   // North tick on the rim, so the rotation reads.
