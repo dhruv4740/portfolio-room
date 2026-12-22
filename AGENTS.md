@@ -14,12 +14,10 @@ worktree off `origin/main`. Merging to `main` happens only after the owner says 
 The owner reviews visual changes on the preview URL after being told what changed and what
 to look for. Nothing visible changes without the owner's explicit OK.
 
-**Who works here.** Claude only: an Opus lead (decisions, review, no code changes) and
-one Sonnet worker session that makes all changes. The worker commits and pushes to
-branches; the lead reviews; the owner approves merges and visual changes. Subagents are
-for read-only exploration (Haiku). There are no file reservations and no GPU-slot
-protocol. Old team, ownership and prompt documents are in `docs/archive/` and are
-historical only.
+**Who works here.** Claude only: a lead session (plans, decides, reviews) plus lean subagents
+(`lean-worker` makes changes and runs checks, `lean-reader` looks things up). They commit and push to
+branches; the owner approves merges and visual changes. Old team, ownership and prompt documents are in
+`docs/archive/` and are historical only.
 
 **Direction.** The goal is a good portfolio that gets the owner an internship.
 The recruiter path (the work page at `/`, `/resume/`, the escape link on `/room/`) comes first and
@@ -56,7 +54,7 @@ notebook, chair, lamp, window — with an interior launchpad and seated explorat
 camera into the screen and hands off to **dhruvOS**, a real OS-like environment
 the user built, which keeps its state across visits.
 
-`src/v3/` is the live app. Everything outside it is dead — see Traps.
+`src/v3/` is the live app.
 
 Stack: Vite 8 (rolldown), React 19, react-router-dom v7 (HashRouter), GSAP,
 three.js, Playwright for verification.
@@ -79,6 +77,8 @@ npm run dev       # vite dev server (editing only; not the test server)
 npx wrangler pages dev dist --port 8799   # the test server: dist plus functions/ and a local D1
 BASE=http://localhost:8799 node scripts/verify-v3.mjs
 BASE=http://localhost:8799 node scripts/verify-recruiter.mjs
+GPU=1 BASE=http://localhost:8799 node scripts/verify-back.mjs     # every way back, home and out
+GPU=1 BASE=http://localhost:8799 node scripts/verify-basket.mjs   # also verify-expense, verify-blackout
 GPU=1 BASE=http://localhost:8799 node scripts/verify-os-apps.mjs
 GPU=1 BASE=http://localhost:8799 node scripts/verify-deeplinks.mjs
 GPU=1 BASE=http://localhost:8799 node scripts/verify-tour.mjs
@@ -95,7 +95,14 @@ is the entire quality signal. The one documented test server is
 with `npx wrangler d1 execute dhruvkothari-analytics --local --file <file>`. The analytics
 client reports only on production hosts, so exercise `/api/hit` with curl and `Host` and
 `Origin` headers (see `scripts/test-hit.mjs`).
-**Run Playwright suites with `GPU=1`** (real AMD iGPU through ANGLE D3D11).
+**On Linux**, prefix every Playwright script with the browser preload, which uses the installed Chrome and
+OpenGL in place of the Windows-only D3D11 setting, and with the GitHub mock:
+
+```bash
+NODE_OPTIONS="--import ./scripts/_linux-browser.mjs --import ./scripts/_gh-mock.mjs" GPU=1 BASE=http://localhost:8799 node scripts/verify-v3.mjs
+```
+
+**Run Playwright suites with `GPU=1`** (real AMD iGPU through ANGLE).
 Without it, software rendering starves input and clicks hang. Never trust a
 SwiftShader frame for a visual claim. The dev server has run every suite so far;
 also check a production build (`npm run build`, then the test server) before claiming a
@@ -141,6 +148,11 @@ readable stage uses a 390px CSS width, while its projected surface remains
 540×1200. The 3D loop pauses while the stage is open. See
 `docs/archive/CINEMATIC-STUDIO.md` for presentation and manual app-refresh details.
 
+**One way back everywhere.** `PhoneScreen.jsx` draws the phone's status bar and Back/Home strip; each phone
+app calls `registerBack(fn)`, and `fn` returns true when it handled the press. The order is dialog,
+previous screen, phone home, exit, and Escape follows it too. "Back to portfolio" sits top left, "Back to
+room" top right. `verify-back.mjs` asserts this: add a case for any new screen.
+
 **Hand meshes are generated assets.** After changing topology or the neutral
 bind pose, run `node scripts/build-hand-assets.mjs` and commit both local
 `public/models/hands-v1.bin*` files. Browser startup normally loads the binary,
@@ -173,10 +185,7 @@ hover/focus intent prefetch of the room link is in `src/v3/work/prefetchRoom.js`
   visual proof on the GPU path or in a real browser.
 - **Static exports hydrate late in headless.** The HTML is there before React
   is; a click before hydration does nothing. `verify-real-apps.mjs` waits for it.
-- **Dead v1/v2 code**: `src/game`, `src/hooks`, `src/store`, `src/data`,
-  `src/lib`, `src/lab`, `src/content`, `src/shaders`, `src/index.css`,
-  `src/flagship`, `src/components`. Unreferenced (deletion approved, pending).
-  Do not repair or import. Their npm dependencies are already removed.
+- **Dead v1/v2 code is gone** (`src/game`, `src/lab`, `src/components` and the rest). Do not bring it back.
   Precedent: a stale `manualChunks` entry was force-emitting a dead 514KB chunk.
   The former lab gallery and its HTML files are removed. The four retained
   sketches are dependency-free OS apps in `public/os/apps/` and are registered
@@ -216,15 +225,14 @@ hover/focus intent prefetch of the room link is in `src/v3/work/prefetchRoom.js`
 
 ## Where the project repos are
 
-- FocusLock: `C:\dev\projects\focuslock`
-- BasketProof: `C:\dev\projects\basketprice`. Private. Never publish
-  its code, file names or a repo link. Another agent may be working there, so
-  never write in it.
-- Expense Tracker: `C:\dev\projects\expense-tracker`
-- Blackout: `C:\dev\projects\blackout`
-- HexFence: `C:\dev\collab\hexfence`
-- DarkSentinel: `C:\dev\collab\DarkSentinel` (UI in `darksentinel-ui`)
-- Never read `C:\dev\_vault\` (secrets).
+On the Linux machine (the old Windows paths under `C:\dev` map to `~/dev`):
+
+- FocusLock, Expense Tracker, Blackout, Cellbook: `~/dev/projects/<name>`
+- HexFence: `~/dev/collab/hexfence`
+- BasketProof: private. Never publish its code, file names, local path or a repo link. Another agent may
+  be working there, so never write in it.
+- DarkSentinel: a team repo; no copy on this machine.
+- Never read the `_vault` folder (secrets).
 - Agents may read these and run their tests. Never commit, push or delete there.
   Never copy secrets files, teammates' personal data, datasets or model files
   into this repo.

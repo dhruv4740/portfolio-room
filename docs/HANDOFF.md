@@ -1,20 +1,23 @@
 # Handoff
 
 The single status document. Commands, invariants and traps: [AGENTS.md](../AGENTS.md).
-Last updated 2026-11-29. The previous version, with the history behind older items, is
+Last updated 2026-12-22. The previous version, with the history behind older items, is
 [archive/HANDOFF-2026-11-01.md](archive/HANDOFF-2026-11-01.md).
 
 ## Where things are
 
-- **Graphics settings (feat/room-graphics, unmerged):** gear top-right in the room, Quality Auto/High/Medium/Low and FPS cap, adaptive Auto. Details and measurements: [GRAPHICS.md](GRAPHICS.md). Owner review on the preview needed.
-- **Team:** an Opus lead (decisions, review, no code changes) plus one Sonnet worker session
-  (all changes). The worker commits and pushes to branches; `main` is merged only after the
-  owner says yes; the owner reviews visual changes on the preview URL after being told what
-  changed and what to look for.
+- **Now:** `main` is at `e8828a1` (PR #38). Open: PRs #39 to #43 (city, stacked) and #44 (home page),
+  all waiting for the owner. Branch `overnight/20261222` contains all of them plus the site-wide pass
+  below; it is pushed, not merged and has no PR. #13 is an old mock-up, do not merge.
+- **Preview is behind:** wrangler is not signed in on the Linux machine. The owner runs
+  `npx wrangler login`, then the branch can be deployed to preview.
+- **The room is not frozen** (owner, 2026-12-22). The room, the city and the race are active work.
+- **Graphics settings:** gear top right in the room. Details: [GRAPHICS.md](GRAPHICS.md).
+- **Team:** a lead session plus lean subagents (see AGENTS.md).
 - **Branch names:** `feat/`, `fix/`, `chore/` or `docs/` only. The owner does not want
   `claude/...` branches; rename any session-generated branch before pushing or opening a PR.
-- **`main` is live**: `543a552` (PR #26 merge), deployed to production 2026-11-29, zone cache
-  purged, IndexNow sent. https://dhruvkothari.com (canonical). Repo `dhruv4740/portfolio-room`
+- **Production:** last deploy recorded here is `543a552` (PR #26, 2026-11-29); check before assuming
+  a later one. https://dhruvkothari.com (canonical). Repo `dhruv4740/portfolio-room`
   (public). Never commit to `main`; branch, then merge after the owner's yes. No automated test
   suite or CI exists: releases are a build plus a page-load check.
   - PR #24: résumé fixes; hackathon named "Secure AI Software & Systems Hackathon 2026 (IIT
@@ -63,7 +66,9 @@ Last updated 2026-11-29. The previous version, with the history behind older ite
   solved; too few to judge. Off switch: delete `TURNSTILE_SECRET` and redeploy.
 - **D1** `dhruvkothari-analytics` (binding `DB`): `hits` and `hit_rate` (the `/api/hit`
   limiter, `migrations/0002_hit_rate.sql`, applied to remote 2026-11-08).
-- **Checkouts:** the main checkout `C:\dev\projects\portfolio-room` (was
+- **Checkouts:** on Linux, `~/dev/projects/portfolio-room` with worktrees in
+  `~/dev/projects/portfolio-room-worktrees/`. The rest of this item describes the old Windows machine:
+  the main checkout `C:\dev\projects\portfolio-room` (was
   `...\random sites\portfolio` on the Desktop before the repo moved) is the lead's checkout; its untracked owner files (art candidates, an old
   `resume/resume.tex` Gmail draft) must not be cleaned. The résumé source is
   `resume/resume-draft.tex` plus `resume.cls` from `C:\dev\scratch\pf-resume-build`, built with
@@ -104,7 +109,7 @@ Last updated 2026-11-29. The previous version, with the history behind older ite
    with an opt-in `?room=phone` (option C, shipped).
 4. **Multi-page redesign** (home, case-study pages, résumé): approved direction, see "Positioning
    and redesign" below. A mock-up goes on preview for owner approval before anything goes live.
-5. **Room frozen:** stays live, no new development; one labelled link from the new site.
+5. **Room:** active again (the 2026-11 freeze ended).
 6. **Cellbook demo:** planned.
 7. **Eco Water / EFarm:** removed everywhere on 2026-11-13 by owner decision (project, EFarm
    experience entry, ESP32 / Raspberry Pi skill; room, OS, Ask, llms.txt, crawlable HTML).
@@ -120,7 +125,7 @@ Last updated 2026-11-29. The previous version, with the history behind older ite
   case-study pages, résumé); mock-up on preview and owner approval before live. The whole site
   should feel like a showpiece while staying fast to scan. The Ask box is a deliberate wow
   feature: keep the glow, give it a proper place, never demote it to a plain section. The room
-  stays live, frozen, behind one labelled link.
+  stays behind one labelled link.
 - **Blink:** show what each tool does, a pipeline diagram, sole developer, technical decisions
   and the public totals (489 emails, 18% replies, 650 creators). Never creator names or emails,
   email text, internal dashboards, money or company code.
@@ -204,13 +209,8 @@ correction; link-preview images; contact-form sender on the new domain; Search C
 
 ## Housekeeping (no decision needed)
 
-- Dead code deletion was approved and is still pending: `src/game`, `hooks`, `store`, `data`,
-  `lib`, `lab`, `content`, `shaders`, `flagship`, `components`, `index.css`, CSS
-  `.launchpad-more`, `.fd-note`. Check imports before deleting (`npx knip`).
-- Stale suites: `verify-focuslock-app` times out at `breathing`→`delay`;
-  `verify-held-objects` and `verify-reduced-hands` exit 0 with 0 PASS lines;
-  `verify-deeplinks` has no `/room/<object>` case. GitHub's unauthenticated API 403s after
-  60 requests/hour and fails console-error checks (not a visitor bug).
+- Stale suites: `verify-project-uis` and `verify-held-objects` still fail on old assumptions, not on
+  site bugs. GitHub's unauthenticated API 403s after 60 requests/hour; use `_gh-mock.mjs`.
 - Remove merged worktrees/branches and `dist-ab/`, `dist-old/`, the garbled-name file in
   `pf-truescale` once nothing needs them.
 
@@ -223,6 +223,20 @@ Suites check state,
 not feel: camera, timing and interaction changes need frames reviewed by eye. CSP violations
 do not reach Playwright console events or the Chrome extension console: check them with a
 `securitypolicyviolation` listener added via `addInitScript`.
+
+## Site-wide pass, 2026-12-22 (branch overnight/20261222)
+
+- **Ways out:** one Back / Home / Exit pattern across phone, monitor, demos and room.
+- **Phone demos:** BasketProof, Expense Tracker and Blackout rebuilt to match the current apps, FocusLock
+  Android updated. Sample data is invented and dated relative to today.
+- **City:** the race is on the map with a Jump button, wrong-way guidance, a controls panel (H), Race again.
+- **Room:** the Résumé link goes to `/resume/`, the tour stops on any input, one control bar when seated.
+- **Pages:** "Try it" on project pages (`/?demo=<id>`), résumé page restyled, new tour video, dark 404.
+- **Not tested:** real phones, Safari, Firefox.
+- **Droppable commits if the owner dislikes them:** city lighting 249e59e and bf1ed36, résumé restyle 37a01c4.
+- **Open:** no Controls button while racing on touch; no reset after a crash in a race; lamp, blinds and
+  headphones give little feedback; phone and coffee have no desk marker; no pictures for HexFence,
+  Fact or Cap, F-Shield, Cellbook and Blink.
 
 ## Outside characters
 
