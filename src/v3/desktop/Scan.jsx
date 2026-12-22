@@ -112,8 +112,10 @@ export default function Scan() {
     try { sessionStorage.setItem('v3:controls', open ? 'closed' : 'open'); } catch {}
     return !open;
   });
-  // One short hint once seated. It fades after about 5 s or on the first touch.
-  const [hintOn, setHintOn] = useState(true);
+  // One short hint once seated, once per visit. It goes on the first click or key.
+  const [hintOn, setHintOn] = useState(() => {
+    try { return sessionStorage.getItem('v3:seat-hint') !== '1'; } catch { return true; }
+  });
   const [activeId, setActiveId] = useState(null);
   const [screenPhase, setScreenPhase] = useState('room');
   const [osReady, setOsReady] = useState(false);
@@ -740,6 +742,19 @@ export default function Scan() {
     };
   }, [tour, closeTour, pauseTour, resumeTour]);
 
+  // The end card is the top level while it is up: Escape closes it and stays seated.
+  useEffect(() => {
+    if (!tour?.done) return undefined;
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      closeTour();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [tour?.done, closeTour]);
+
   // Escape backs out one level: the embedded OS, then the selected anchor.
   useEffect(() => {
     const onKey = (e) => {
@@ -851,8 +866,11 @@ export default function Scan() {
 
   useEffect(() => {
     if (!seated || overviewOpen || !hintOn) return undefined;
-    const off = () => setHintOn(false);
-    const timer = setTimeout(off, 5000);
+    const off = () => {
+      setHintOn(false);
+      try { sessionStorage.setItem('v3:seat-hint', '1'); } catch { /* private mode */ }
+    };
+    const timer = setTimeout(off, 12000);
     window.addEventListener('pointerdown', off, { once: true });
     window.addEventListener('keydown', off, { once: true });
     return () => { clearTimeout(timer); window.removeEventListener('pointerdown', off); window.removeEventListener('keydown', off); };
@@ -1069,7 +1087,7 @@ export default function Scan() {
 
       {/* Hint shown once the scene is live and nothing is selected. */}
       {hintOn && seated && introDone && !overviewOpen && !activeId && !error && !tour && (
-        <p className="scan-hint" role="status">Type, or click anything on the desk</p>
+        <p className="scan-hint" role="status">Click a label to try it, or just type<button type="button" className="scan-hint-x" aria-label="Dismiss hint">✕</button></p>
       )}
     </div>
   );
@@ -1209,11 +1227,11 @@ body[data-tour-open] .seat-exit { display:none; }
   color: var(--bone);
   font-size: 14px;
   white-space: nowrap;
-  pointer-events: none;
-  animation: hint-in var(--d-reveal) var(--ease) both, hint-out .6s var(--ease) 4.4s forwards;
+  pointer-events: auto;
+  animation: hint-in var(--d-reveal) var(--ease) both;
 }
-@keyframes hint-out { to { opacity: 0 } }
-@keyframes hint-in { from { opacity: 0 } to { opacity: 0.75 } }
+.scan-hint-x { margin-left: 10px; padding: 0 2px; border: 0; background: none; color: inherit; cursor: pointer; }
+@keyframes hint-in { from { opacity: 0 } }
 
 @media (prefers-reduced-motion: reduce) {
   .scan-hint { animation: none; }
