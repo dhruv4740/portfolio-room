@@ -30,20 +30,25 @@ export default function useRoomHistory(isDeep, onBack) {
         if (navType === 'REPLACE' && !window.history.state?.[KEY] && !window.history.state?.askOpen && !expectPop.current) {
           window.history.replaceState(mergeDepth(window.history.state), '');
         }
-        return;
+        return undefined;
       }
       pushed.current = true;
       if (!expectPop.current && !window.history.state?.[KEY]) {
         window.history.pushState(mergeDepth(window.history.state), '');
       }
-      return;
+      return undefined;
     }
-    if (!pushed.current) return;
-    pushed.current = false;
-    if (window.history.state?.[KEY] && !expectPop.current) {
-      expectPop.current = true;
-      window.history.back();
-    }
+    if (!pushed.current) return undefined;
+    // Wait a beat: a hand-off (monitor to phone) is shallow for one render while it navigates,
+    // and going back then would undo that navigation.
+    const timer = setTimeout(() => {
+      pushed.current = false;
+      if (window.history.state?.[KEY] && !expectPop.current) {
+        expectPop.current = true;
+        window.history.back();
+      }
+    }, 100);
+    return () => clearTimeout(timer);
   }, [isDeep, location, navType]);
 
   useEffect(() => {
@@ -66,6 +71,8 @@ export default function useRoomHistory(isDeep, onBack) {
         return;
       }
       if (!pushed.current) return;
+      // Already at the opening screen, entry not yet removed: let this Back leave.
+      if (!isDeepRef.current) { pushed.current = false; window.history.back(); return; }
       // Put the entry back at once, so a second quick Back cannot slip past and leave the room.
       // If this step reaches the opening screen, the effect above removes it again.
       window.history.pushState(mergeDepth(window.history.state), '');
