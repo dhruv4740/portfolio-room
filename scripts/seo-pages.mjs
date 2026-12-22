@@ -90,6 +90,8 @@ export function projectEntries(c, root) {
     e.image = existsSync(jpg) ? `/previews/${id}.jpg` : '';
     e.size = e.image ? jpegSize(jpg) : null;
     e.webp = e.image && existsSync(resolve(root, `public/previews/${id}.webp`)) ? `/previews/${id}.webp` : '';
+    // The 800px copy, for screens that show the shot at 800px or less.
+    e.webpSmall = e.webp && existsSync(resolve(root, `public/previews/${id}-800.webp`)) ? `/previews/${id}-800.webp` : '';
     out.push(e);
   }
   return out;
@@ -190,7 +192,7 @@ ${topBar(c, `<a href="/">Home</a> / <a href="/#work-main">Projects</a> / ${esc(e
 ${facts.length ? `<dl class="facts">${facts.map(([k, v, wide]) => `<div${wide ? ' class="wide"' : ''}><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join('')}</dl>` : ''}
 ${links.length ? `<ul class="links cta" aria-label="Links">${links.map(([h, t]) => `<li><a href="${esc(h)}"${h.startsWith('http') ? ' rel="noopener noreferrer"' : ''}>${esc(t)}</a></li>`).join('')}</ul>` : ''}
 </header>
-${e.image ? `<div class="hero-shot"><picture>${e.webp ? `<source type="image/webp" srcset="${esc(e.webp)}">` : ''}<img class="shot" src="${esc(e.image)}"${e.size ? ` width="${e.size.w}" height="${e.size.h}"` : ''} alt="${esc(`${e.name} screenshots`)}" fetchpriority="high" decoding="async"></picture></div>` : ''}
+${e.image ? `<div class="hero-shot"><picture>${e.webp ? `<source type="image/webp" ${e.webpSmall && e.size ? `srcset="${esc(e.webpSmall)} 800w, ${esc(e.webp)} ${e.size.w}w" sizes="(max-width: 736px) calc(100vw - 40px), 696px"` : `srcset="${esc(e.webp)}"`}>` : ''}<img class="shot" src="${esc(e.image)}"${e.size ? ` width="${e.size.w}" height="${e.size.h}"` : ''} alt="${esc(`${e.name} screenshots`)}" fetchpriority="high" decoding="async"></picture></div>` : ''}
 ${e.overview ? `<h2>Overview</h2><p>${esc(e.overview)}</p>` : ''}
 ${e.did ? `<h2>What I did</h2><p>${esc(e.did)}</p>` : ''}
 ${e.sections.map(([h, items]) => `<h2>${esc(h)}</h2>${items.length === 1 ? `<p>${esc(items[0])}</p>` : `<ul>${items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>`}`).join('\n')}
