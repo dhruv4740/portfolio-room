@@ -78,7 +78,7 @@ function WebDemo({ demo, title, onClose }) {
     : undefined;
   return (
     <div ref={body} className="work-demo-stage" style={fit ? { width: fit.w, height: fit.h, overflow: 'hidden' } : { width: '100%', height: '100%' }}>
-      <iframe ref={frame} key={demo.src} className="work-demo-frame" src={demo.src} title={title} sandbox="allow-scripts allow-same-origin allow-forms allow-popups" style={style} onLoad={onLoad} />
+      <iframe ref={frame} key={demo.src} className="work-demo-frame" src={demo.src} title={title} sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals" style={style} onLoad={onLoad} />
       <p className="work-demo-wait" aria-live="polite" style={loaded ? { opacity: 0, pointerEvents: 'none' } : undefined}>{loaded ? '' : `Loading ${title}…`}</p>
     </div>
   );
