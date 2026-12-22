@@ -229,6 +229,8 @@ do not reach Playwright console events or the Chrome extension console: check th
 - **Ways out:** one Back / Home / Exit pattern across phone, monitor, demos and room.
 - **Phone demos:** BasketProof, Expense Tracker and Blackout rebuilt to match the current apps, FocusLock
   Android updated. Sample data is invented and dated relative to today.
+- **Web demos:** F-Shield opens on an analysed sample file and flags rows with simple browser rules, not the
+  real model. Fact or Cap answers four prepared claims and says so for anything else. DarkSentinel runs finish.
 - **City:** the race is on the map with a Jump button, wrong-way guidance, a controls panel (H), Race again.
 - **Room:** the Résumé link goes to `/resume/`, the tour stops on any input, one control bar when seated.
 - **Pages:** "Try it" on project pages (`/?demo=<id>`), résumé page restyled, new tour video, dark 404.
