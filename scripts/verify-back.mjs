@@ -35,8 +35,8 @@ const APPS = {
     ],
   },
   basketproof: {
-    deep: (p) => active(p).getByRole('button', { name: /saved/i }).first().click(),
-    steps: [['shopping list', (p) => shown(p, 'Shopping list')]],
+    deep: (p) => active(p).getByRole('button', { name: 'Lists', exact: true }).click(),
+    steps: [['app home', (p) => shown(p, 'Shop by category')]],
   },
   blackout: {
     deep: (p) => active(p).getByRole('button', { name: 'Black out screen' }).click(),

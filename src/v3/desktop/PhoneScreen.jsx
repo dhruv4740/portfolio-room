@@ -64,7 +64,7 @@ const WALKTHROUGH = {
   basketproof: {
     title: 'BasketProof',
     body: 'Families in India compare grocery prices across Zepto, Instamart and Blinkit. This app works out the final cart total on each one, after fees.',
-    steps: ['Build a list, then compare the platforms.'],
+    steps: ['Search or pick a category and add items.', 'Open the basket and tap Compare prices.', 'The Food tab compares a dish across Swiggy and Zomato.'],
   },
   blackout: {
     title: 'Blackout',
@@ -2086,7 +2086,7 @@ const css = `
 .ps-tile-fl, .ps-tile-expense, .ps-tile-basket { border-color: rgba(255, 255, 255, .22); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, .28); }
 .ps-tile-fl { background: linear-gradient(160deg, #7C7FF7 0%, #4338CA 100%); }
 .ps-tile-expense { background: linear-gradient(160deg, #6FA0FF 0%, #2F5FD6 100%); }
-.ps-tile-basket { background: linear-gradient(160deg, #A678FF 0%, #6A35E8 100%); }
+.ps-tile-basket { background: linear-gradient(160deg, #4CC38A 0%, #1B8A4B 100%); }
 .ps-tile-msg { background: linear-gradient(160deg, #5BE37A 0%, #1FA64A 100%); }
 .ps-tile-blackout { background: linear-gradient(160deg, #C2274A 0%, #6B0F2B 100%); }
 .ps-tile-fl .ps-glyph, .ps-tile-expense .ps-glyph, .ps-tile-basket .ps-glyph { stroke: #fff; stroke-width: 8; }
@@ -2942,45 +2942,29 @@ const css = `
 .phone-screen--stage .fl-stat-lbl { font-size: 13px; }
 .phone-screen--stage .fl-stat-val { font-size: 17px; }
 
-/* Expense Tracker and BasketProof are reconstructed from their original
-   React Native / Compose screens. Keep their markup and copy intact while
+/* Expense Tracker is reconstructed from its original
+   React Native screens. Keep their markup and copy intact while
    lifting the small projected labels to a readable mobile baseline. */
-.phone-screen--stage .expense-app-root,
-.phone-screen--stage .basketproof-app-root {
+.phone-screen--stage .expense-app-root {
   font-size: 16px;
 }
 .phone-screen--stage .expense-app-root [style*="font-size: 9px"],
 .phone-screen--stage .expense-app-root [style*="font-size: 10px"],
-.phone-screen--stage .expense-app-root [style*="font-size: 11px"],
-.phone-screen--stage .basketproof-app-root [style*="font-size: 9px"],
-.phone-screen--stage .basketproof-app-root [style*="font-size: 10px"],
-.phone-screen--stage .basketproof-app-root [style*="font-size: 11px"] { font-size: 13px !important; }
+.phone-screen--stage .expense-app-root [style*="font-size: 11px"] { font-size: 13px !important; }
 .phone-screen--stage .expense-app-root [style*="font-size: 12px"],
 .phone-screen--stage .expense-app-root [style*="font-size: 13px"],
-.phone-screen--stage .expense-app-root [style*="font-size: 14px"],
-.phone-screen--stage .basketproof-app-root [style*="font-size: 12px"],
-.phone-screen--stage .basketproof-app-root [style*="font-size: 13px"],
-.phone-screen--stage .basketproof-app-root [style*="font-size: 14px"] { font-size: 16px !important; }
-.phone-screen--stage .expense-app-root [style*="font-size: 15px"],
-.phone-screen--stage .basketproof-app-root [style*="font-size: 15px"] { font-size: 17px !important; }
+.phone-screen--stage .expense-app-root [style*="font-size: 14px"] { font-size: 16px !important; }
+.phone-screen--stage .expense-app-root [style*="font-size: 15px"] { font-size: 17px !important; }
 .phone-screen--stage .expense-app-root button,
 .phone-screen--stage .expense-app-root input,
-.phone-screen--stage .expense-app-root select,
-.phone-screen--stage .basketproof-app-root button,
-.phone-screen--stage .basketproof-app-root input,
-.phone-screen--stage .basketproof-app-root select {
+.phone-screen--stage .expense-app-root select {
   min-height: 44px;
 }
 .phone-screen--stage .expense-app-root input,
-.phone-screen--stage .expense-app-root select,
-.phone-screen--stage .basketproof-app-root input,
-.phone-screen--stage .basketproof-app-root select { font-size: 16px !important; }
-.phone-screen--stage .expense-app-root > header,
-.phone-screen--stage .basketproof-app-root > header { padding: 10px 12px; }
-.phone-screen--stage .expense-app-root > div,
-.phone-screen--stage .basketproof-app-root > div { padding-left: 12px; padding-right: 12px; }
-.phone-screen--stage .expense-app-root nav button,
-.phone-screen--stage .basketproof-app-root footer { font-size: 13px !important; }
+.phone-screen--stage .expense-app-root select { font-size: 16px !important; }
+.phone-screen--stage .expense-app-root > header { padding: 10px 12px; }
+.phone-screen--stage .expense-app-root > div { padding-left: 12px; padding-right: 12px; }
+.phone-screen--stage .expense-app-root nav button { font-size: 13px !important; }
 
 @media (max-width: 560px) {
   .phone-stage-chrome { gap: 8px; }

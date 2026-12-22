@@ -9,8 +9,8 @@ portfolio can run without an Android runtime or a backend.
   `focuslock` project. The header labels it as a browser demo.
 - **Expense Tracker** follows the React Native screen structure and uses
   clearly marked sample fixture data.
-- **BasketProof** follows the Kotlin Compose screen structure and uses sample
-  evidence data, including its UNKNOWN-versus-WRONG rule.
+- **BasketProof** re-creates the current Android app's screens by eye on
+  invented sample data. If a store's fee is not known, it shows no total.
 
 These reconstructions do not auto-sync when the original projects change.
 Future source updates require an intentional parity pass or a generated build;
