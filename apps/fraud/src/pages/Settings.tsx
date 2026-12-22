@@ -86,7 +86,7 @@ export default function Settings() {
               <input
                 type="text"
                 placeholder="Add new trusted vendor"
-                className="flex-1 bg-cyber-dark border border-cyber-primary/20 rounded-lg p-2"
+                className="flex-1 min-w-0 bg-cyber-dark border border-cyber-primary/20 rounded-lg p-2"
                 value={newWhitelist}
                 onChange={(e) => setNewWhitelist(e.target.value)}
               />
