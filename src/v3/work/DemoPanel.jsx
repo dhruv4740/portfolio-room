@@ -5,6 +5,18 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 're
 
 const PhoneScreen = lazy(() => import('../desktop/PhoneScreen.jsx'));
 
+// A full-screen overlay: the page behind it takes no focus, so Tab stays on the overlay.
+export function useInertBehind(ref) {
+  useLayoutEffect(() => {
+    const behind = [];
+    for (let el = ref.current; el && el !== document.body; el = el.parentElement) {
+      behind.push(...[...el.parentElement.children].filter((node) => node !== el && !node.inert));
+    }
+    behind.forEach((node) => { node.inert = true; });
+    return () => behind.forEach((node) => { node.inert = false; });
+  }, [ref]);
+}
+
 // Which projects can be tried, and how. FocusLock has a Windows half and an
 // Android half.
 export const DEMOS = {
@@ -95,6 +107,8 @@ function PhoneDemo({ app, onClose }) {
 
 export default function DemoPanel({ project, demo, onSelect, onClose, backLabel = '← Back to portfolio' }) {
   const closeRef = useRef(null);
+  const panelRef = useRef(null);
+  useInertBehind(panelRef);
   useEffect(() => { closeRef.current?.focus({ preventScroll: true }); }, [project.id]);
   const demos = DEMOS[project.id];
   useEffect(() => {
@@ -107,7 +121,7 @@ export default function DemoPanel({ project, demo, onSelect, onClose, backLabel 
   }, [onClose]);
 
   return (
-    <aside className="work-demo" aria-label={`${project.name} live demo`} data-testid="work-demo" data-demo-kind={demo.kind}>
+    <aside ref={panelRef} className="work-demo" aria-label={`${project.name} live demo`} data-testid="work-demo" data-demo-kind={demo.kind}>
       <header className="work-demo-head">
         <button ref={closeRef} type="button" className="mono work-demo-action" onClick={onClose}>{backLabel}</button>
         <div className="work-demo-heading">

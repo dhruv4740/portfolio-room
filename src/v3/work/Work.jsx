@@ -1,7 +1,8 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import '../tokens.css';
 import { identity, contact, education, experience, projects, proofPoints, blinkTools, personalProjectIds, hackathonProjectIds, featuredProjectIds, whatIDid, projectSlugs, faq } from '../content/index.js';
-import DemoPanel, { DEMOS } from './DemoPanel.jsx';
+import { flushSync } from 'react-dom';
+import DemoPanel, { DEMOS, useInertBehind } from './DemoPanel.jsx';
 import { phoneCanRoom } from '../lib/capability.js';
 import { fetchMumbaiWeather, istParts } from '../lib/mumbai.js';
 
@@ -743,6 +744,8 @@ const canEmbedPdf = () => typeof navigator !== 'undefined'
 
 function ResumeReader({ src, onClose }) {
   const closeRef = useRef(null);
+  const readerRef = useRef(null);
+  useInertBehind(readerRef);
   useEffect(() => {
     closeRef.current?.focus();
     const onKey = (e) => { if (e.key === 'Escape') onClose(); };
@@ -757,7 +760,7 @@ function ResumeReader({ src, onClose }) {
     };
   }, [onClose]);
   return (
-    <div className="work-reader" role="dialog" aria-modal="true" aria-label="Résumé">
+    <div ref={readerRef} className="work-reader" role="dialog" aria-modal="true" aria-label="Résumé">
       <div className="work-reader-bar">
         <strong>Résumé</strong>
         <a className="work-reader-btn" href={src} download="Dhruv-Kothari-Resume.pdf">Download PDF</a>
@@ -797,7 +800,7 @@ export default function Work() {
   const closeOverlay = useCallback((el) => {
     if (closing.current) return;
     if (window.history.state?.wOverlay) { closing.current = true; window.history.back(); } // popstate below closes it (or returns to the project page) and returns focus
-    else { setReaderOpen(false); setOpen(null); el.current?.focus({ preventScroll: true }); }
+    else { flushSync(() => { setReaderOpen(false); setOpen(null); }); el.current?.focus({ preventScroll: true }); }
   }, []);
   const closeReader = useCallback(() => closeOverlay(readerTrigger), [closeOverlay]);
   const closeDemo = useCallback(() => closeOverlay(trigger), [closeOverlay]);
@@ -805,8 +808,7 @@ export default function Work() {
     const onPop = () => {
       closing.current = false;
       if (window.history.state?.wOverlay) return;
-      setReaderOpen(false);
-      setOpen(null);
+      flushSync(() => { setReaderOpen(false); setOpen(null); }); // the page stops being inert before focus returns
       (trigger.current || readerTrigger.current)?.focus({ preventScroll: true });
       trigger.current = null;
       readerTrigger.current = null;
@@ -1284,7 +1286,7 @@ export default function Work() {
             <p className="w-foot"><a href={contact.github} target="_blank" rel="noopener noreferrer">dhruv4740 on GitHub</a></p>
           </main>
         </div>
-        <header className={`w-pin${pin ? ' w-pin--on' : ''}`} inert={!pin}>
+        <header className={`w-pin${pin ? ' w-pin--on' : ''}`} inert={!pin || !!open || readerOpen}>
           <a className="w-pin-name" href="#top" onClick={toTop}>{identity.name}</a>
           <nav className="w-pin-r" aria-label="Pinned links">
             {contact.resume && (
@@ -1296,7 +1298,7 @@ export default function Work() {
             <ThemeToggle className="h-theme h-theme--pin" />
           </nav>
         </header>
-        <nav className={`w-bar${pin ? ' w-bar--on' : ''}`} aria-label="Quick actions" inert={!pin}>
+        <nav className={`w-bar${pin ? ' w-bar--on' : ''}`} aria-label="Quick actions" inert={!pin || !!open || readerOpen}>
           {contact.resume && (
             <a className="w-btn w-btn--p" href={contact.resume} onClick={openResume}>Résumé</a>
           )}

@@ -283,6 +283,29 @@ const PAGES = { focuslock: 'focuslock', expense: 'expense-tracker', basket: 'bas
   await ctx.close();
 }
 
+// Keyboard: Tab stays on the open demo and the trigger gets focus back.
+for (const name of ['Blackout', 'Fact or Cap']) {
+  const { p, ctx } = await open('/');
+  const trigger = p.getByRole('article').filter({ hasText: name }).getByRole('button', { name: 'Try it' });
+  const btn = (await trigger.count()) ? trigger.first() : p.locator('a', { hasText: name }).first().locator('xpath=following::button[normalize-space()="Try it"][1]');
+  await btn.focus();
+  await p.keyboard.press('Enter');
+  await p.locator('[data-testid="work-demo"]').waitFor();
+  await p.waitForTimeout(1500);
+  const out = new Set();
+  for (let i = 0; i < 45; i++) {
+    await p.keyboard.press('Tab');
+    const stray = await p.evaluate(() => { const el = document.activeElement; return el && el !== document.body && !el.closest('.work-demo') ? el.outerHTML.slice(0, 90) : ''; });
+    if (stray) out.add(stray);
+  }
+  record(`keyboard: Tab never reaches the page behind the ${name} demo`, !out.size, [...out].join(' | '));
+  await p.getByRole('button', { name: '← Back to portfolio' }).focus();
+  await p.keyboard.press('Enter');
+  await gone(p, '[data-testid="work-demo"]');
+  record(`keyboard: focus returns to ${name} "Try it"`, await until(p, () => document.activeElement?.textContent === 'Try it' && !document.querySelector('.w-wrap')?.closest('[inert]')));
+  await ctx.close();
+}
+
 await b.close();
 console.log(`\n${total - failed}/${total} passed`);
 process.exit(failed ? 1 : 0);
