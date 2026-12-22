@@ -6,7 +6,7 @@ import audio from './shell/audio.js';
 import content from './shell/content.js';
 import store from './shell/store.js';
 import { initDesktop } from './shell/desktop.js';
-import { openApp, toggleMaximize } from './shell/windowManager.js';
+import { openApp, toggleMaximize, closeTopWindow } from './shell/windowManager.js';
 import { runIntro } from './intro/tear.js';
 import { initBeneathCanvas } from './shell/beneathCanvas.js';
 import apps from './shell/registry.js';
@@ -173,6 +173,10 @@ function initEmbeddedBridge() {
     }
     if (message.type === 'leave') {
       setEmbeddedState('room');
+      return;
+    }
+    if (message.type === 'back') {
+      if (!closeTopWindow()) postToHost({ type: 'request-leave', back: true });
     }
   });
 

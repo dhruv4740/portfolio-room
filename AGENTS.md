@@ -151,7 +151,9 @@ readable stage uses a 390px CSS width, while its projected surface remains
 **One way back everywhere.** `PhoneScreen.jsx` draws the phone's status bar and Back/Home strip; each phone
 app calls `registerBack(fn)`, and `fn` returns true when it handled the press. The order is dialog,
 previous screen, phone home, exit, and Escape follows it too. "Back to portfolio" sits top left, "Back to
-room" top right. `verify-back.mjs` asserts this: add a case for any new screen.
+room" top right. Inside
+`/room/`, browser Back goes one level back too (`useRoomHistory.js` keeps one extra history entry); on
+the monitor it closes the front dhruvOS window first, while Escape leaves the monitor. `verify-back.mjs` asserts this: add a case for any new screen.
 
 **Hand meshes are generated assets.** After changing topology or the neutral
 bind pose, run `node scripts/build-hand-assets.mjs` and commit both local

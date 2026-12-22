@@ -211,6 +211,33 @@ export function getOpenWindows() {
   return openWindows;
 }
 
+export function closeTopWindow() {
+  let topId = null;
+  let topZ = -Infinity;
+  openWindows.forEach((entry, id) => {
+    if (entry.minimized) return;
+    const z = parseInt(entry.el.style.zIndex, 10) || 0;
+    if (z >= topZ) {
+      topZ = z;
+      topId = id;
+    }
+  });
+  if (topId === null) return false;
+  closeApp(topId);
+  let nextId = null;
+  let nextZ = -Infinity;
+  openWindows.forEach((entry, id) => {
+    if (entry.minimized) return;
+    const z = parseInt(entry.el.style.zIndex, 10) || 0;
+    if (z >= nextZ) {
+      nextZ = z;
+      nextId = id;
+    }
+  });
+  if (nextId !== null) focus(nextId);
+  return true;
+}
+
 function _makeDraggable(win, handle) {
   let dragging = false, ox = 0, oy = 0;
 

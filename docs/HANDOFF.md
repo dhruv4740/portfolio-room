@@ -236,7 +236,7 @@ do not reach Playwright console events or the Chrome extension console: check th
 - **Pages:** "Try it" on project pages (`/?demo=<id>`), résumé page restyled, new tour video, dark 404.
 - **Not tested:** real phones, Safari, Firefox.
 - **Droppable commits if the owner dislikes them:** city lighting 249e59e and bf1ed36, résumé restyle 37a01c4.
-- **Open:** browser Back inside the room leaves the room instead of going one screen back; lamp, blinds and
+- **Open:** lamp, blinds and
   headphones give little feedback; phone and coffee have no desk marker; no pictures for HexFence,
   Fact or Cap, F-Shield, Cellbook and Blink.
 

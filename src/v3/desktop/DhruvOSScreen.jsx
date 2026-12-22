@@ -56,6 +56,14 @@ const DhruvOSScreen = forwardRef(function DhruvOSScreen({
         frame.contentWindow.postMessage({ source: 'v3-scan', type: 'open-app', app }, TRUSTED_ORIGIN);
       } else { pendingApps.current.push(app); setMounted(true); }
     },
+    requestBack() {
+      const frame = frameRef.current;
+      if (frame?.contentWindow && frame.dataset.ready === 'true') {
+        frame.contentWindow.postMessage({ source: 'v3-scan', version: 1, type: 'back' }, TRUSTED_ORIGIN);
+        return true;
+      }
+      return false;
+    },
     typeKey(key) {
       if(frameRef.current?.contentWindow && frameRef.current?.dataset.ready === "true") {
         frameRef.current.contentWindow.postMessage({source:"v3-scan",type:"room-key",key},TRUSTED_ORIGIN);
@@ -169,6 +177,7 @@ const DhruvOSScreen = forwardRef(function DhruvOSScreen({
       } else if (data.type === 'open-phone') {
         window.dispatchEvent(new CustomEvent('os:open-phone', { detail: { app: data.app } }));
       } else if (data.type === 'request-leave') {
+        if (data.back) window.__v3Music?.pause();
         onRequestLeave?.();
       }
     }

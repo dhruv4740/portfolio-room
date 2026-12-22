@@ -51,10 +51,20 @@ export default function CommandPalette() {
   }, []);
 
   useEffect(() => {
+    window.dispatchEvent(new CustomEvent('v3:cmdk', { detail: open }));
     if (!open) { returnFocus.current?.focus?.(); return; }
     setQuery(''); setIndex(0);
     setTimeout(() => inputRef.current?.focus(), 0);
   }, [open]);
+
+  useEffect(() => {
+    const close = () => setOpen(false);
+    window.addEventListener('v3:cmdk-close', close);
+    return () => {
+      window.removeEventListener('v3:cmdk-close', close);
+      window.dispatchEvent(new CustomEvent('v3:cmdk', { detail: false }));
+    };
+  }, []);
 
   const results = useMemo(() => {
     // Accent-insensitive, so "resume" finds "Read the résumé".
@@ -67,7 +77,7 @@ export default function CommandPalette() {
     if (!entry) return;
     setOpen(false);
     if (entry.href) window.open(entry.href, '_blank', 'noopener');
-    else navigate(entry.to);
+    else navigate(entry.to, { replace: true });
   }
 
   function onKeyDown(e) {

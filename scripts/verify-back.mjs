@@ -401,6 +401,184 @@ for (const name of ['Blackout', 'Fact or Cap']) {
   await ctx.close();
 }
 
+{ // Browser Back inside /room/ goes one level back at a time.
+  const enterRoom = async (p) => {
+    await p.goto(`${BASE}/room/`);
+    await p.locator('.workspace-stage[data-room-revealed="1"]').waitFor({ timeout: 60000 });
+    await p.locator('[data-launchpad-action="explore-room"]').click({ timeout: 30000 });
+    await until(p, () => document.querySelector('.scan-root')?.dataset.seated === 'true');
+  };
+  const openObject = async (p, name) => {
+    const toggle = p.getByRole('button', { name: /^Objects/ });
+    if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
+    await p.locator('.seat-exit button', { hasText: new RegExp(`^${name}$`) }).click();
+  };
+  const onOverview = (p) => until(p, () => document.querySelector('.scan-root')?.dataset.overview === 'true' && document.querySelector('.scan-root')?.dataset.seated === 'false');
+  const onSeated = (p) => until(p, () => document.querySelector('.scan-root')?.dataset.overview === 'false' && document.querySelector('.scan-root')?.dataset.seated === 'true');
+  const leftRoom = (p) => p.waitForURL((url) => new URL(url).pathname === '/', { timeout: 8000 }).then(() => true, () => false);
+
+  { // Phone app two screens deep down to leaving the room.
+    const { p, ctx, errors } = await open('/');
+    await enterRoom(p);
+    await openObject(p, 'Phone');
+    await p.locator('.ps-nav').waitFor({ timeout: 60000 });
+    await p.locator('.ps-app-expense').click();
+    record('room Back phone: expense opens', await app(p, 'expense'));
+    await APPS.expense.deep(p);
+    await p.goBack();
+    record('room Back phone: dialog closed', await until(p, () => !document.querySelector('.phone-screen .ps-full-app.is-active [role="dialog"]')) && await app(p, 'expense'));
+    await p.goBack();
+    record('room Back phone: dashboard', await shown(p, 'Daily Spend') && await app(p, 'expense'));
+    await p.goBack();
+    record('room Back phone: phone home', await app(p, 'home'));
+    await p.goBack();
+    record('room Back phone: phone put down, seated', await until(p, () => document.querySelector('.phone-presentation')?.dataset.phoneMode === 'projected') && await onSeated(p));
+    await p.goBack();
+    record('room Back phone: overview', await onOverview(p));
+    await p.goBack();
+    record('room Back phone: leaves room to /', await leftRoom(p));
+    record('room Back phone: no page errors', !errors.length, errors.join('; '));
+    await ctx.close();
+  }
+
+  { // Monitor with a window open.
+    const { p, ctx, errors } = await open('/');
+    await enterRoom(p);
+    await openObject(p, 'Monitor');
+    await until(p, () => document.querySelector('.scan-root')?.dataset.entranceState === 'inside');
+    await p.waitForFunction(() => !!document.querySelector('[data-testid="dhruv-os-frame"]')?.contentDocument?.querySelector('#win-body-projects'), null, { timeout: 60000 });
+    await p.goBack();
+    record('room Back monitor: front window closed', await until(p, () => document.querySelector('.scan-root')?.dataset.entranceState === 'inside' && !document.querySelector('[data-testid="dhruv-os-frame"]')?.contentDocument?.querySelector('#win-body-projects')));
+    await p.goBack();
+    record('room Back monitor: monitor left, seated', await until(p, () => document.querySelector('.scan-root')?.dataset.entranceState === 'room') && await onSeated(p));
+    await p.goBack();
+    record('room Back monitor: overview', await onOverview(p));
+    await p.goBack();
+    record('room Back monitor: leaves room to /', await leftRoom(p));
+    record('room Back monitor: no page errors', !errors.length, errors.join('; '));
+    await ctx.close();
+  }
+
+  { // Outside with map open.
+    const { p, ctx, errors } = await open('/');
+    await enterRoom(p);
+    await openObject(p, 'Step outside');
+    await p.getByTestId('outside-intro').waitFor({ timeout: 60000 });
+    await p.getByTestId('outside-intro-start').click();
+    await until(p, () => !document.querySelector('.outside-root[data-fly]'));
+    await p.waitForTimeout(800);
+    await p.keyboard.press('m');
+    await p.getByTestId('outside-map').waitFor();
+    await p.goBack();
+    record('room Back outside: map closed', await gone(p, '[data-testid="outside-map"]') && await p.getByTestId('outside').count() === 1);
+    await p.goBack();
+    record('room Back outside: outside closed, seated', await gone(p, '[data-testid="outside"]') && await onSeated(p));
+    await p.goBack();
+    record('room Back outside: overview', await onOverview(p));
+    await p.goBack();
+    record('room Back outside: leaves room to /', await leftRoom(p));
+    record('room Back outside: no page errors', !errors.length, errors.join('; '));
+    await ctx.close();
+  }
+
+  { // Deep link /room/#/phone/expense goes to phone home first, not out of the room.
+    const { p, ctx, errors } = await open('/');
+    await p.goto(`${BASE}/room/#/phone/expense`);
+    await p.waitForFunction(() => document.querySelector('.phone-screen')?.dataset.app === 'expense' && !!document.querySelector('.ps-nav'), null, { timeout: 60000 });
+    await p.waitForTimeout(500);
+    await p.goBack();
+    record('room Back deep link: phone home first', await app(p, 'home') && new URL(p.url()).pathname.startsWith('/room'));
+    await p.goBack();
+    record('room Back deep link: phone put down, seated', await until(p, () => document.querySelector('.phone-presentation')?.dataset.phoneMode === 'projected') && await onSeated(p));
+    await p.goBack();
+    record('room Back deep link: overview', await onOverview(p));
+    await p.goBack();
+    record('room Back deep link: leaves room to /', await leftRoom(p));
+    record('room Back deep link: no page errors', !errors.length, errors.join('; '));
+    await ctx.close();
+  }
+
+  { // Reload while deep, Forward, a palette command: no press is ever dead.
+    const { p, ctx, errors } = await open('/');
+    await enterRoom(p);
+    await p.reload();
+    await p.locator('.workspace-stage[data-room-revealed="1"]').waitFor({ timeout: 60000 });
+    await onOverview(p);
+    await p.waitForTimeout(800);
+    await p.goBack();
+    record('room Back reload: one Back leaves from the opening screen', await leftRoom(p));
+    await p.goForward();
+    await p.locator('[data-launchpad-action="explore-room"]').click({ timeout: 60000 });
+    await onSeated(p);
+    await p.goBack();
+    await onOverview(p);
+    await p.goForward();
+    await p.waitForTimeout(800);
+    await p.goBack();
+    record('room Back Forward: one Back still leaves', await leftRoom(p));
+    await enterRoom(p);
+    await p.keyboard.press('Control+k');
+    await p.getByTestId('command-palette').waitFor();
+    await p.keyboard.type('about');
+    await p.keyboard.press('Enter');
+    await p.locator('.about-close').waitFor();
+    await p.goBack();
+    record('room Back palette: about closed, still in room', await gone(p, '.about-close') && new URL(p.url()).pathname.startsWith('/room'));
+    await p.waitForTimeout(1500);
+    if (await p.evaluate(() => document.querySelector('.scan-root')?.dataset.seated === 'true')) {
+      await p.locator('.seat-exit button', { hasText: /^Stand up$/ }).click();
+    }
+    await onOverview(p);
+    await p.waitForTimeout(800);
+    await p.goBack();
+    record('room Back palette: then one Back leaves', await leftRoom(p));
+    record('room Back reload: no page errors', !errors.length, errors.join('; '));
+    await ctx.close();
+  }
+
+  { // Escape on the monitor still leaves in one press, window open or not.
+    const { p, ctx } = await open('/');
+    await enterRoom(p);
+    await openObject(p, 'Monitor');
+    await p.waitForFunction(() => !!document.querySelector('[data-testid="dhruv-os-frame"]')?.contentDocument?.querySelector('#win-body-projects'), null, { timeout: 60000 });
+    await p.waitForTimeout(800);
+    await p.keyboard.press('Escape');
+    record('monitor Escape: one press leaves', await until(p, () => document.querySelector('.scan-root')?.dataset.entranceState === 'room'));
+    await ctx.close();
+  }
+
+  { // Two quick presses are two levels, never out of the room.
+    const { p, ctx } = await open('/');
+    await enterRoom(p);
+    await openObject(p, 'Monitor');
+    await p.waitForFunction(() => !!document.querySelector('[data-testid="dhruv-os-frame"]')?.contentDocument?.querySelector('#win-body-projects'), null, { timeout: 60000 });
+    await until(p, () => document.querySelector('.scan-root')?.dataset.entranceState === 'inside');
+    await p.waitForTimeout(800);
+    await p.goBack();
+    await p.goBack();
+    await p.waitForTimeout(3000);
+    record('room Back twice fast: window closed, monitor left, still in room', new URL(p.url()).pathname.startsWith('/room') && await onSeated(p));
+    await ctx.close();
+  }
+
+  { // Repeated open and close does not grow history.length.
+    const { p, ctx } = await open('/room/');
+    await p.locator('.workspace-stage[data-room-revealed="1"]').waitFor({ timeout: 60000 });
+    await p.locator('[data-launchpad-action="explore-room"]').click({ timeout: 30000 });
+    await onSeated(p);
+    const baseLen = await p.evaluate(() => history.length);
+    for (let i = 0; i < 4; i++) {
+      await p.locator('.seat-exit button', { hasText: /^Stand up$/ }).click();
+      await onOverview(p);
+      await p.locator('[data-launchpad-action="explore-room"]').click();
+      await onSeated(p);
+    }
+    const finalLen = await p.evaluate(() => history.length);
+    record('room Back: history.length does not grow', finalLen === baseLen, `${baseLen} -> ${finalLen}`);
+    await ctx.close();
+  }
+}
+
 await b.close();
 console.log(`\n${total - failed}/${total} passed`);
 process.exit(failed ? 1 : 0);

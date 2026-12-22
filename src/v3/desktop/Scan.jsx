@@ -13,6 +13,7 @@ import FpsHud from '../ui/FpsHud.jsx';
 import GraphicsSettings from '../ui/GraphicsSettings.jsx';
 import AnchorPanel from '../ui/AnchorPanel.jsx';
 import DhruvOSScreen from './DhruvOSScreen.jsx';
+import useRoomHistory from './useRoomHistory.js';
 import { istParts } from '../lib/mumbai.js';
 import { disposeRoomAudio, isRoomMuted, playRoomFoley, setRoomMuted, unlockRoomAudio } from './roomAudio.js';
 import { focusWhenShown } from '../lib/focusWhenShown.js';
@@ -135,6 +136,13 @@ export default function Scan() {
   const [error, setError] = useState(null);
   useEffect(() => { if (error) dismissFrontDoor(); }, [error]);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [gfxOpen, setGfxOpen] = useState(false);
+  const [cmdkOpen, setCmdkOpen] = useState(false);
+  useEffect(() => {
+    const onCmdk = (e) => setCmdkOpen(!!e.detail);
+    window.addEventListener('v3:cmdk', onCmdk);
+    return () => window.removeEventListener('v3:cmdk', onCmdk);
+  }, []);
   // "Mumbai · 01:40 · 27°C · light rain", refreshed every minute.
   const [weather, setWeather] = useState(null);
   const [clock, setClock] = useState(() => istParts().label);
@@ -306,6 +314,7 @@ export default function Scan() {
   }, [cancelArrival, screenPhase]);
 
   const returnToOverview = useCallback(() => {
+    clearTimeout(phoneAfterSit.current);
     returnOrigin.current = 'room';
     launchLocked.current = false;
     restoreOverviewFocus.current = true;
@@ -418,6 +427,17 @@ export default function Scan() {
   }, [aboutOpen, closeAbout]);
 
   const [linkCard, setLinkCard] = useState(null);
+  useEffect(() => {
+    if (!linkCard) return undefined;
+    const onKey = (e) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('.gfx-panel')) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      setLinkCard(null);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [linkCard]);
   const runDeepLinkRef = useRef(() => {});
   runDeepLinkRef.current = (kind, arg) => {
     const fake = (action) => ({ currentTarget: document.querySelector(`[data-launchpad-action="${action}"]`) });
@@ -611,7 +631,7 @@ export default function Scan() {
     if (screenPhase !== 'room' || !pendingPhone.current) return;
     const app = pendingPhone.current;
     pendingPhone.current = null;
-    navigate(`/phone/${app}`);
+    navigate(`/phone/${app}`, { replace: true });
   }, [screenPhase, navigate]);
 
   // Guided tour: steps over the same deep-link routes a visitor could use,
@@ -681,14 +701,14 @@ export default function Scan() {
       if (s.scene !== 'os' && api().screenPhase !== 'room') { api().handleLeaveScreen(); if (!await until(tourInRoom)) return; }
       if (s.scene !== 'phone' && api().activeId === 'phone') { api().handleSelect('phone'); if (!await until(() => !tourPhoneUp())) return; }
       if (s.scene === 'room') {
-        if (!api().seated) { api().navigate('/room/explore'); if (!await until(() => document.querySelector('.scan-root')?.dataset.seated === 'true')) return; }
+        if (!api().seated) { api().navigate('/room/explore', { replace: true }); if (!await until(() => document.querySelector('.scan-root')?.dataset.seated === 'true')) return; }
       } else if (s.scene === 'os') {
         if (api().screenPhase === 'inside' && dhruvRef.current) dhruvRef.current.openApp(s.app);
-        else api().navigate(`/os/${s.app}`);
+        else api().navigate(`/os/${s.app}`, { replace: true });
         if (!await until(() => document.querySelector('.scan-root')?.dataset.entranceState === 'inside')) return;
       } else if (s.scene === 'phone') {
         if (api().activeId === 'phone' && document.querySelector('.phone-screen')) window.dispatchEvent(new CustomEvent('phone:open-app', { detail: { app: s.app } }));
-        else api().navigate(`/phone/${s.app}`);
+        else api().navigate(`/phone/${s.app}`, { replace: true });
         if (!await until(() => document.querySelector('.phone-screen')?.dataset.app === s.app)) return;
       }
     } catch { /* a step failing must not strand the tour */ }
@@ -744,6 +764,12 @@ export default function Scan() {
       if (document.hidden) pauseTour(true);
       else if (tourRun.current.autoPaused) resumeTour();
     };
+    const onEsc = (e) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('.gfx-panel')) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      closeTour();
+    };
     const t = setTimeout(() => {
       window.addEventListener('pointerdown', interrupt, true);
       window.addEventListener('wheel', interrupt, true);
@@ -751,9 +777,11 @@ export default function Scan() {
       window.addEventListener('os:user-input', onOSInput);
       window.addEventListener('blur', onBlur);
     }, 300);
+    window.addEventListener('keydown', onEsc, true);
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
       clearTimeout(t);
+      window.removeEventListener('keydown', onEsc, true);
       window.removeEventListener('pointerdown', interrupt, true);
       window.removeEventListener('wheel', interrupt, true);
       window.removeEventListener('keydown', onKey, true);
@@ -767,7 +795,7 @@ export default function Scan() {
   useEffect(() => {
     if (!tour?.done) return undefined;
     const onKey = (e) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('.gfx-panel')) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       closeTour();
@@ -808,6 +836,36 @@ export default function Scan() {
     return () => window.removeEventListener('keydown', onKey);
   }, [activeId, cancelArrival, handleClose, handleLeaveScreen, liveMonitor, overviewOpen, returnToOverview, screenPhase, seated]);
 
+  const overviewOpenRef = useRef(overviewOpen);
+  overviewOpenRef.current = overviewOpen;
+  const isDeep = arrivalToken !== 0
+    || screenPhase !== 'room'
+    || seated
+    || !overviewOpen
+    || !!activeId
+    || outside
+    || aboutOpen
+    || !!tour
+    || !!linkCard
+    || gfxOpen
+    || cmdkOpen;
+  const stepBack = useCallback(() => {
+    if (document.querySelector('[data-testid="command-palette"]')) {
+      window.dispatchEvent(new Event('v3:cmdk-close'));
+      return;
+    }
+    // On the monitor, Back closes the front dhruvOS window first (Escape still leaves the monitor).
+    if (screenPhase === 'inside' && !tour && !linkCard && !aboutOpen && !gfxOpen && arrivalToken === 0) {
+      if (!dhruvRef.current?.requestBack()) {
+        window.__v3Music?.pause();
+        handleLeaveScreen();
+      }
+      return;
+    }
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  }, [aboutOpen, arrivalToken, gfxOpen, handleLeaveScreen, linkCard, screenPhase, tour]);
+  useRoomHistory(isDeep, stepBack);
+
   // The destination is prepared before the camera handoff commits. If the
   // child never answers, restore the room instead of leaving an inert overlay.
   useEffect(() => {
@@ -840,7 +898,7 @@ export default function Scan() {
       setScreenError(null);
       if (returnOrigin.current === 'overview') {
         returnToOverview();
-      } else {
+      } else if (!overviewOpenRef.current) {
         pendingFocus.current = true;
         launchLocked.current = false;
       }
@@ -976,7 +1034,7 @@ export default function Scan() {
           <p>That was the tour.</p>
           <div>
             <button className="btn btn-primary" onClick={() => { stopTour(); navigate('/work'); }}>See my work</button>
-            <button className="btn btn-secondary" onClick={() => { stopTour(); navigate('/contact'); }}>Contact</button>
+            <button className="btn btn-secondary" onClick={() => { stopTour(); navigate('/contact', { replace: true }); }}>Contact</button>
             <button className="btn btn-secondary" onClick={closeTour}>Stay in the room</button>
           </div>
           <button className="btn btn-secondary btn-icon tour-close" onClick={closeTour} aria-label="Close">✕</button>
@@ -1069,7 +1127,7 @@ export default function Scan() {
       {showDebug && <LiveTelemetry sink={statsSink} anchorId={activeId} />}
       <FpsHud />
       {outside && <Suspense fallback={null}><Outside onExit={leaveOutside} /></Suspense>}
-      <GraphicsSettings hidden={screenPhase !== 'room' || !!error} />
+      <GraphicsSettings hidden={screenPhase !== 'room' || !!error} onOpenChange={setGfxOpen} />
 
       <AnchorPanel
         anchor={activeAnchor}
