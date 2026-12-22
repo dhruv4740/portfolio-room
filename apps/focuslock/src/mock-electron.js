@@ -2,7 +2,11 @@
 // UI and IPC method names; this in-browser bridge supplies deterministic demo
 // state when the desktop agent is hosted in the portfolio iframe.
 (() => {
-  const today = new Date().toISOString();
+  // Local date: the renderer filters "today" by local day, and a UTC string is
+  // still yesterday until 05:30 in India.
+  const now = new Date();
+  const pad = n => String(n).padStart(2, '0');
+  const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T00:00:00`;
   let policy = {
     targetDomains: ['youtube.com/shorts', 'instagram.com'],
     targetApps: ['Discord.exe'],
@@ -51,12 +55,11 @@
     getFocusSession: () => delay({ ...session }),
     getEvents: () => delay(structuredClone(usageEvents)),
     getStreak: () => delay({ currentStreak: 4, longestStreak: 9 }),
-    getUsageWeek: () => delay([
-      { label: 'Mon', usedMinutes: 42 }, { label: 'Tue', usedMinutes: 55 },
-      { label: 'Wed', usedMinutes: 31 }, { label: 'Thu', usedMinutes: 48 },
-      { label: 'Fri', usedMinutes: 26 }, { label: 'Sat', usedMinutes: 12 },
-      { label: 'Sun', usedMinutes: 0 },
-    ]),
+    // The last seven days, ending today with the same 29 min as the events above.
+    getUsageWeek: () => delay([42, 55, 31, 48, 26, 37, 29].map((usedMinutes, i) => ({
+      label: new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6 + i).toLocaleDateString('en-US', { weekday: 'short' }),
+      usedMinutes,
+    }))),
     windowMinimize: () => window.parent?.postMessage({ source: 'dhruvOS', type: 'app-hide' }, location.origin),
     windowClose: () => window.parent?.postMessage({ source: 'dhruvOS', type: 'app-close' }, location.origin),
   };
