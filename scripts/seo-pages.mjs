@@ -97,7 +97,7 @@ export function projectEntries(c, root) {
 
 const ld = (o) => `<script type="application/ld+json">${JSON.stringify(o)}</script>`;
 const FONT_CSS = "@font-face{font-family:'IBM Plex Sans';font-style:normal;font-weight:400 600;font-stretch:100%;font-display:swap;src:url(/fonts/plex-sans-latin.woff2) format('woff2')}";
-const PAGE_CSS = `${FONT_CSS}
+export const PAGE_CSS = `${FONT_CSS}
 :root{--bg:#ece7de;--paper:#fbfaf7;--ink:#17160f;--ink2:#3a3832;--mute:#6b675e;--line:#d8d2c6;--acc:#b53b0a}
 :root[data-theme=dark]{color-scheme:dark;--bg:#161412;--paper:#201d1a;--ink:#EDE6DA;--ink2:#cfc8bc;--mute:#a69f93;--line:#38332d;--acc:#f2824a}
 *{box-sizing:border-box}html{background:var(--bg)}
@@ -142,6 +142,11 @@ p{margin:0 0 14px}ul{margin:0 0 14px;padding-left:22px}li{margin:0 0 8px}
 .top .crumbs{display:flex;align-items:center;gap:6px}
 @media (max-width:480px){body{font-size:16px}.lead{font-size:18px}.links a{padding:10px 16px}.pn{grid-template-columns:1fr}.pn .next{text-align:left}}`;
 
+// Also used by /resume/ (scripts/crawlable-html.mjs), so both look and switch theme the same way.
+export const THEME_HEAD = `<script>(function(){try{var d=document.documentElement,t=localStorage.getItem('v3:theme');if(t!=='dark'&&t!=='light')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';d.dataset.theme=t}catch(e){}})()</script>`;
+export const THEME_JS = `<script>(function(){var b=document.querySelector('.theme');if(!b)return;var d=document.documentElement;function L(){b.setAttribute('aria-label',d.dataset.theme==='dark'?'Switch to light mode':'Switch to dark mode')}L();b.addEventListener('click',function(){var n=d.dataset.theme==='dark'?'light':'dark';d.dataset.theme=n;try{localStorage.setItem('v3:theme',n)}catch(e){}L()})})()</script>`;
+export const topBar = (c, crumbs, resume = true) => `<div class="top"><p class="crumbs">${crumbs}</p><nav aria-label="Contact">${resume ? `<a href="${esc(c.contact.resume)}">Résumé</a>` : ''}<!--email_off--><a href="mailto:${esc(c.contact.email)}">Email</a><!--/email_off--><button type="button" class="theme" aria-label="Switch to dark mode"><svg class="moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg><svg class="sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button></nav></div>`;
+
 export function projectPage(e, all, c, site) {
   const url = `${site}/projects/${e.slug}/`;
   const img = e.image ? `${site}${e.image}` : `${site}/og.jpg`;
@@ -178,7 +183,7 @@ export function projectPage(e, all, c, site) {
     e.tech.length && ['Built with', `<ul class="tech">${e.tech.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`, true],
   ].filter(Boolean);
   const body = `<main class="wrap">
-<div class="top"><p class="crumbs"><a href="/">Home</a> / <a href="/#work-main">Projects</a> / ${esc(e.name)}</p><nav aria-label="Contact"><a href="${esc(c.contact.resume)}">Résumé</a><!--email_off--><a href="mailto:${esc(c.contact.email)}">Email</a><!--/email_off--><button type="button" class="theme" aria-label="Switch to dark mode"><svg class="moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg><svg class="sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button></nav></div>
+${topBar(c, `<a href="/">Home</a> / <a href="/#work-main">Projects</a> / ${esc(e.name)}`)}
 <header>
 <h1>${esc(e.name)}</h1>
 <p class="lead">${esc(e.answer || e.lead)}</p>
@@ -222,12 +227,12 @@ ${((z) => (z ? `<meta property="og:image:width" content="${z.w}">\n<meta propert
 <meta name="twitter:image" content="${esc(img)}">
 ${ld(jsonld)}
 <link rel="preload" href="/fonts/plex-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
-<script>(function(){try{var d=document.documentElement,t=localStorage.getItem('v3:theme');if(t!=='dark'&&t!=='light')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';d.dataset.theme=t}catch(e){}})()</script>
+${THEME_HEAD}
 <style>${PAGE_CSS}</style>
 </head>
 <body>
 ${body}
-<script>(function(){var b=document.querySelector('.theme');if(!b)return;var d=document.documentElement;function L(){b.setAttribute('aria-label',d.dataset.theme==='dark'?'Switch to light mode':'Switch to dark mode')}L();b.addEventListener('click',function(){var n=d.dataset.theme==='dark'?'light':'dark';d.dataset.theme=n;try{localStorage.setItem('v3:theme',n)}catch(e){}L()})})()</script>
+${THEME_JS}
 </body>
 </html>
 `;
