@@ -111,6 +111,16 @@ export default function DemoPanel({ project, demo, onSelect, onClose, backLabel 
   useInertBehind(panelRef);
   useEffect(() => { closeRef.current?.focus({ preventScroll: true }); }, [project.id]);
   const demos = DEMOS[project.id];
+  const [width, setWidth] = useState(() => window.innerWidth);
+  useEffect(() => {
+    const onResize = () => setWidth(window.innerWidth);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  const choices = demos
+    .map((item, index) => ({ item, index }))
+    .filter(({ item }) => !item.minWidth || width >= item.minWidth);
+  const showSwitch = choices.length > 1 || (choices.length === 1 && choices[0].item !== demo);
   useEffect(() => {
     const onKey = (event) => {
       // A phone demo handles Escape itself (one step back first).
@@ -129,10 +139,10 @@ export default function DemoPanel({ project, demo, onSelect, onClose, backLabel 
           <h2 className="work-demo-title">{project.name} <span>{demo.label}</span></h2>
         </div>
         <div className="work-demo-actions">
-          {demos.length > 1 && (
+          {showSwitch && (
             <div className="work-demo-switch" role="group" aria-label="Choose demo">
-              {demos.map((item, i) => (
-                <button key={item.label} type="button" className="mono work-demo-action" aria-pressed={item === demo} onClick={() => onSelect(i)}>{item.label}</button>
+              {choices.map(({ item, index }) => (
+                <button key={item.label} type="button" className="mono work-demo-action" aria-pressed={item === demo} onClick={() => onSelect(index)}>{item.label}</button>
               ))}
             </div>
           )}

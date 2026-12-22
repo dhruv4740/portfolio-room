@@ -223,7 +223,7 @@ for (const [width, height] of [[1440, 900], [390, 844], [390, 660]]) {
   const { p, ctx } = await open('/', { width, height });
   await tryIt(p, 'FocusLock');
   const android = p.getByRole('button', { name: 'Android app' });
-  if (await android.getAttribute('aria-pressed') !== 'true') await android.click();
+  if (await android.count() && await android.getAttribute('aria-pressed') !== 'true') await android.click();
   await p.locator('.ps-nav').waitFor();
   await p.waitForTimeout(800);
   const box = await p.locator('.ps-nav').boundingBox();
@@ -398,6 +398,24 @@ for (const name of ['Blackout', 'Fact or Cap']) {
   await p.waitForTimeout(200);
   const ring = await p.locator('[data-testid="command-palette"] input').evaluate((el) => getComputedStyle(el).outlineStyle);
   record('command palette: focused input has a ring', ring !== 'none', ring);
+  await ctx.close();
+}
+
+{ // FocusLock on phones (390 px): Android only, no Windows choice, and resize across 900 px keeps the open demo.
+  const { p, ctx } = await open('/', { width: 390, height: 844 });
+  await tryIt(p, 'FocusLock');
+  record('390px FocusLock opens Android demo only', await p.locator('[data-testid="work-demo"]').getAttribute('data-demo-kind') === 'phone');
+  record('390px FocusLock hides Windows choice and switch', await p.getByRole('button', { name: 'Windows app' }).count() === 0 && await p.locator('.work-demo-switch').count() === 0);
+  await p.setViewportSize({ width: 1280, height: 800 });
+  await p.waitForTimeout(200);
+  const windows = p.getByRole('button', { name: 'Windows app' });
+  const android = p.getByRole('button', { name: 'Android app' });
+  record('resize above 900px keeps Android demo and shows switch', await p.locator('[data-testid="work-demo"]').getAttribute('data-demo-kind') === 'phone' && await windows.count() === 1 && await android.getAttribute('aria-pressed') === 'true');
+  await windows.click();
+  record('switching to Windows demo works after widening', await until(p, () => document.querySelector('[data-testid="work-demo"]')?.getAttribute('data-demo-kind') === 'web'));
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.waitForTimeout(200);
+  record('resize below 900px keeps Windows demo open without offering Windows button', await p.locator('[data-testid="work-demo"]').getAttribute('data-demo-kind') === 'web' && await windows.count() === 0 && await android.count() === 1);
   await ctx.close();
 }
 
