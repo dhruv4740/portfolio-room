@@ -171,7 +171,7 @@ async function runGestureGate(browser) {
     await installAudioProbe(page);
     await pinScan(page);
     try {
-      await page.goto(`${BASE}/#/`, { waitUntil: 'domcontentloaded' });
+      await page.goto(`${BASE}/room/`, { waitUntil: 'domcontentloaded' });
       await enterRoom(page);
       await page.waitForTimeout(400); // let any load-time async settle
       const idle = await probeSnapshot(page);
@@ -196,7 +196,7 @@ async function runGestureGate(browser) {
     await installAudioProbe(page);
     await pinScan(page);
     try {
-      await page.goto(`${BASE}/#/`, { waitUntil: 'domcontentloaded' });
+      await page.goto(`${BASE}/room/`, { waitUntil: 'domcontentloaded' });
       await enterRoom(page);
       await page.waitForTimeout(400);
       const idle = await probeSnapshot(page);
@@ -226,7 +226,7 @@ async function runMuteAndIndependence(browser) {
   await installAudioProbe(page);
   await pinScan(page, { muted: true }); // persisted mute before first load
   try {
-    await page.goto(`${BASE}/#/`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${BASE}/room/`, { waitUntil: 'domcontentloaded' });
     await enterRoom(page);
     await exploreRoom(page);
     await openObjects(page);
@@ -235,13 +235,13 @@ async function runMuteAndIndependence(browser) {
     const initialPressed = await roomSoundBtn.getAttribute('aria-pressed');
     const initialText = (await roomSoundBtn.textContent() || '').trim();
     record('mute: persisted v3:room-muted renders ROOM SOUND OFF on load',
-      initialPressed === 'false' && /OFF/.test(initialText), `pressed=${initialPressed} text="${initialText}"`);
+      initialPressed === 'false' && /off/i.test(initialText), `pressed=${initialPressed} text="${initialText}"`);
 
     await roomSoundBtn.click(); // unmute
     await page.waitForTimeout(500);
-    record('mute: unmuting renders ROOM SOUND ON', /ON/.test((await roomSoundBtn.textContent() || '').trim()), '');
+    record('mute: unmuting renders ROOM SOUND ON', / on$/i.test((await roomSoundBtn.textContent() || '').trim()), '');
 
-    await page.getByRole('button', { name: 'HEADPHONES', exact: true }).click();
+    await page.locator('.seat-exit').getByRole('button', { name: 'Headphones', exact: true }).click();
     await page.waitForTimeout(300);
     const musicPlayingBeforeMute = await page.evaluate(() => window.__v3Music?.getState().playing);
     await roomSoundBtn.click(); // re-mute
@@ -268,13 +268,13 @@ async function runCoffeeTimeline(browser) {
   await installAudioProbe(page);
   await pinScan(page);
   try {
-    await page.goto(`${BASE}/#/`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${BASE}/room/`, { waitUntil: 'domcontentloaded' });
     await enterRoom(page);
     await exploreRoom(page);
     await openObjects(page);
     await page.mouse.click(6, 6); // gesture-unlock before any timing-sensitive check
 
-    await page.getByRole('button', { name: 'COFFEE', exact: true }).click();
+    await page.locator('.seat-exit').getByRole('button', { name: 'Coffee', exact: true }).click();
     const settled = await waitFor(page, () => document.querySelector('.workspace-stage')?.dataset.actionState === 'idle', undefined, 8_000);
     let snap = await probeSnapshot(page);
     const kinds = snap.foley.map((f) => f.kind);
@@ -288,7 +288,7 @@ async function runCoffeeTimeline(browser) {
     // past both original timestamps and confirm neither ever fires.
     const baselineCount = snap.foley.length;
     const t0 = await page.evaluate(() => performance.now());
-    await page.getByRole('button', { name: 'COFFEE', exact: true }).click();
+    await page.locator('.seat-exit').getByRole('button', { name: 'Coffee', exact: true }).click();
     await page.waitForTimeout(900); // cup-lift fires ~600ms in; sip/setdown are still ahead
     const midway = await probeSnapshot(page);
     const liftOnly = midway.foley.length === baselineCount + 1 && midway.foley[baselineCount].kind === 'cup-lift';
@@ -315,12 +315,12 @@ async function runCoffeeReducedMotion(browser) {
   await installAudioProbe(page);
   await pinScan(page, { reduced: true });
   try {
-    await page.goto(`${BASE}/#/`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${BASE}/room/`, { waitUntil: 'domcontentloaded' });
     await enterRoom(page);
     await exploreRoom(page);
     await openObjects(page);
     await page.mouse.click(6, 6);
-    await page.getByRole('button', { name: 'COFFEE', exact: true }).click();
+    await page.locator('.seat-exit').getByRole('button', { name: 'Coffee', exact: true }).click();
     await page.waitForTimeout(4_200); // past where all three cues would land under full motion
     const snap = await probeSnapshot(page);
     record('coffee (reduced motion): settling to the held state does not synthesize any lift/sip/setdown cue',
@@ -352,7 +352,7 @@ async function runHiddenTabAndLifecycle(browser) {
   await installAudioProbe(page);
   await pinScan(page);
   try {
-    await page.goto(`${BASE}/#/`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${BASE}/room/`, { waitUntil: 'domcontentloaded' });
     await enterRoom(page);
     await exploreRoom(page);
     await openObjects(page);
@@ -366,7 +366,7 @@ async function runHiddenTabAndLifecycle(browser) {
     // still dispatch (the gsap timeline doesn't know about tab visibility),
     // but playRoomFoley must not synthesize any node while document.hidden.
     const oscBefore = hiddenSnap.oscillators, bufBefore = hiddenSnap.bufferSources;
-    await page.getByRole('button', { name: 'COFFEE', exact: true }).click();
+    await page.locator('.seat-exit').getByRole('button', { name: 'Coffee', exact: true }).click();
     await page.waitForTimeout(900); // past the cup-lift dispatch at ~0.6s
     const duringHidden = await probeSnapshot(page);
     const dispatchedButSilent = duringHidden.foley.some((f) => f.kind === 'cup-lift')
@@ -387,29 +387,21 @@ async function runHiddenTabAndLifecycle(browser) {
     record('hidden-tab: subsequent pointer/keyboard gesture maintains running context',
       afterNextGesture.contextStates[0] === 'running', `states=${JSON.stringify(afterNextGesture.contextStates)}`);
 
-    // Lifecycle: unmount Scan (navigate to /work), confirm every doc/window
-    // listener this module bound is symmetrically removed and every
-    // AudioContext created so far is closed, then remount and confirm a
-    // fresh gesture creates a new (not stale) context, twice.
+    // Lifecycle: leave for the work page, come back, and confirm a fresh
+    // gesture creates a new (not stale) context, twice.
     for (let cycle = 1; cycle <= 2; cycle += 1) {
       const before = await probeSnapshot(page);
       await page.evaluate(() => { window.__lifecycleMark = 1; });
-      // The WORK link only exists in the overview (.launchpad); while seated
-      // the seat-exit panel has no route link, so stand up first.
-      await page.getByRole('button', { name: 'STAND UP / ESC', exact: true }).click();
-      await page.locator('[data-testid="room-overview"]').waitFor({ timeout: 8_000 });
-      await page.locator('[data-testid="room-overview"] a[href*="/work"]').first().click();
-      const reachedWork = await page.waitForURL(/#\/work|\/work/, { timeout: 8_000 }).then(() => true).catch(() => false);
+      await page.getByRole('link', { name: 'Back to portfolio' }).click();
+      const reachedWork = await page.waitForURL((url) => url.pathname === '/', { timeout: 8_000 }).then(() => true).catch(() => false);
       await page.waitForTimeout(200);
-      const afterUnmount = await probeSnapshot(page);
-      const listenersZero = ['pointerdown', 'keydown', 'visibilitychange', 'workspace:foley']
-        .every((type) => (afterUnmount.listeners[type] || 0) === 0);
-      record(`lifecycle[${cycle}]: navigating to /work unmounts Scan and reaches the static route`, reachedWork,
-        `url reached=${reachedWork}`);
-      record(`lifecycle[${cycle}]: every document/window listener Scan bound is removed on unmount`,
-        listenersZero, `listeners=${JSON.stringify(afterUnmount.listeners)}`);
-      record(`lifecycle[${cycle}]: every AudioContext created so far is closed on unmount`,
-        afterUnmount.closeCount === afterUnmount.contextCount, `closes=${afterUnmount.closeCount} contexts=${afterUnmount.contextCount}`);
+      // The work page is its own document now: the room cannot leave listeners or a context behind.
+      const newDocument = !(await page.evaluate(() => window.__lifecycleMark));
+      const onWork = await probeSnapshot(page);
+      record(`lifecycle[${cycle}]: Back to portfolio leaves the room for a new document`, reachedWork && newDocument,
+        `url reached=${reachedWork} newDocument=${newDocument}`);
+      record(`lifecycle[${cycle}]: the work page creates no AudioContext`,
+        onWork.contextCount === 0, `contexts=${onWork.contextCount}`);
 
       await page.goBack({ waitUntil: 'domcontentloaded' });
       const backAtRoom = await page.locator('[data-testid="room-overview"]').waitFor({ timeout: 10_000 }).then(() => true).catch(() => false);
