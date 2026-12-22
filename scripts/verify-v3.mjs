@@ -284,7 +284,7 @@ try {
     // when their depth-cued labels are visually collapsed.
     const marker = id === 'monitor'
       ? monitorMarker
-      : page.getByRole('button', { name: 'Contact', exact: true });
+      : page.locator('.seat-exit').getByRole('button', { name: 'Contact', exact: true });
     let activated = false;
     try {
       await marker.focus();
