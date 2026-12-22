@@ -10,6 +10,7 @@
 // ============================================================================
 
 import { useEffect, useRef } from 'react';
+import { focusWhenShown } from '../lib/focusWhenShown.js';
 
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -41,8 +42,10 @@ export default function AnchorPanel({ anchor, project, open, onClose }) {
     }
 
     const prev = previouslyFocusedRef.current;
-    if (prev && typeof prev.focus === 'function') {
-      prev.focus();
+    if (prev && prev !== document.body) {
+      // Clear the panel's own focus first: the helper leaves focus the visitor has moved.
+      if (panelRef.current?.contains(document.activeElement)) document.activeElement.blur();
+      focusWhenShown(prev);
     }
     return undefined;
   }, [open]);
@@ -106,6 +109,7 @@ export default function AnchorPanel({ anchor, project, open, onClose }) {
       <div
         className={`anchor-panel-root${open ? ' is-open' : ''}`}
         aria-hidden={!open}
+        inert={!open}
       >
         <div
           ref={panelRef}

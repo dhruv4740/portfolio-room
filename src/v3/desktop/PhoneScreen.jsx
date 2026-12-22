@@ -2125,6 +2125,7 @@ const css = `
   pointer-events: auto;
   z-index: 10;
 }
+.ps-home button:focus-visible { outline: 2px solid #F8FAFC; outline-offset: 2px; border-radius: 16px; }
 .ps-home-bar-btn {
   position: absolute;
   bottom: 0;

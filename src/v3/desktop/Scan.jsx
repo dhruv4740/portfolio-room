@@ -15,6 +15,7 @@ import AnchorPanel from '../ui/AnchorPanel.jsx';
 import DhruvOSScreen from './DhruvOSScreen.jsx';
 import { istParts } from '../lib/mumbai.js';
 import { disposeRoomAudio, isRoomMuted, playRoomFoley, setRoomMuted, unlockRoomAudio } from './roomAudio.js';
+import { focusWhenShown } from '../lib/focusWhenShown.js';
 import { subscribeProgress } from '../lib/loadProgress.js';
 import { dismissFrontDoor } from '../lib/frontDoor.js';
 import { anchors, projects, identity, contact, education, experience, achievements } from '../content/index.js';
@@ -96,6 +97,17 @@ export default function Scan() {
   const [seated, setSeated] = useState(false);
   const [outside, setOutside] = useState(false);
   const outsideBusy = useRef(false);
+  const outsideOpener = useRef(null);
+  // The city covers the room: its controls take no focus, and leaving returns to the button used.
+  useEffect(() => {
+    if (!outside) return undefined;
+    const behind = [...document.querySelectorAll('.workspace-stage, .seat-exit, .scan-head')].filter((el) => !el.inert);
+    behind.forEach((el) => { el.inert = true; });
+    return () => {
+      behind.forEach((el) => { el.inert = false; });
+      setTimeout(() => focusWhenShown(outsideOpener.current), 100);
+    };
+  }, [outside]);
   const [overviewOpen, setOverviewOpen] = useState(true);
   const [coffeeEmpty, setCoffeeEmpty] = useState(false);
   const [roomMuted, setRoomMutedState] = useState(() => isRoomMuted());
@@ -252,6 +264,7 @@ export default function Scan() {
   const stepOutside = useCallback(async () => {
     if (screenPhase !== 'room' || !seated || outsideBusy.current) return;
     outsideBusy.current = true;
+    outsideOpener.current = document.activeElement;
     const host = document.querySelector('.workspace-stage');
     if (host?.dataset.blindsOpen !== '1') {
       document.querySelector('.workspace-marker[data-object="blinds"]')?.click();
@@ -276,7 +289,8 @@ export default function Scan() {
       pickUpAfterSit(id);
       return;
     }
-    lastTrigger.current = document.activeElement;
+    // Putting the phone down calls this too, from inside the phone: that is not an opener.
+    if (!document.activeElement?.closest('.phone-presentation')) lastTrigger.current = document.activeElement;
     setActiveId((cur) => (cur === id ? null : id));
   }, [cancelArrival, screenPhase, activeId, seated, pickUpAfterSit, stepOutside]);
 
@@ -471,6 +485,13 @@ export default function Scan() {
     // The phone is only ever held seated: putting it down leaves the visitor seated, never back at the intro.
     launchLocked.current = false;
     returnOrigin.current = 'room';
+    // Focus goes back to what picked the phone up, once the desk view is back.
+    setTimeout(() => {
+      const from = lastTrigger.current?.isConnected ? lastTrigger.current : document.querySelector('[data-object="phone"]');
+      // The put-away phone can still hold focus for a moment.
+      if (document.activeElement?.closest('.phone-presentation')) document.activeElement.blur();
+      focusWhenShown(from);
+    }, 400);
   }, []);
 
   // Unlock room foley from a real gesture. Arrival itself never creates or

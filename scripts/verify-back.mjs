@@ -306,6 +306,36 @@ for (const name of ['Blackout', 'Fact or Cap']) {
   await ctx.close();
 }
 
+{ // Keyboard in the room: every way out puts focus back on the button that opened it.
+  const { p, ctx } = await open('/room/');
+  await p.locator('.workspace-stage[data-room-revealed="1"]').waitFor({ timeout: 60000 });
+  await p.waitForTimeout(2000);
+  record('keyboard: the closed panel is not tabbable', await p.evaluate(() => !!document.querySelector('.anchor-panel-root')?.inert));
+  await p.locator('[data-launchpad-action="explore-room"]').press('Enter');
+  await until(p, () => document.querySelector('.scan-root')?.dataset.seated === 'true');
+  await p.waitForTimeout(1500);
+  const toggle = p.getByRole('button', { name: /^Objects/ });
+  const button = (name) => p.locator('.seat-exit button', { hasText: new RegExp(`^${name}$`) });
+  const focused = (name) => until(p, (name) => document.activeElement?.closest('.seat-exit') && document.activeElement.textContent === name, name);
+  if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.press('Enter');
+  for (const [name, ready] of [['Phone', '.ps-nav'], ['Resume', '.anchor-panel-root.is-open'], ['Step outside', '[data-testid="outside"]']]) {
+    await button(name).press('Enter');
+    await p.locator(ready).waitFor({ timeout: 60000 });
+    await p.waitForTimeout(name === 'Step outside' ? 3000 : 5000);
+    if (name === 'Step outside') record('keyboard: room buttons take no focus behind the city', await p.evaluate(() => !!document.querySelector('.seat-exit')?.inert && !!document.querySelector('.workspace-stage').inert));
+    await p.keyboard.press('Escape');
+    record(`keyboard: focus returns to "${name}"`, await focused(name));
+    await p.waitForTimeout(1500);
+  }
+  await p.keyboard.press('Control+k');
+  await p.locator('[data-testid="command-palette"]').waitFor();
+  await p.waitForTimeout(300);
+  await p.keyboard.press('Tab');
+  await p.keyboard.press('Escape');
+  record('keyboard: Tab then Escape still closes the command palette', await gone(p, '[data-testid="command-palette"]'));
+  await ctx.close();
+}
+
 await b.close();
 console.log(`\n${total - failed}/${total} passed`);
 process.exit(failed ? 1 : 0);
