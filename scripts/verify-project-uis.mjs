@@ -50,7 +50,7 @@ function attachPageListeners(p) {
   const objectsToggle = page.locator('.seat-exit-toggle');
   if (await objectsToggle.getAttribute('aria-expanded') === 'false') await objectsToggle.click();
 
-  const phoneBtn = page.getByRole('button', { name: 'PHONE', exact: true });
+  const phoneBtn = page.getByRole('button', { name: 'Phone', exact: true });
   await phoneBtn.waitFor({ timeout: 10000 });
   await phoneBtn.click();
 
@@ -97,7 +97,7 @@ function attachPageListeners(p) {
     console.log('PASS [phone:focuslock] Screen 2 (Block list) verified & saved');
 
     // Close back to phone home
-    await flRoot.locator('.fl-back').click();
+    await phoneScreen.getByRole('button', { name: 'Phone home', exact: true }).click();
     await page.waitForTimeout(400);
   }
 
@@ -110,28 +110,19 @@ function attachPageListeners(p) {
     await page.waitForTimeout(400);
 
     // Screen 1: Dashboard
-    // Citation: expense-tracker/src/screens/DashboardScreen.tsx:48
-    const heroTitle = await phoneScreen.locator('text=Total Spent This Month').first().innerText();
-    assert.equal(heroTitle, 'TOTAL SPENT THIS MONTH', 'Hero title mismatch');
-    // Citation: expense-tracker/src/screens/DashboardScreen.tsx:72
-    const netSavings = await phoneScreen.locator('text=Net Savings').first().innerText();
-    assert.equal(netSavings, 'Net Savings', 'Net savings label mismatch');
-    // Assert DEMO DATA tag
-    const demoTag = await phoneScreen.locator('.ps-full-app.is-active').locator('text=DEMO DATA').first().innerText();
-    assert.equal(demoTag, 'DEMO DATA', 'DEMO DATA tag missing in Expense Tracker');
+    const exp = phoneScreen.locator('.ps-full-app.is-active');
+    await exp.getByText('Sample data').first().waitFor();
+    const dash = await exp.innerText();
+    for (const label of [/\bSpent\b/i, /\bReceived\b/i, /\bNet\b/i]) assert.match(dash, label, `Expense dashboard ${label}`);
     await phoneScreen.screenshot({ path: 'scripts/shots/ui-phone-expense-dashboard.png' });
     console.log('PASS [phone:expense] Screen 1 (Dashboard) verified & saved');
 
-    // Screen 2: Uber Splits Tab
-    // Citation: expense-tracker/src/screens/UberScreen.tsx:32
-    await phoneScreen.locator('nav button:has-text("Uber")').click();
-    await page.waitForTimeout(300);
-    // Citation: expense-tracker/src/screens/UberScreen.tsx:64
-    const uberHeader = await phoneScreen.locator('text=Uber Rides & Split Calculator').first().innerText();
-    assert.equal(uberHeader, 'Uber Rides & Split Calculator', 'Uber header mismatch');
-    // Citation: expense-tracker/src/screens/UberScreen.tsx:88
-    const rideItem = await phoneScreen.locator('text=Uber Ride — BKC to Bandra').first().innerText();
-    assert.equal(rideItem, 'Uber Ride — BKC to Bandra', 'Uber ride item missing');
+    // Screen 2: Uber expenses, opened from the dashboard card
+    await exp.getByRole('button', { name: /Uber this month/ }).click();
+    await exp.getByText('Net Uber spend this month').waitFor();
+    const uber = await exp.innerText();
+    assert.match(uber, /Uber Expenses/i, 'Uber header missing');
+    assert.match(uber, /Split a fare/i, 'Uber split calculator missing');
     await phoneScreen.screenshot({ path: 'scripts/shots/ui-phone-expense-uber.png' });
     console.log('PASS [phone:expense] Screen 2 (Uber Splits) verified & saved');
 
@@ -143,35 +134,27 @@ function attachPageListeners(p) {
   // 3. BasketProof Phone App
   {
     console.log('\n[phone] Testing BasketProof Phone App...');
-    const basketIcon = phoneScreen.locator('.ps-app-basket');
+    const basketIcon = phoneScreen.getByRole('button', { name: 'Open BasketProof' });
     assert.ok(await basketIcon.isVisible(), 'BasketProof icon missing');
     await basketIcon.click();
     await page.waitForTimeout(400);
 
-    // Screen 1: Shopping List
-    // Citation: comparison/android/app/src/main/java/com/basketcompare/ui/BasketCompareScreens.kt:45
-    const shoppingTitle = await phoneScreen.locator('text=Shopping list').first().innerText();
-    assert.equal(shoppingTitle, 'Shopping list', 'Shopping list title mismatch');
-    // Citation: comparison/android/app/src/main/java/com/basketcompare/ui/BasketCompareScreens.kt:52
-    const subtext = await phoneScreen.locator('text=Add the items you want to compare, then Compare.').first().innerText();
-    assert.ok(subtext.includes('Nothing is picked for you'), 'Shopping list subtext mismatch');
-    // Assert DEMO DATA tag
-    const demoTag = await phoneScreen.locator('.ps-full-app.is-active').locator('text=DEMO DATA').first().innerText();
-    assert.equal(demoTag, 'DEMO DATA', 'DEMO DATA tag missing in BasketProof');
+    // Screen 1: platform home
+    const basket = phoneScreen.locator('.ps-full-app.is-active');
+    await basket.getByText('Sample data').first().waitFor();
+    const home = await basket.innerText();
+    for (const name of ['Blinkit', 'Zepto', 'Instamart']) assert.ok(home.includes(name), `BasketProof home lists ${name}`);
+    assert.ok(home.includes('Prices and fees are made up'), 'BasketProof sample-price label missing');
     await phoneScreen.screenshot({ path: 'scripts/shots/ui-phone-basket-shopping.png' });
-    console.log('PASS [phone:basket] Screen 1 (Shopping List) verified & saved');
+    console.log('PASS [phone:basket] Screen 1 (Home) verified & saved');
 
-    // Screen 2: Pick Your Products / Resolution Screen
-    // Citation: comparison/android/app/src/main/java/com/basketcompare/ui/BasketCompareScreens.kt:133
-    await phoneScreen.locator('button:has-text("Compare across 3 platforms")').click();
-    await page.waitForTimeout(300);
-    const pickHeading = await phoneScreen.locator('text=Pick your products').first().innerText();
-    assert.equal(pickHeading, 'Pick your products', 'Pick your products heading mismatch');
-    // Citation: comparison/android/app/src/main/java/com/basketcompare/ui/BasketCompareScreens.kt:320
-    const ruleNotice = await phoneScreen.locator('text=UNKNOWN is better than WRONG').first().innerText();
-    assert.ok(ruleNotice.includes('UNKNOWN is better than WRONG'), 'Core UNKNOWN rule explanation mismatch');
+    // Screen 2: comparison. A store that lacks an item says so instead of guessing.
+    await basket.getByRole('button', { name: /View basket/ }).click();
+    await basket.getByRole('button', { name: 'Compare prices' }).click();
+    await basket.getByText(/cheapest delivered/i).waitFor({ timeout: 15000 });
+    assert.ok((await basket.innerText()).includes('Partial: 1 item missing'), 'missing item is not declared');
     await phoneScreen.screenshot({ path: 'scripts/shots/ui-phone-basket-resolution.png' });
-    console.log('PASS [phone:basket] Screen 2 (Resolution) verified & saved');
+    console.log('PASS [phone:basket] Screen 2 (Comparison) verified & saved');
 
     // Close back to phone home
     await phoneScreen.getByRole('button', { name: 'Phone home', exact: true }).click();
@@ -207,7 +190,7 @@ function attachPageListeners(p) {
   const apps = [
     { icon: 'FocusLock', src: '/apps/focuslock/' },
     { icon: 'DarkSentinel', src: '/apps/darksentinel/' },
-    { icon: 'CrisisWatch', src: '/apps/crisiswatch/' },
+    { icon: 'Fact or Cap', src: '/apps/crisiswatch/' },
     { icon: 'Fraud Detection', src: '/apps/fraud/' },
   ];
   for (const app of apps) {
