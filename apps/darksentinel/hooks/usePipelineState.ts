@@ -34,7 +34,8 @@ export function usePipelineState() {
 
   // If the SSE stream closes unexpectedly while a scan is running, unlock the UI.
   useEffect(() => {
-    if (sseStatus === "closed" && isRunningRef.current) {
+    // Only a live stream that dropped counts: a reset also reports "closed".
+    if (sseStatus === "closed" && sseUrl && isRunningRef.current) {
       store.cancelScan();
     }
   }, [sseStatus, store.cancelScan]);

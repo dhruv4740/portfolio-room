@@ -968,3 +968,8 @@
     padding: 16px;
   }
 }
+
+/* Wide tables scroll inside their card instead of stretching the grid. */
+.chartGrid > * {
+  min-width: 0;
+}

@@ -59,8 +59,8 @@ export function installMockEventSource() {
       }, at));
       this.timers.push(window.setTimeout(() => { this.readyState = 1; this.onopen?.(new Event("open")); }, 50));
       STAGES.forEach((name, i) => {
-        emit({ type: "stage-update", stage: i, name, status: "processing", progress: 0.4, metrics: { rows: 8 } }, 300 + i * 700);
-        emit({ type: "stage-update", stage: i, name, status: "complete", progress: 1, metrics: { rows: 8 } }, 650 + i * 700);
+        emit({ type: "stage-update", stage: i, name, status: "processing", progress: 40, metrics: { rows: 8 } }, 300 + i * 700);
+        emit({ type: "stage-update", stage: i, name, status: "complete", progress: 100, metrics: { rows: 8 } }, 650 + i * 700);
       });
       emit({ type: "scan-complete", totalRows: 8, safeRows: 7, blockedRows: 1, duration: 6.3, results: THREATS.slice(0, 8) }, 400 + STAGES.length * 700);
     }

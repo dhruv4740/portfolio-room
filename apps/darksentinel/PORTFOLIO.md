@@ -17,3 +17,10 @@ Build: `npm install && npm run build` here writes `out/`. At the repo root,
 `node scripts/build-apps.mjs darksentinel` runs that and copies `out/` to
 `public/apps/darksentinel/`, which is committed so the portfolio's own
 `npm run build` needs no Next toolchain.
+
+Working-demo changes (2026-12): mock stage progress is in percent (it showed
+"1%" for finished stages); analysis verdicts use the consensus value (the report
+said "0 verified threats"); the Benign fixture rows score low.
+`hooks/usePipelineState.ts` no longer cancels a new run when the previous
+stream closes (Home during a run, then Start, hung at 0%).
+`app/LandingPage.module.css` keeps wide tables inside their card on phones.
