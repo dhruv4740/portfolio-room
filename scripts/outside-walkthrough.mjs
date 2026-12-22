@@ -1,12 +1,12 @@
 // Step outside -> drive -> minimap, map, waypoint, route, arrival card -> back to the room, at 1440x900 and 390x844, plus frame time and draw calls per tier.
-//   GPU=1 for the real GPU (AGENTS.md). Screenshots default to shots/city-r1b in the worktree (untracked).
+//   GPU=1 for the real GPU (AGENTS.md). Screenshots default to scripts/shots/city-r1b (untracked).
 //   BASE=http://localhost:4173 node scripts/outside-walkthrough.mjs [outDir]
 import { chromium } from 'playwright';
 import fs from 'fs';
 import { STREETS_X, STREETS_Z, DISTRICTS, DESTS, snap, XS, ZS, XW, XE, ZN, ZE, EDGES, NODES, isBlv, BLV_LANES } from '../src/v3/outside/city.js';
 import { RACE } from '../src/v3/outside/race.js';
 const BASE = process.env.BASE || 'http://localhost:4173';
-const OUT = process.argv[2] || 'C:/dev/projects/portfolio-room-worktrees/pf-outside-city/shots/city-r1b';
+const OUT = process.argv[2] || 'scripts/shots/city-r1b';
 fs.mkdirSync(OUT, { recursive: true });
 const ARGS = ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--disable-gpu-shader-disk-cache'];
 const b = await chromium.launch({ channel: 'chromium', args: process.env.GPU ? ARGS : [] });
@@ -605,7 +605,7 @@ async function noFlagChecks() {
   await ctx.close();
 }
 // Round C: the intro fly-over and the job chain. A fresh context with no intro flag, so the first step out plays the fly-over.
-const MSHOT = process.env.MSHOT || 'C:/dev/projects/portfolio-room-worktrees/pf-missions/tmp-shots/c';
+const MSHOT = process.env.MSHOT || 'scripts/shots/missions-c';
 async function missionChecks(touch) {
   const tag = touch ? 'jobs-390' : 'jobs-1440';
   fs.mkdirSync(MSHOT, { recursive: true });
