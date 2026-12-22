@@ -667,7 +667,9 @@ kbd { display:inline-block; min-width:22px; padding:1px 6px; margin-right:3px; b
   .outside-drive { bottom:12px; }
   .outside-rotate-card { max-width:520px; }
   .outside-map-canvas { width:min(52vw, calc((100vh - 32px) * 1200 / 915)); }
-  .outside-map-side { width:260px; }
+  .outside-map { padding:12px 64px 12px 12px; }
+  .outside-map-side { width:305px; grid-template-columns:minmax(0, 1fr); }
+  .outside-places { grid-template-columns:1fr; }
   .outside-keys { grid-template-columns:auto 1fr auto 1fr; gap:4px 14px; font-size:13px; margin-bottom:10px; }
   .outside-intro-card .outside-intro-goal { margin-bottom:6px; font-size:13px; }
 }
