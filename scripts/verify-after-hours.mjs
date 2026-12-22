@@ -137,7 +137,7 @@ async function runArrivalChecks(browser) {
   page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
   await pinScan(page);
   try {
-    await page.goto(`${BASE}/#/`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${BASE}/room/`, { waitUntil: 'domcontentloaded' });
     const initialActive = await waitArrivalVisible(page);
     record('arrival: first-session cue is visible', initialActive, JSON.stringify(await arrivalSnapshot(page)));
     if (initialActive) await cancelArrival(page, 'start');
@@ -147,23 +147,23 @@ async function runArrivalChecks(browser) {
     // WORK is a direct navigation during the arrival window and must stay usable.
     await page.reload({ waitUntil: 'domcontentloaded' });
     const workArrival = await waitArrivalVisible(page);
-    const workLink = page.locator('[data-testid="room-overview"] a[href*="/work"], .launchpad-links a').first();
+    const workLink = page.getByRole('link', { name: 'Back to portfolio' });
     const workClickable = workArrival && await visible(workLink);
     if (workClickable) await workLink.click();
-    const workReached = workClickable && await page.waitForURL(/#\/work|\/work/, { timeout: 8_000 }).then(() => true).catch(() => false);
+    const workReached = workClickable && await page.waitForURL((url) => url.pathname === '/', { timeout: 8_000 }).then(() => true).catch(() => false);
     record('arrival: WORK navigation cancels loading and reaches static route', workReached,
       `active=${workArrival} url=${page.url()}`);
 
     // Replay uses the direct seated control, then exercises middle interruption
     // and natural completion. The end interruption is covered by the final
     // Escape just before the reported duration when the API exposes one.
-    await page.goto(`${BASE}/#/`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${BASE}/room/`, { waitUntil: 'domcontentloaded' });
     await page.locator('[data-testid="room-overview"]').waitFor();
     await page.locator('[data-launchpad-action="explore-room"]').click();
     await waitFor(page, () => document.querySelector('.scan-root')?.dataset.seated === 'true'
       && document.querySelector('.scan-root')?.dataset.overview === 'false');
     await openObjects(page);
-    const replay = page.locator('[data-testid="replay-arrival"], button', { hasText: 'REPLAY ARRIVAL' }).first();
+    const replay = page.locator('[data-testid="replay-arrival"], button', { hasText: 'Replay arrival' }).first();
     const replayAvailable = await replay.count() > 0 && await visible(replay);
     record('arrival: seated replay control is available', replayAvailable);
     if (replayAvailable) {
@@ -184,7 +184,7 @@ async function runArrivalChecks(browser) {
         record('arrival: replay can be started again after interruption', reseated);
         await openObjects(page);
       }
-      const replayAgain = page.locator('[data-testid="replay-arrival"], button', { hasText: 'REPLAY ARRIVAL' }).first();
+      const replayAgain = page.locator('[data-testid="replay-arrival"], button', { hasText: 'Replay arrival' }).first();
       const replayAgainAvailable = returnedToOverview && await visible(replayAgain);
       record('arrival: end-interruption replay control is available', replayAgainAvailable);
       if (replayAgainAvailable) {
@@ -217,7 +217,7 @@ async function runReducedMotion(browser) {
   page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
   await pinScan(page, { reduced: true });
   try {
-    await page.goto(`${BASE}/#/`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${BASE}/room/`, { waitUntil: 'domcontentloaded' });
     const overview = await page.locator('[data-testid="room-overview"]').waitFor({ timeout: 15_000 }).then(() => true).catch(() => false);
     await page.waitForTimeout(1_200);
     const initialCue = await visible(page.locator('[data-testid="arrival-cue"], .arrival-cue'));
@@ -228,7 +228,7 @@ async function runReducedMotion(browser) {
       const seated = await waitFor(page, () => document.querySelector('.scan-root')?.dataset.seated === 'true'
         && document.querySelector('.scan-root')?.dataset.overview === 'false', undefined, 2_000);
       await openObjects(page);
-      const replay = page.locator('[data-testid="replay-arrival"], button', { hasText: 'REPLAY ARRIVAL' }).first();
+      const replay = page.locator('[data-testid="replay-arrival"], button', { hasText: 'Replay arrival' }).first();
       const replayAvailable = await visible(replay);
       record('arrival: reduced motion replay control is available', replayAvailable);
       if (replayAvailable) await replay.click();
@@ -282,7 +282,7 @@ async function runAssetBudget(browser) {
   page.on('request', (request) => requests.push(request.url()));
   await pinScan(page, { skipArrival: true });
   try {
-    await page.goto(`${BASE}/#/`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${BASE}/room/`, { waitUntil: 'domcontentloaded' });
     await page.locator('[data-testid="room-overview"]').waitFor({ timeout: 15_000 });
     const readiness = await waitFor(page, () => {
       const stage = document.querySelector('.workspace-stage');
@@ -327,7 +327,7 @@ async function runAssetFallback(browser) {
   page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
   await pinScan(page, { skipArrival: true });
   try {
-    await page.goto(`${BASE}/#/`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${BASE}/room/`, { waitUntil: 'domcontentloaded' });
     const overview = await page.locator('[data-testid="room-overview"]').waitFor({ timeout: 15_000 }).then(() => true).catch(() => false);
     await waitFor(page, () => {
       const state = document.querySelector('.workspace-stage')?.dataset || {};
@@ -357,10 +357,11 @@ async function runStaticFallback(browser) {
   const requests = [];
   page.on('request', (request) => requests.push(request.url()));
   try {
-    await page.goto(`${BASE}/#/`, { waitUntil: 'domcontentloaded' });
+    // The work page is /, so that is where a visitor without a GPU lands.
+    await page.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(1_200);
     const stage = await page.locator('.workspace-stage').count();
-    const work = /#\/work|\/work/.test(page.url());
+    const work = new URL(page.url()).pathname === '/';
     const three = requests.filter((url) => /three|spark|\.splat|\.ply|\.spz/i.test(url));
     record('fallback: software-capable browser reaches /work', work && stage === 0,
       `work=${work} stage=${stage} url=${page.url()}`);
