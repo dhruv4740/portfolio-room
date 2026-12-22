@@ -557,9 +557,9 @@ export default function Scan() {
     handleEnterScreen('overview', event.currentTarget);
   }, [beginLaunch, handleEnterScreen]);
 
-  // On phones the monitor UI fills the screen to its bottom edge, so the floating Ask pill steps aside while it is open.
+  // The monitor UI fills the view, so the floating Ask pill steps aside while it is open (the OS has its own Ask).
   useEffect(() => {
-    const on = screenPhase === 'inside' && matchMedia('(max-width: 699px)').matches;
+    const on = screenPhase === 'entering' || screenPhase === 'inside' || screenPhase === 'leaving';
     document.documentElement.toggleAttribute('data-overlay', on);
     return () => document.documentElement.removeAttribute('data-overlay');
   }, [screenPhase]);
