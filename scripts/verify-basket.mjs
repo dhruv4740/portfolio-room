@@ -46,11 +46,21 @@ async function billsAddUp(label) {
     check(`${label}: ${store} bill adds up`, want === got, `${got} vs ${want}`);
   }
 }
+const targets = async (label) => {
+  const bad = await app.locator('button:visible, select:visible').evaluateAll((els) => els.filter((e) => { const r = e.getBoundingClientRect(); return r.height < 43.5 || r.width < 43.5; }).map((e) => `${e.getAttribute('aria-label') || e.textContent} ${Math.round(e.getBoundingClientRect().width)}x${Math.round(e.getBoundingClientRect().height)}`));
+  check(`${label}: tap targets at least 44px`, !bad.length, bad.join(', '));
+};
+const labelled = async (label) => {
+  const tag = await app.locator('.bp-tag').first().boundingBox();
+  const screen = await p.locator('.phone-screen').first().boundingBox();
+  check(`${label}: sample data label on screen`, !!tag && tag.y >= screen.y && tag.y + tag.height <= screen.y + screen.height && tag.x + tag.width <= screen.x + screen.width);
+};
 const results = () => app.locator('.bp-title h2', { hasText: 'Comparison' }).waitFor();
 
 await openDemo();
 check('home: categories, stores, lists, basket bar', await app.locator('.bp-cats button').count() === 8 && await app.locator('.bp-mini').count() === 3 && await app.locator('.bp-cartbar').isVisible());
-check('home: sample data label', await app.getByText('Sample data', { exact: false }).count() > 0);
+await labelled('home');
+await targets('home');
 await shot('home');
 
 await app.getByLabel('Search products').fill('milk');
@@ -60,8 +70,10 @@ await back(); check('Back: grid to home', await on('home'));
 
 await btn('Milk & dairy').click();
 await shot('browse');
+await targets('browse');
 await app.locator('.bp-open').filter({ hasText: 'Fresh curd' }).click();
 await shot('sheet');
+await targets('product sheet');
 await back();
 check('Back closes the product sheet and changes nothing', await dialogs() === 0 && await on('browse') && (await app.locator('.bp-cartbar small').textContent()) === '7 items');
 await app.locator('.bp-open').filter({ hasText: 'Fresh curd' }).click();
@@ -77,6 +89,7 @@ check('grid stepper removes', (await app.locator('.bp-cartbar small').textConten
 await app.locator('.bp-cartbar').click();
 check('basket bar opens the basket', await on('basket'));
 await shot('basket');
+await targets('basket');
 await btn('Compare prices').click();
 await app.getByText('Checking cart…').waitFor();
 await shot('loading');
@@ -84,6 +97,8 @@ await back(); check('Back cancels a compare', await on('basket'));
 await btn('Compare prices').click();
 await results();
 await shot('results');
+await labelled('results');
+await targets('results');
 const winner = app.getByTestId('winner');
 const winStore = await winner.getAttribute('data-store');
 const winTotal = paise(await winner.locator('.bp-price').textContent());
@@ -122,6 +137,7 @@ check('saved list is in Lists', await app.getByTestId('list-card').count() === 4
 await shot('lists');
 await app.locator('.bp-listhead').filter({ hasText: 'Friday top up' }).click();
 await shot('list-detail');
+await targets('list detail');
 await app.getByLabel('List name').fill('Monday top up');
 await btn('Save changes').click();
 await btn('Delete list').click();
@@ -145,6 +161,7 @@ await back(); check('Back: Lists to app home', await on('home'));
 
 await btn('Profile').click();
 await shot('profile');
+await targets('profile');
 await app.getByRole('button', { name: /Delivery address/ }).click();
 await app.getByRole('radio', { name: /Work/ }).first().check();
 await shot('addresses');
@@ -155,7 +172,9 @@ await p.emulateMedia({ colorScheme: 'light' });
 check('System theme follows the device', await app.and(p.locator('[data-theme="Light"]')).waitFor({ timeout: 8000 }).then(() => true, () => false));
 await btn('Food').click();
 await shot('food');
-await app.getByLabel('Search a dish').fill('pizza');
+await labelled('food');
+await targets('food');
+await app.getByLabel('Search a dish').fill('dosa');
 await app.getByLabel('Search a dish').press('Enter');
 await app.getByText('Best so far - still checking').waitFor();
 await shot('food-running');
@@ -181,8 +200,6 @@ check('address choice survives', await app.getByText('Apps use different address
 await btn('Profile').click();
 await btn('Reset demo').click();
 check('Reset demo restores the sample', await on('home') && (await app.locator('.bp-cartbar small').textContent()) === '7 items' && await app.getByText('Apps use different addresses').count() === 0);
-const small = await app.locator('button:visible').evaluateAll((els) => els.filter((e) => e.getBoundingClientRect().height < 43.5).map((e) => e.textContent));
-check('home: tap targets at least 44px tall', !small.length, small.join(', '));
 await back(); check('Back at app home goes to phone home', await p.locator('.phone-screen[data-app="home"]').waitFor().then(() => true, () => false));
 await shot('phone-home');
 check('no page errors on /', !errors.length, errors.join('; '));
