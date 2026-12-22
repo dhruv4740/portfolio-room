@@ -25,7 +25,7 @@ const features = [
     ),
     title: "Got Receipts 📑",
     description:
-      "We check 15+ sources including Wikipedia, news sites, and fact-checkers. No cap goes unchecked.",
+      "We check more than 10 sources including Wikipedia, news sites, and fact-checkers. No cap goes unchecked.",
   },
   {
     icon: (

@@ -202,7 +202,7 @@ function NewsTicker() {
     "UNVERIFIED CLAIM DETECTED",
     "FACT-CHECK IN PROGRESS",
     "MISINFORMATION ALERT",
-    "VERIFIED BY 15+ SOURCES",
+    "VERIFIED BY MORE THAN 10 SOURCES",
     "VIRAL HOAX SPREADING",
     "AI PROTECTION ACTIVE",
     "BREAKING: FAKE NEWS IDENTIFIED",
@@ -491,7 +491,7 @@ export function Hero() {
         <FadeIn delay={0.4}>
           <p className="text-lg md:text-xl text-dark-300 max-w-2xl mx-auto mb-10 leading-relaxed">
             Paste any <span className="text-primary-400">claim or rumor</span> and we'll verify it against
-            <span className="text-green-400"> 15+ trusted sources</span> in seconds.
+            <span className="text-green-400"> more than 10 trusted sources</span> in seconds.
             Real-time AI fact-checking to <span className="text-accent-400">stop misinformation</span> before it spreads.
           </p>
         </FadeIn>
@@ -542,7 +542,7 @@ export function Hero() {
         <FadeIn delay={0.6}>
           <div className="mt-12 flex items-center justify-center gap-8 md:gap-12">
             {[
-              { value: "15+", label: "Sources checked" },
+              { value: "10+", label: "Sources checked" },
               { value: "~15s", label: "Avg response" },
               { value: "24/7", label: "Always on" },
             ].map((stat, i) => (
@@ -564,35 +564,6 @@ export function Hero() {
           </div>
         </FadeIn>
 
-        {/* Trust indicators */}
-        <FadeIn delay={0.7}>
-          <div className="mt-16 pt-8 border-t border-white/[0.05]">
-            <p className="text-sm text-dark-500 mb-6">
-              Trusted by crisis response organizations worldwide
-            </p>
-            <div className="flex items-center justify-center gap-6 md:gap-10 flex-wrap">
-              {[
-                { name: "Disaster Relief", icon: "🏥" },
-                { name: "Health Agencies", icon: "⚕️" },
-                { name: "News Media", icon: "📰" },
-                { name: "Government", icon: "🏛️" },
-                { name: "NGOs", icon: "🌍" },
-              ].map((org, i) => (
-                <motion.div
-                  key={org.name}
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  transition={{ delay: 1 + i * 0.1 }}
-                  whileHover={{ scale: 1.05, y: -2 }}
-                  className="flex items-center gap-2 px-4 py-2 rounded-full bg-white/[0.03] border border-white/[0.05] cursor-default"
-                >
-                  <span className="text-lg">{org.icon}</span>
-                  <span className="text-sm font-medium text-dark-400">{org.name}</span>
-                </motion.div>
-              ))}
-            </div>
-          </div>
-        </FadeIn>
       </motion.div>
     </section>
   );

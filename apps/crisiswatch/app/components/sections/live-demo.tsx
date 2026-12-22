@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { GlassCard } from "../ui/glass-card";
 import { MagneticButton } from "../ui/magnetic-button";
 import { GradientText, Badge } from "../ui/gradient-text";
-import { ProgressStepper, ConnectionStatus, ErrorDisplay } from "../ui/progress-stepper";
+import { ProgressStepper, ErrorDisplay } from "../ui/progress-stepper";
 import { FadeIn } from "../animations/motion";
 import { ShareVerdictButton } from "../ui/verdict-card";
 import { useClaimCheck, useGamification, BADGES } from "../ui/gamification";
@@ -878,7 +878,6 @@ export function LiveDemo() {
                 <h3 className="text-xl font-display font-semibold text-white">
                   Drop your sus claim here 👇
                 </h3>
-                <ConnectionStatus isConnected={backendAvailable} />
               </div>
 
               {/* Keyboard shortcut hint */}
