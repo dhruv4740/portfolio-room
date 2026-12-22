@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useCallback, useState } from "react";
+import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 
 interface VerdictCardProps {
@@ -336,7 +337,7 @@ export function VerdictCard({ claim, verdict, confidence, sources, evidence, onC
       `🔍 Check any claim at:\nhttps://crisiswatch-web.vercel.app\n\n` +
       `#FactOrCap 🧢`
     );
-    window.open(`https://wa.me/?text=${text}`, "_blank");
+    window.open(`https://api.whatsapp.com/send?text=${text}`, "_blank");
   };
   
   const handleShareInstagram = async () => {
@@ -422,13 +423,13 @@ export function VerdictCard({ claim, verdict, confidence, sources, evidence, onC
       initial={{ opacity: 0, scale: 0.9 }}
       animate={{ opacity: 1, scale: 1 }}
       exit={{ opacity: 0, scale: 0.9 }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
+      className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
       onClick={onClose}
     >
       <motion.div
         initial={{ y: 20 }}
         animate={{ y: 0 }}
-        className="relative max-w-2xl w-full bg-dark-900 rounded-2xl border border-white/10 p-6 shadow-2xl"
+        className="relative max-w-2xl w-full max-h-[calc(100vh-2rem)] overflow-y-auto bg-dark-900 rounded-2xl border border-white/10 p-6 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Close button */}
@@ -701,7 +702,8 @@ export function ShareVerdictButton({
         Create Card
       </motion.button>
       
-      <AnimatePresence>
+      {typeof document !== "undefined" && createPortal(
+        <AnimatePresence>
         {showCard && (
           <VerdictCard
             claim={result.claim}
@@ -712,7 +714,9 @@ export function ShareVerdictButton({
             onClose={() => setShowCard(false)}
           />
         )}
-      </AnimatePresence>
+      </AnimatePresence>,
+        document.body
+      )}
     </>
   );
 }
