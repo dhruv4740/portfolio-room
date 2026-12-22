@@ -74,6 +74,8 @@ export default function CommandPalette() {
     // Keep keys away from the room, the launchpad shortcuts and the OS.
     e.stopPropagation();
     if (e.key === 'Escape') { e.preventDefault(); setOpen(false); }
+    // The list is driven with the arrows, so Tab has nowhere to go: keep it here or Escape stops working.
+    else if (e.key === 'Tab') { e.preventDefault(); }
     else if (e.key === 'ArrowDown') { e.preventDefault(); setIndex(i => Math.min(i + 1, results.length - 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setIndex(i => Math.max(i - 1, 0)); }
     else if (e.key === 'Enter') { e.preventDefault(); run(results[index]); }
