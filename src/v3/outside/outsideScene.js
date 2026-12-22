@@ -48,13 +48,13 @@ const WALLS = ['#25355c', '#3d4a63', '#46313a', '#204855', '#2d3752'];
 const GLOW = [[0.55, '#ffb45a'], [0.8, '#f3e6c0'], [0.9, '#ff8a3d'], [1, '#6f9dff']];
 function facadeTextures(style, seed, cell, aniso) {
   const r = rand(seed), W = cell * 8, H = cell * 6, wall = cv(W, H), lit = cv(W, H), a = wall.getContext('2d'), b = lit.getContext('2d');
-  const k = cell / 128; a.fillStyle = WALLS[style % WALLS.length]; a.fillRect(0, 0, W, H); b.fillStyle = '#000'; b.fillRect(0, 0, W, H);
+  const k = cell / 128; a.fillStyle = WALLS[style % WALLS.length]; a.fillRect(0, 0, W, H); b.fillStyle = '#16223c'; b.fillRect(0, 0, W, H); // a little self-light, so walls away from the moon are not black
   if (style % WALLS.length === 2) { a.fillStyle = 'rgba(0,0,0,.18)'; for (let y = 0; y < H; y += 5 * k) a.fillRect(0, y, W, 1); }
   for (let fy = 0; fy < 6; fy++) for (let fx = 0; fx < 8; fx++) {
     const cx = fx * cell, cy = fy * cell, wx = cx + 38 * k, wy = cy + 26 * k, ww = 52 * k, wh = 60 * k;
     a.fillStyle = 'rgba(0,0,0,.35)'; a.fillRect(cx, cy + cell - 6 * k, cell, 6 * k); // floor ledge
     a.fillStyle = '#323d58'; a.fillRect(wx - 4 * k, wy - 4 * k, ww + 8 * k, wh + 8 * k); // frame
-    a.fillStyle = '#070b16'; a.fillRect(wx, wy, ww, wh);
+    a.fillStyle = '#070b16'; a.fillRect(wx, wy, ww, wh); b.fillStyle = '#000'; b.fillRect(wx, wy, ww, wh);
     if (r() < 0.25) {
       let col = GLOW[0][1]; const q = r(); for (const [p, c] of GLOW) if (q <= p) { col = c; break; }
       b.globalAlpha = 0.55 + r() * 0.45; b.fillStyle = col; b.fillRect(wx, wy, ww, wh); b.globalAlpha = 1;
