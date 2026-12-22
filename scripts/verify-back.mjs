@@ -232,6 +232,57 @@ for (const [width, height] of [[1440, 900], [390, 844], [390, 660]]) {
   await ctx.close();
 }
 
+// "Try it" on a project page: /?demo=<id> opens the panel and every exit returns where the visitor came from.
+const PAGES = { focuslock: 'focuslock', expense: 'expense-tracker', basket: 'basketproof', blackout: 'blackout', darksentinel: 'darksentinel', crisiswatch: 'crisiswatch', fraud: 'fraud' };
+{
+  const panel = '[data-testid="work-demo"]';
+  const slugs = (await (await fetch(`${BASE}/sitemap.xml`)).text()).match(/\/projects\/[^<\/]+\//g);
+  const linked = [];
+  for (const path of slugs) {
+    const id = (await (await fetch(BASE + path)).text()).match(/href="\/\?demo=([a-z0-9]+)">Try it</)?.[1];
+    if (id) linked.push([id, path]);
+  }
+  record('the seven demo projects have "Try it"', linked.map(([id]) => id).sort().join() === Object.keys(PAGES).sort().join(), linked.map(([id]) => id).join());
+  for (const [id, path] of linked) {
+    const { p, ctx, errors } = await open(path);
+    const go = async () => { await p.getByRole('link', { name: 'Try it', exact: true }).click(); await p.locator(panel).waitFor({ timeout: 30000 }); };
+    const returned = () => p.waitForURL(BASE + path, { timeout: 8000 }).then(() => true, () => false);
+    await go();
+    record(`?demo=${id} opens, URL cleaned`, new URL(p.url()).search === '' && (await p.locator(panel).getAttribute('aria-label')).includes('live demo'));
+    // Move around inside a web demo first: its own history entries must not swallow the exit.
+    const frame = await p.locator('.work-demo-frame').count() ? p.frameLocator('.work-demo-frame') : null;
+    if (frame) {
+      await p.waitForFunction(() => document.querySelector('.work-demo-wait')?.textContent === '', null, { timeout: 30000 });
+      await p.waitForTimeout(1500);
+      const links = frame.locator('nav a, nav button, aside a, aside button');
+      for (let i = 1; i < Math.min(4, await links.count()); i++) await links.nth(i).click({ timeout: 2000 }).catch(() => {});
+      await p.waitForTimeout(500);
+    }
+    await p.getByRole('button', { name: '← Back to project page' }).click();
+    record(`?demo=${id} exit returns to the project page`, await returned(), p.url());
+    await go();
+    await p.goBack();
+    record(`?demo=${id} browser Back returns to the project page`, await returned(), p.url());
+    record(`?demo=${id} no page errors`, !errors.length, errors.join('; '));
+    await ctx.close();
+  }
+  const { p, ctx } = await open('/?demo=blackout');
+  await p.locator(panel).waitFor({ timeout: 30000 });
+  await p.getByRole('button', { name: '← Back to portfolio' }).click();
+  record('direct ?demo= visit closes to home', await gone(p, panel) && p.url() === `${BASE}/`);
+  await p.goto(`${BASE}/?demo=blackout`);
+  await p.locator(panel).waitFor({ timeout: 30000 });
+  await p.reload();
+  await p.waitForTimeout(800);
+  record('reload drops the panel and Try it still closes', await tryIt(p, 'Blackout'));
+  await p.getByRole('button', { name: '← Back to portfolio' }).click();
+  record('... closed', await gone(p, panel) && p.url() === `${BASE}/`);
+  await p.goto(`${BASE}/?demo=constructor`);
+  await p.waitForTimeout(1500);
+  record('unknown demo id opens nothing and is cleaned', await p.locator(panel).count() === 0 && p.url() === `${BASE}/`);
+  await ctx.close();
+}
+
 await b.close();
 console.log(`\n${total - failed}/${total} passed`);
 process.exit(failed ? 1 : 0);

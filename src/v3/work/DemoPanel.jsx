@@ -41,6 +41,8 @@ function WebDemo({ demo, title, onClose }) {
     setLoaded(true);
     const win = frame.current?.contentWindow;
     try {
+      // The frame's navigation must not add history entries, or one Back/close only steps inside the demo.
+      win.history.pushState = (...args) => win.history.replaceState(...args);
       win.addEventListener('keydown', (event) => {
         if (event.key !== 'Escape') return;
         // Looked at before the app reacts: it may close its own dialog first.
@@ -91,7 +93,7 @@ function PhoneDemo({ app, onClose }) {
   return <PhoneScreen mode="stage" embedded interactive onExit={onClose} />;
 }
 
-export default function DemoPanel({ project, demo, onSelect, onClose }) {
+export default function DemoPanel({ project, demo, onSelect, onClose, backLabel = '← Back to portfolio' }) {
   const closeRef = useRef(null);
   useEffect(() => { closeRef.current?.focus({ preventScroll: true }); }, [project.id]);
   const demos = DEMOS[project.id];
@@ -107,7 +109,7 @@ export default function DemoPanel({ project, demo, onSelect, onClose }) {
   return (
     <aside className="work-demo" aria-label={`${project.name} live demo`} data-testid="work-demo" data-demo-kind={demo.kind}>
       <header className="work-demo-head">
-        <button ref={closeRef} type="button" className="mono work-demo-action" onClick={onClose}>← Back to portfolio</button>
+        <button ref={closeRef} type="button" className="mono work-demo-action" onClick={onClose}>{backLabel}</button>
         <div className="work-demo-heading">
           <p className="mono work-demo-kicker">LIVE DEMO · SAMPLE DATA</p>
           <h2 className="work-demo-title">{project.name} <span>{demo.label}</span></h2>

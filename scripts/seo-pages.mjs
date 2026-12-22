@@ -46,6 +46,9 @@ function snippet(text, max = 165) {
   return out || parts[0];
 }
 
+// Projects with a demo on the home page (DEMOS in src/v3/work/DemoPanel.jsx, which Node cannot import).
+const DEMO_IDS = ['focuslock', 'expense', 'basket', 'blackout', 'darksentinel', 'crisiswatch', 'fraud'];
+
 const CASE_SECTIONS = [['problem', 'Problem'], ['decisions', 'Decisions'], ['broke', 'What broke'], ['result', 'Result']];
 
 // One normalised entry per project page.
@@ -105,7 +108,7 @@ a{color:var(--ink);text-underline-offset:3px}a:hover{color:var(--acc)}a:focus-vi
 .top .crumbs{margin:0}
 .top nav{display:flex;gap:16px}
 .top nav a{color:var(--ink);font-weight:500}
-.top nav{align-items:center}.theme{width:36px;height:36px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);cursor:pointer;padding:0}.theme:hover{border-color:var(--ink)}.theme:focus-visible{outline:2px solid var(--ink);outline-offset:3px}.theme .sun{display:none}:root[data-theme=dark] .theme .sun{display:block}:root[data-theme=dark] .theme .moon{display:none}
+.top nav{align-items:center}.theme{width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--ink);cursor:pointer;padding:0}.theme:hover{border-color:var(--ink)}.theme:focus-visible{outline:2px solid var(--ink);outline-offset:3px}.theme .sun{display:none}:root[data-theme=dark] .theme .sun{display:block}:root[data-theme=dark] .theme .moon{display:none}
 .crumbs{font-size:14px;color:var(--mute);margin:0 0 28px}
 .crumbs a{color:inherit}
 h1{font-size:clamp(32px,6vw,46px);line-height:1.1;letter-spacing:-.025em;font-weight:600;margin:0 0 12px}
@@ -135,13 +138,15 @@ p{margin:0 0 14px}ul{margin:0 0 14px;padding-left:22px}li{margin:0 0 8px}
 .pn b{font-weight:600}.pn .next{text-align:right}
 .hire{margin:16px 0 0;padding:20px;border:1px solid var(--ink);border-radius:12px;background:var(--paper)}
 .hire p{margin:0 0 14px}.hire .links{margin:0}
-.top nav a,.crumbs a{display:inline-block;padding:3px 0}
+.top nav a,.crumbs a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px}
+.top .crumbs{display:flex;align-items:center;gap:6px}
 @media (max-width:480px){body{font-size:16px}.lead{font-size:18px}.links a{padding:10px 16px}.pn{grid-template-columns:1fr}.pn .next{text-align:left}}`;
 
 export function projectPage(e, all, c, site) {
   const url = `${site}/projects/${e.slug}/`;
   const img = e.image ? `${site}${e.image}` : `${site}/og.jpg`;
   const links = [];
+  if (DEMO_IDS.includes(e.id)) links.push([`/?demo=${e.id}`, 'Try it']);
   if (e.links.live) links.push([e.links.live.startsWith('/') ? e.links.live : e.links.live, e.links.live === '/room/' ? 'Open the 3D room' : 'Live demo']);
   if (e.links.github) links.push([e.links.github, 'Source code']);
   if (e.links.demo) links.push([e.links.demo, 'Demo video']);

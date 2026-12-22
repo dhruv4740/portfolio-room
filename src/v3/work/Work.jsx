@@ -756,6 +756,8 @@ function formatIst(date) {
   return `${hour % 12 || 12}:${String(minute).padStart(2, '0')} ${hour < 12 ? 'am' : 'pm'}`;
 }
 
+const firstFit = (id) => Math.max(0, DEMOS[id].findIndex((d) => !d.minWidth || window.innerWidth >= d.minWidth));
+
 export default function Work() {
   const mainRef = useRef(null);
   const [readerOpen, setReaderOpen] = useState(false);
@@ -775,7 +777,7 @@ export default function Work() {
   const closing = useRef(false);
   const closeOverlay = useCallback((el) => {
     if (closing.current) return;
-    if (window.history.state?.wOverlay) { closing.current = true; window.history.back(); } // popstate below closes it and returns focus
+    if (window.history.state?.wOverlay) { closing.current = true; window.history.back(); } // popstate below closes it (or returns to the project page) and returns focus
     else { setReaderOpen(false); setOpen(null); el.current?.focus({ preventScroll: true }); }
   }, []);
   const closeReader = useCallback(() => closeOverlay(readerTrigger), [closeOverlay]);
@@ -790,8 +792,37 @@ export default function Work() {
       trigger.current = null;
       readerTrigger.current = null;
     };
+    // A return to a cached copy of this page (Forward, after a demo sent us back to a project page) must be closable again.
+    const onShow = () => { closing.current = false; };
     window.addEventListener('popstate', onPop);
-    return () => window.removeEventListener('popstate', onPop);
+    window.addEventListener('pageshow', onShow);
+    return () => { window.removeEventListener('popstate', onPop); window.removeEventListener('pageshow', onShow); };
+  }, []);
+
+  // "Try it" on a project page links to /?demo=<id>. Read once and cleaned from the URL. Coming from a project page,
+  // this entry itself is the overlay, so closing (history.back) returns there; otherwise one entry is pushed and
+  // closing lands on the home page. After a reload the panel is gone, so its leftover history state is dropped.
+  const [fromProject, setFromProject] = useState(false);
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const id = url.searchParams.get('demo');
+    const state = window.history.state;
+    if (id === null) {
+      if (state?.wOverlay) window.history.replaceState(null, '');
+      return;
+    }
+    url.searchParams.delete('demo');
+    const clean = url.pathname + url.search + url.hash;
+    if (!Object.hasOwn(DEMOS, id)) { window.history.replaceState(null, '', clean); return; }
+    let back = false;
+    try {
+      const ref = new URL(document.referrer);
+      back = ref.origin === url.origin && ref.pathname.startsWith('/projects/') && window.history.length > 1;
+    } catch { /* no referrer */ }
+    window.history.replaceState(back ? { wOverlay: 'demo' } : null, '', clean);
+    if (!back) window.history.pushState({ wOverlay: 'demo' }, '');
+    setFromProject(back);
+    setOpen({ id, index: firstFit(id) });
   }, []);
 
   // Phones only: probed at idle, after first paint, so it costs the page nothing.
@@ -884,8 +915,8 @@ export default function Work() {
     trigger.current = e.currentTarget;
     readerTrigger.current = null;
     window.history.pushState({ wOverlay: 'demo' }, '');
-    const list = DEMOS[project.id];
-    setOpen({ id: project.id, index: Math.max(0, list.findIndex((d) => !d.minWidth || window.innerWidth >= d.minWidth)) });
+    setFromProject(false);
+    setOpen({ id: project.id, index: firstFit(project.id) });
   };
   // Hero Ask card -> the existing Ask panel (public/os/shell/ask-pill.js, hero variant). The card has no client of its
   // own: it sends the question and its own element, and the panel grows out of the card's rect. While the card is on
@@ -1256,6 +1287,7 @@ export default function Work() {
             demo={DEMOS[open.id][open.index]}
             onSelect={(index) => setOpen({ id: open.id, index })}
             onClose={closeDemo}
+            backLabel={fromProject ? '← Back to project page' : undefined}
           />
         )}
       </div>
