@@ -14,7 +14,8 @@ latency. The index script order and icon URL are adjusted for a static iframe.
 the portfolio build does not rebuild it automatically.
 
 Changed source files: `src/index.html`, new `src/mock-electron.js`, new
-`build.mjs`, and `package.json`. The copied `src/index.css` and
+`build.mjs`, and `package.json`. `config/icon.png` is resized from 1024px to
+80px because it is shown at 20px. The copied `src/index.css` and
 `src/renderer.js` remain byte-for-byte source copies.
 
 Backend touchpoints inventoried from the source: all `window.electronAPI.*`
