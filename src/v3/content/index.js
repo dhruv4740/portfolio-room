@@ -432,10 +432,12 @@ export const anchors = [
   },
   {
     id: 'window',
-    label: 'Window',
+    label: 'Contact',
     ref: 'contact',
     readout: 'GET IN TOUCH',
     body: `Based in ${identity.location}. Reach me at ${contact.email}.`,
+    href: `mailto:${contact.email}`,
+    hrefLabel: 'EMAIL ME',
   },
 ];
 

@@ -247,7 +247,7 @@ try {
   if (await objectsToggle.getAttribute('aria-expanded') !== 'true') await objectsToggle.click();
   const expectedObjects = [
     ['monitor', 'Monitor'],
-    ['window', 'Window'],
+    ['window', 'Contact'],
   ];
   const objectReports = await page.locator('.anchor-marker').evaluateAll((els) =>
     els.map((el) => ({
