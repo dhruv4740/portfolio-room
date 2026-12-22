@@ -72,7 +72,7 @@ const css = `
   /* Prefixed with .w-root: these overlays render inside it, and its reset
      (".w-root *", later in this sheet) would otherwise zero their padding. */
   .w-root .work-reader-bar { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; padding: 0.5rem 1rem; border-bottom: var(--hair) solid var(--faint); }
-  .work-reader-bar strong { margin-right: auto; }
+  .w-root .work-reader-bar strong { margin-right: auto; color: var(--bone); }
   .w-root .work-reader-btn { display: inline-flex; align-items: center; min-height: 44px; padding: 0 1rem; border: var(--hair) solid var(--faint); background: transparent; color: var(--bone); font: inherit; font-size: 0.875rem; cursor: pointer; text-decoration: none; }
   .work-reader-btn:hover, .work-reader-btn:focus-visible { background: var(--bone); color: var(--void); }
   .work-reader-frame { flex: 1; width: 100%; border: 0; background: #fff; }

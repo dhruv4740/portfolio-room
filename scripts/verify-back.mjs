@@ -374,6 +374,16 @@ for (const name of ['Blackout', 'Fact or Cap']) {
   await ctx.close();
 }
 
+{ // The résumé reader's own title is readable on its dark bar.
+  const { p, ctx } = await open('/');
+  await p.getByRole('link', { name: 'Résumé' }).first().click();
+  const lum = await p.locator('.work-reader-bar strong').evaluate((el) => Math.min(...getComputedStyle(el).color.match(/\d+/g).slice(0, 3).map(Number)));
+  record('résumé reader: title is light on the dark bar', lum > 150, `rgb min ${lum}`);
+  await p.goBack();
+  record('résumé reader: browser Back closes it', await gone(p, '.work-reader'));
+  await ctx.close();
+}
+
 await b.close();
 console.log(`\n${total - failed}/${total} passed`);
 process.exit(failed ? 1 : 0);
