@@ -644,6 +644,16 @@ kbd { display:inline-block; min-width:22px; padding:1px 6px; margin-right:3px; b
   .outside-map-side { width:100%; }
   .outside-places { grid-template-columns:1fr; }
 }
+/* Narrow portrait (a tablet held upright): the list goes under the map, and the gear steps off the map. */
+@media (max-width:839px) {
+  body:has(.outside-map) .gfx-gear { visibility:hidden; }
+}
+@media (min-width:641px) and (max-width:839px) and (orientation:portrait) {
+  .outside-map { place-items:start center; }
+  .outside-map-body { flex-direction:column; align-items:center; }
+  .outside-map-canvas { width:100%; }
+  .outside-map-side { width:100%; max-width:640px; }
+}
 /* Landscape phones (915x412, 844x390): minimap and route top right, joystick bottom left, actions bottom right, speed and prompt bottom centre. */
 @media (pointer:coarse) and (max-height:500px) {
   .outside-back { top:10px; left:10px; }
