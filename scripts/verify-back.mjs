@@ -579,6 +579,28 @@ for (const name of ['Blackout', 'Fact or Cap']) {
     await ctx.close();
   }
 
+  { // Cold open on a deep link, then About over the phone: one level per Back, the link does not reopen.
+    const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } });
+    const p = await ctx.newPage();
+    await p.addInitScript(() => localStorage.setItem('v3:surface-override', 'scan'));
+    await p.goto(`${BASE}/room/#/phone/expense`);
+    await p.waitForFunction(() => document.querySelector('.phone-screen')?.dataset.app === 'expense' && !!document.querySelector('.ps-nav'), null, { timeout: 90000 });
+    await p.waitForTimeout(1000);
+    await p.keyboard.press('Control+k');
+    await p.getByTestId('command-palette').waitFor();
+    await p.keyboard.type('about');
+    await p.keyboard.press('Enter');
+    await p.locator('.about-close').waitFor();
+    await p.waitForTimeout(800);
+    await p.goBack();
+    record('room Back cold link: About closed, app still open', await gone(p, '.about-close') && await app(p, 'expense'));
+    await p.goBack();
+    record('room Back cold link: phone home', await app(p, 'home'));
+    await p.goBack();
+    record('room Back cold link: phone put down', await until(p, () => document.querySelector('.phone-presentation')?.dataset.phoneMode === 'projected'));
+    await ctx.close();
+  }
+
   { // Repeated open and close does not grow history.length.
     const { p, ctx } = await open('/room/');
     await p.locator('.workspace-stage[data-room-revealed="1"]').waitFor({ timeout: 60000 });

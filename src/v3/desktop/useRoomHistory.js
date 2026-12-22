@@ -34,7 +34,10 @@ export default function useRoomHistory(isDeep, onBack) {
       }
       pushed.current = true;
       if (!expectPop.current && !window.history.state?.[KEY]) {
-        window.history.pushState(mergeDepth(window.history.state), '');
+        // The entry left underneath must not keep a deep link: popping to it would open it again.
+        const { href, pathname, search } = window.location;
+        window.history.replaceState(window.history.state, '', `${pathname}${search}#/`);
+        window.history.pushState(mergeDepth(window.history.state), '', href);
       }
       return undefined;
     }
