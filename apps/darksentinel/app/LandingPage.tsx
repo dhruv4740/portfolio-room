@@ -2858,7 +2858,7 @@ export function LandingPage() {
 						placeholder="Paste content to scrub..."
 					/>
 
-					<Button variant="primary" onClick={() => void scrubPii()} loading={piiLoading}>
+					<Button variant="primary" onClick={() => void scrubPii()} loading={piiLoading} disabled={!piiInput.trim()}>
 						Scrub PII
 					</Button>
 				</div>
@@ -3181,7 +3181,7 @@ TERMinals:
 						onChange={(e) => setCustomTestInput(e.target.value)}
 						placeholder="Paste custom threat text"
 					/>
-					<Button variant="secondary" onClick={() => void classifyCustomModelInput()}>
+					<Button variant="secondary" onClick={() => void classifyCustomModelInput()} disabled={!customTestInput.trim()}>
 						Classify
 					</Button>
 
