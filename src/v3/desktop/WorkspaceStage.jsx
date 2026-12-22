@@ -953,7 +953,9 @@ export default function WorkspaceStage({
         gsap.ticker.wake();
       }
       const BASE_FOV = 40, PUNCH_FOV = 15; // widen near the screen — acceleration, not a dolly
+      let flyId = 0, handsFailed = false;
       function fly() {
+        flyId++;
         if(director?.active)return;
         if (returningPhone) return;
         tween?.kill(); rig.dispose(); stopTyping();
@@ -973,8 +975,10 @@ export default function WorkspaceStage({
           controls.minAzimuthAngle = -Infinity; controls.maxAzimuthAngle = Infinity;
           // The skinned hands load after the room is revealed. An action that holds something waits
           // for them, so nothing floats on its own and no grip is solved without a skin.
-          if (['phone', 'resume', 'award', 'coffee', 'headphones'].includes(selected) && !model.hands.surfaceReady) {
-            model.hands.ensureSurface().then(() => { if (!disposed && state.current.activeAnchorId === selected) fly(); }, () => {});
+          if (['phone', 'resume', 'award', 'coffee', 'headphones'].includes(selected) && !model.hands.surfaceReady && !handsFailed) {
+            // Only the newest wait may act: a later fly() (deselect, reselect) makes this one stale.
+            const id = flyId, run = () => { if (!disposed && id === flyId) fly(); };
+            model.hands.ensureSurface().then(run, () => { handsFailed = true; run(); });
             return;
           }
           if(model.roomActions.objects[selected]){roomAction(selected,reduced);return;}
