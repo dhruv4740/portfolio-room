@@ -217,12 +217,12 @@ export default function Outside({ onExit }) {
   }, []);
   useEffect(() => { if (mapOpen) firstDest.current?.focus(); }, [mapOpen]);
   // Closing the map or the controls panel puts focus back on the button that opens it.
-  const lastDialog = useRef(null);
+  // Only when that button opened it: after M or H, Space stays with the car.
+  const opener = useRef(null);
   useEffect(() => {
-    if (mapOpen) lastDialog.current = '.outside-mini';
-    else if (keysOpen) lastDialog.current = '.outside-help';
-    else if (lastDialog.current) { focusWhenShown(document.querySelector(lastDialog.current)); lastDialog.current = null; }
+    if (!mapOpen && !keysOpen && opener.current) { focusWhenShown(document.querySelector(opener.current)); opener.current = null; }
   }, [mapOpen, keysOpen]);
+  const openedBy = (e, button) => { opener.current = e.currentTarget.matches(':focus-visible') ? button : null; };
   useEffect(() => () => clearTimeout(toastT.current), []);
 
 
@@ -358,6 +358,8 @@ export default function Outside({ onExit }) {
       if (e.key === 'Shift') { if (api.current) api.current.input.run = 1; return; }
       if ((e.key === 'f' || e.key === 'F') && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); e.stopImmediatePropagation(); if (!mapRef.current) api.current?.carAction(); return; }
       const k = KEYS[e.key];
+      // Driving again takes focus off a screen button, so Space does not press it.
+      if (k && e.key !== ' ' && !mapRef.current && document.activeElement?.matches('.outside-root button')) document.activeElement.blur();
       if (k) { e.preventDefault(); e.stopImmediatePropagation(); if (api.current && !mapRef.current) api.current.input[k] = 1; return; }
       if (e.key === 'e' || e.key === 'E' || (e.key === 'Enter' && !(e.target instanceof Element && e.target.closest('button,a')))) {
         e.preventDefault(); e.stopImmediatePropagation(); if (!mapRef.current) { if (nearRef.current) openProject(); else drive(); }
@@ -387,7 +389,7 @@ export default function Outside({ onExit }) {
         </svg>
       </button>
       {!intro && !fly && !mapOpen && !race.active && (
-        <button type="button" className="btn btn-secondary outside-help" data-testid="outside-help" title="Controls (H)" aria-keyshortcuts="h" onClick={() => setKeysOpen(true)}>Controls</button>
+        <button type="button" className="btn btn-secondary outside-help" data-testid="outside-help" title="Controls (H)" aria-keyshortcuts="h" onClick={(e) => { openedBy(e, '.outside-help'); setKeysOpen(true); }}>Controls</button>
       )}
       {keysOpen && (
         <div className="outside-intro" role="dialog" aria-label="Controls" data-testid="outside-controls">
@@ -423,7 +425,7 @@ export default function Outside({ onExit }) {
       )}
       {mode === 'drive' && (
         <>
-          <button type="button" className="outside-mini" data-testid="outside-minimap" aria-label="Open the city map" onClick={() => setMapOpen(true)}>
+          <button type="button" className="outside-mini" data-testid="outside-minimap" aria-label="Open the city map" onClick={(e) => { openedBy(e, '.outside-mini'); setMapOpen(true); }}>
             <canvas ref={mini} width="340" height="340" />
           </button>
           {route && <p className="outside-route" data-testid="outside-route">{route.name ? `${route.name}, ` : ''}{route.remaining} m</p>}

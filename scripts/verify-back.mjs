@@ -341,11 +341,26 @@ for (const name of ['Blackout', 'Fact or Cap']) {
     await p.keyboard.press('Space');
     record(`keyboard: Space opens ${dialog}`, await p.getByTestId(dialog).waitFor({ timeout: 8000 }).then(() => true, () => false));
     let left = false;
-    for (let i = 0; i < 25; i++) { await p.keyboard.press('Tab'); left ||= await p.evaluate(() => !document.activeElement?.closest('.outside-root [role="dialog"]')); }
+    const seen = new Set(), where = () => p.evaluate(() => document.activeElement?.closest('.outside-root [role="dialog"]') ? document.activeElement.textContent : null);
+    for (let i = 0; i < 25; i++) { await p.keyboard.press('Tab'); const at = await where(); left ||= at === null; seen.add(at); }
     record(`keyboard: Tab stays in ${dialog}`, !left);
+    record(`keyboard: Tab reaches Close in ${dialog}`, seen.has('Close'), [...seen].join('|').slice(0, 120));
+    if (dialog === 'outside-map') {
+      const before = await where(); await p.keyboard.press('Shift+Tab');
+      record('keyboard: Shift+Tab moves in outside-map', seen.size > 5 && await where() !== before);
+    }
     await p.keyboard.press('Escape');
     record(`keyboard: focus returns after ${dialog}`, await until(p, (s) => document.activeElement?.matches(s), opener.startsWith('.') ? opener : `[data-testid="${opener}"]`));
   }
+  await p.locator('.outside-mini').evaluate((el) => el.blur());
+  await p.keyboard.press('m');
+  await p.getByTestId('outside-map').waitFor();
+  await p.keyboard.press('Escape');
+  await p.waitForTimeout(800);
+  await p.keyboard.press('Space');
+  await p.waitForTimeout(800);
+  record('keyboard: M, Escape, Space leaves the map closed', !await p.getByTestId('outside-map').count());
+
   await p.keyboard.press('Escape');
   await gone(p, '[data-testid="outside"]');
   await p.waitForTimeout(1500);
