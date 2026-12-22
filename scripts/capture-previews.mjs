@@ -31,6 +31,7 @@ async function openPhone(id, app) {
   if (app) await page.evaluate((a) => window.dispatchEvent(new CustomEvent('phone:open-app', { detail: { app: a } })), app);
   await page.waitForTimeout(2200);
 }
+const ratio = async (buf) => { const m = await sharp(buf).metadata(); return m.width / m.height; };
 const phoneShot = () => page.locator('.phone-screen').first().screenshot();
 
 // FocusLock: desktop window (left) + Android screen (bottom right).
@@ -42,7 +43,7 @@ const desk = await (async () => {
 await openPhone('expense', 'focuslock');
 const flPhone = await phoneShot();
 {
-  const dw = Math.round(W * 0.78), dh = Math.round(dw * 800 / 1280), ph = 560, pw = Math.round(ph * 390 / 772);
+  const dw = Math.round(W * 0.78), dh = Math.round(dw * 800 / 1280), ph = 560, pw = Math.round(ph * await ratio(flPhone));
   const layers = [
     ...(await card(desk, dw, dh, 12, 56, Math.round((H - dh) / 2) - 30)),
     ...(await card(flPhone, pw, ph, 34, W - pw - 56, H - ph - 44)),
@@ -81,7 +82,7 @@ await page.getByTestId('blackout-screen').click({ position: { x: 280, y: 420 } }
 await page.getByRole('button', { name: 'Cancel' }).click(); await page.waitForTimeout(300);
 const boPeek = await phoneShot();
 {
-  const ph = Math.round(H * 0.85), pw = Math.round(ph * 390 / 772), gap = 70, left = Math.round((W - (pw * 2 + gap)) / 2), top = Math.round((H - ph) / 2);
+  const ph = Math.round(H * 0.85), pw = Math.round(ph * await ratio(boSetup)), gap = 70, left = Math.round((W - (pw * 2 + gap)) / 2), top = Math.round((H - ph) / 2);
   const layers = [...(await card(boSetup, pw, ph, 36, left, top)), ...(await card(boPeek, pw, ph, 36, left + pw + gap, top))];
   await out(backdrop().composite(layers), 'blackout');
 }
