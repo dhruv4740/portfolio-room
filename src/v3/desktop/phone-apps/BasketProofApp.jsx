@@ -1,7 +1,7 @@
 // BasketProof demo: a browser re-creation of the Android app's screens on invented sample data.
 // Nothing calls a network and nothing can be ordered. State is kept for the visit in sessionStorage.
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { STORES, GROCERS, CATEGORIES, PRODUCTS, byId, SEED_BASKET, SEED_LISTS, DISHES, DISH_CHIPS, findDish, compare, minPrice, money, moneyShort } from './basketProofData.js';
 import './basketproof.css';
 
@@ -81,10 +81,12 @@ function Dialog({ title, onClose, children, sheet }) {
   );
 }
 
-const Title = ({ children, onBack }) => (
+const Sample = () => <small className="bp-tag">Sample data</small>;
+const Title = ({ children, onBack, sample }) => (
   <div className="bp-title">
     {onBack && <button type="button" className="bp-icon" onClick={onBack} aria-label="Go back"><Icon name="back" /></button>}
-    <h2>{children}</h2>
+    <h2 className="bp-grow">{children}</h2>
+    {sample && <Sample />}
   </div>
 );
 const Line = ({ label, value, strong }) => (
@@ -127,10 +129,14 @@ function Results({ items, stores, onOpenAdd, onSave, onBack, backLabel }) {
     return () => clearTimeout(t);
   }, [done, stores.length]);
 
-  if (done < stores.length) {
+  // The split search is exhaustive, so only redo it when the cart or the stores change.
+  const storeKey = stores.join();
+  const result = useMemo(() => (done < stores.length ? null : compare(items, stores)), [items, storeKey, done >= stores.length]);
+
+  if (!result) {
     return (
       <div className="bp-scroll" aria-busy="true">
-        <Title onBack={onBack}>Comparing {plural(count(items))}</Title>
+        <Title onBack={onBack} sample>Comparing {plural(count(items))}</Title>
         {stores.map((s, i) => (
           <div key={s} className="bp-card bp-pad">
             <div className="bp-row"><Logo store={s} /><b className="bp-grow">{STORES[s].name}</b><small role="status">{i < done ? 'Cart checked' : i === done ? 'Checking cart…' : 'Waiting'}</small></div>
@@ -141,10 +147,10 @@ function Results({ items, stores, onOpenAdd, onSave, onBack, backLabel }) {
     );
   }
 
-  const { quotes, winner, saving, split } = compare(items, stores);
+  const { quotes, winner, saving, split } = result;
   return (
     <div className="bp-scroll">
-      <Title onBack={onBack}>Comparison</Title>
+      <Title onBack={onBack} sample>Comparison</Title>
       {winner ? (
         <section className="bp-winner" data-testid="winner" data-store={winner.store}>
           <span className="bp-badge">CHEAPEST DELIVERED</span>
@@ -203,7 +209,7 @@ function Results({ items, stores, onOpenAdd, onSave, onBack, backLabel }) {
 }
 
 const STEPS = 6;
-function Food({ data, set, note }) {
+function Food({ data, set, note, address }) {
   const [query, setQuery] = useState('');
   const [run, setRun] = useState(null); // { dish, step }
   const [open, setOpen] = useState(null);
@@ -250,7 +256,7 @@ function Food({ data, set, note }) {
           <span key={p} className="bp-pill is-static"><Logo store={p} size={18} />{STORES[p].name}<i className={`bp-dot${data.connected[p] ? '' : ' is-off'}`} /></span>
         ))}
       </div>
-      <small>Deliver to Home</small>
+      <div className="bp-row"><small className="bp-grow">Deliver to {address}</small><Sample /></div>
       <form className="bp-search is-boxed" onSubmit={(e) => { e.preventDefault(); search(query); }}>
         <button type="submit" className="bp-icon" aria-label="Search food"><Icon name="search" /></button>
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="What do you want to eat?" aria-label="Search a dish" enterKeyHint="search" />
@@ -425,7 +431,7 @@ export default function BasketProofApp({ registerBack }) {
               </button>
             ))}
           </div>
-          <h3>Shop by category</h3>
+          <div className="bp-row"><h3 className="bp-grow">Shop by category</h3><Sample /></div>
           <div className="bp-cats">
             {CATEGORIES.map((c) => (
               <button type="button" key={c.id} onClick={() => search(c.label, c.id)}>
@@ -447,7 +453,7 @@ export default function BasketProofApp({ registerBack }) {
               </div>
             </>
           )}
-          <small className="bp-sample">Sample data. Prices and fees are made up.</small>
+          <small className="bp-sample">Prices and fees are made up.</small>
         </div>
       </>
     );
@@ -480,8 +486,8 @@ export default function BasketProofApp({ registerBack }) {
                   <small>{p.size}</small>
                   <b>{p.name}</b>
                 </button>
-                <div className="bp-row">
-                  <span className="bp-grow"><b className="bp-big">{moneyShort(price)}</b>{p.mrp > price && <s>{moneyShort(p.mrp)}</s>}</span>
+                <div className="bp-buy">
+                  <span className="bp-row"><b className="bp-big">{moneyShort(price)}</b>{p.mrp > price && <s>{moneyShort(p.mrp)}</s>}</span>
                   <Stepper qty={qtyOf(p.id)} label={`${p.name} ${p.size}`} onChange={(n) => setQty(p.id, n)} />
                 </div>
                 <small className="bp-row bp-nowrap">cheapest at <Logo store={cheapest} size={14} />{at.length > 1 && `+${at.length - 1} store${at.length > 2 ? 's' : ''}`}</small>
@@ -541,7 +547,7 @@ export default function BasketProofApp({ registerBack }) {
         key={view.run}
         items={view.items}
         stores={stores}
-        backLabel={view.from === 'basket' ? 'Back to basket' : 'Back to lists'}
+        backLabel={`Back to ${view.from}`}
         onBack={back}
         onOpenAdd={(quotes) => setDialog({ type: 'open', quotes })}
         onSave={() => setDialog({ type: 'save', items: view.items, name: '' })}
@@ -602,12 +608,12 @@ export default function BasketProofApp({ registerBack }) {
         </div>
         <div className="bp-sticky bp-two">
           <button type="button" className="bp-outline" disabled={!view.items.length} onClick={() => addAll(view.items)}>Add all to basket</button>
-          <button type="button" className="bp-primary" disabled={!view.items.length} onClick={() => runCompare(view.items, 'lists')}>Compare</button>
+          <button type="button" className="bp-primary" disabled={!view.items.length} onClick={() => runCompare(view.items, 'list')}>Compare</button>
         </div>
       </>
     );
   } else if (view.name === 'food') {
-    screen = <Food data={data} set={set} note={note} />;
+    screen = <Food data={data} set={set} note={note} address={addressName} />;
   } else if (view.name === 'profile') {
     screen = (
       <div className="bp-scroll">
@@ -724,7 +730,7 @@ export default function BasketProofApp({ registerBack }) {
           if (isNew) openDetail(list);
           else note(`Saved "${list.name}" to Lists`);
         }}>
-          <label className="bp-field"><span>List name</span><input value={dialog.title || ''} maxLength={40} placeholder="e.g. Weekly groceries" onChange={(e) => setDialog({ ...dialog, title: e.target.value })} /></label>
+          <label className="bp-field"><span>List name</span><input value={dialog.title || ''} maxLength={40} placeholder="e.g. Sunday restock" onChange={(e) => setDialog({ ...dialog, title: e.target.value })} /></label>
           <button type="submit" className="bp-primary">{isNew ? 'Create' : 'Save list'}</button>
         </form>
       </Dialog>

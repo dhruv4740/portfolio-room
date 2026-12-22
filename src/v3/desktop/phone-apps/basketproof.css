@@ -55,8 +55,9 @@ position:relative;width:100%;height:100%;display:flex;flex-direction:column;over
 .basketproof-app-root .bp-add{border:1px solid var(--primary);border-radius:10px;color:var(--primary);font-weight:800;flex-shrink:0}
 .basketproof-app-root button.bp-add{width:76px;text-align:center}
 .basketproof-app-root .bp-step{display:inline-flex;align-items:center;background:var(--primary);color:var(--on);border-radius:10px;flex-shrink:0}
-.basketproof-app-root .bp-step button{width:36px;font-size:18px;font-weight:700;text-align:center}
-.basketproof-app-root .bp-product .bp-step button{width:32px}
+.basketproof-app-root .bp-step button{width:44px;font-size:18px;font-weight:700;text-align:center}
+.basketproof-app-root .bp-buy{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+.basketproof-app-root .bp-tag{font-size:11px;border:1px solid var(--edge);border-radius:8px;padding:1px 6px;white-space:nowrap}
 .basketproof-app-root .bp-step b{min-width:18px;text-align:center}
 .basketproof-app-root .bp-big{font-size:16px;font-weight:800;display:block}
 .basketproof-app-root .bp-cartbar{display:flex;align-items:center;gap:12px;margin:8px 12px;padding:10px 16px;border-radius:16px;background:var(--primary);color:var(--on);box-shadow:0 6px 16px rgba(0,0,0,.3);flex-shrink:0}

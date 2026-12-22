@@ -57,7 +57,7 @@ export const SEED_BASKET = [
   { id: 'atta5', qty: 1 }, { id: 'oil', qty: 1 }, { id: 'paneer', qty: 1 },
 ];
 export const SEED_LISTS = [
-  { key: 'l1', name: 'Weekly groceries', items: SEED_BASKET },
+  { key: 'l1', name: 'Kitchen restock', items: SEED_BASKET },
   { key: 'l2', name: 'Movie night', items: [{ id: 'chips', qty: 3 }, { id: 'cola', qty: 2 }, { id: 'biscuit', qty: 1 }] },
   { key: 'l3', name: 'Just milk', items: [{ id: 'milk1', qty: 1 }] },
 ];
@@ -149,30 +149,30 @@ const F = (restaurant, provider, line, item, discount, coupon, delivery, platfor
   };
 };
 export const DISHES = {
-  biryani: [
-    F('Biryani Courtyard', 'zomato', '1x Chicken biryani', 289, 9000, 'SAMPLE90', 25, 6, 32),
-    F('Dum House', 'swiggy', '1x Chicken dum biryani', 269, 4000, 'DEMO40', 30, 7, 28),
-    F('Rice & Spice Kitchen', 'swiggy', '1x Hyderabadi biryani', 320, 6000, 'DEMO60', 0, 7, 35),
-    F('Corner Handi', 'zomato', '1x Chicken biryani', 299, 0, null, 35, 6, 40),
+  'veg thali': [
+    F('Tiffin Courtyard', 'zomato', '1x Veg thali', 249, 9000, 'SAMPLE90', 25, 6, 32),
+    F('Home Plate Co', 'swiggy', '1x Special veg thali', 229, 4000, 'DEMO40', 30, 7, 28),
+    F('Rice & Spice Kitchen', 'swiggy', '1x Deluxe thali', 280, 6000, 'DEMO60', 0, 7, 35),
+    F('Corner Handi', 'zomato', '1x Veg thali', 259, 0, null, 35, 6, 40),
   ],
-  pizza: [
-    F('Stone Oven Co', 'swiggy', '1x Margherita pizza', 249, 10000, 'DEMO100', 29, 7, 30),
-    F('Slice Lane', 'zomato', '1x Farmhouse pizza', 329, 12000, 'SAMPLE120', 20, 6, 34),
-    F('Crust Theory', 'zomato', '1x Paneer pizza', 299, 5000, 'SAMPLE50', 30, 6, 27),
-    F('Pizza Junction', 'swiggy', '1x Veggie pizza', 279, 0, null, 35, 7, 38),
+  'masala dosa': [
+    F('Griddle House', 'swiggy', '2x Masala dosa', 210, 8000, 'DEMO80', 29, 7, 30),
+    F('Tawa Lane', 'zomato', '2x Butter masala dosa', 260, 10000, 'SAMPLE100', 20, 6, 34),
+    F('Batter Theory', 'zomato', '2x Paper masala dosa', 240, 5000, 'SAMPLE50', 30, 6, 27),
+    F('Filter Junction', 'swiggy', '2x Rava masala dosa', 230, 0, null, 35, 7, 38),
   ],
-  'paneer roll': [
-    F('Roll Stop', 'swiggy', '2x Paneer roll', 220, 8000, 'DEMO80', 25, 7, 24),
-    F('Kathi Corner', 'zomato', '2x Paneer tikka roll', 240, 6000, 'SAMPLE60', 20, 6, 29),
-    F('Wrap Yard', 'swiggy', '2x Paneer wrap', 260, 0, null, 30, 7, 33),
+  momos: [
+    F('Steam Stop', 'swiggy', '2x Veg momos', 220, 8000, 'DEMO80', 25, 7, 24),
+    F('Dumpling Corner', 'zomato', '2x Paneer momos', 240, 6000, 'SAMPLE60', 20, 6, 29),
+    F('Basket Yard', 'swiggy', '2x Fried momos', 260, 0, null, 30, 7, 33),
   ],
-  burger: [
-    F('Bun Workshop', 'zomato', '1x Veg burger meal', 199, 6000, 'SAMPLE60', 25, 6, 26),
-    F('Patty Point', 'swiggy', '1x Crispy burger meal', 219, 5000, 'DEMO50', 29, 7, 31),
-    F('Grill Street', 'swiggy', '1x Paneer burger meal', 249, 0, null, 30, 7, 36),
+  'fried rice': [
+    F('Wok Workshop', 'zomato', '1x Veg fried rice', 189, 6000, 'SAMPLE60', 25, 6, 26),
+    F('Ladle Point', 'swiggy', '1x Schezwan fried rice', 209, 5000, 'DEMO50', 29, 7, 31),
+    F('Flame Street', 'swiggy', '1x Paneer fried rice', 239, 0, null, 30, 7, 36),
   ],
 };
-export const DISH_CHIPS = ['Chicken biryani', 'Pizza', 'Paneer roll', 'Burger'];
+export const DISH_CHIPS = ['Veg thali', 'Masala dosa', 'Momos', 'Fried rice'];
 export function findDish(query) {
   const q = query.trim().toLowerCase();
   if (q.length < 3) return null;
