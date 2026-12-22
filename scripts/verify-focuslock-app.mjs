@@ -31,26 +31,17 @@ await page.addInitScript(() => {
   window.__phoneTimeScale = 20;
 });
 
+// The phone demo on the work page: open any phone project, then press Home.
+async function openPhone() {
+  await page.locator('#p-blackout').getByRole('button', { name: 'Try it' }).first().click();
+  await page.locator('.phone-screen [data-testid="blackout-app"]').waitFor();
+  await page.getByRole('button', { name: 'Phone home', exact: true }).click();
+  await page.waitForTimeout(600);
+}
 console.log('[harness] navigating to', BASE);
-await page.goto(`${BASE}/#/`);
-await page.locator('[data-testid="room-overview"]').waitFor();
-await page.locator('[data-launchpad-action="explore-room"]').click();
-await page.waitForTimeout(1800);
-// The arrival collapses the Objects menu; expand it before using its buttons.
-const objectsToggle = page.locator('.seat-exit-toggle');
-if (await objectsToggle.getAttribute('aria-expanded') === 'false') await objectsToggle.click();
-
-const phoneState = (s) =>
-  page.waitForFunction(
-    (s) => document.querySelector('.workspace-stage')?.dataset.phoneState === s,
-    s,
-    { polling: 100 }
-  );
-
-// Zoom into phone
-await page.getByRole('button', { name: 'PHONE', exact: true }).click();
-await phoneState('zoomed');
-console.log('PASS phone zoomed and interactive');
+await page.goto(`${BASE}/`);
+await openPhone();
+console.log('PASS phone open on the work page');
 
 // Clear external requests recorded during initial 3D room asset / font load;
 // prompt asserts: "Assert 0 external network requests during phone interaction."
@@ -83,19 +74,13 @@ async function shootFriction(name) {
   console.log(`[harness] saved phone-friction-${name}.png`);
 }
 
-// 2. Test Dashboard Tab on clean state (assert no task rows and minutes value is 0)
+// 2. Home tab: seeded sample data, nothing reads 0
 assert.ok(await flRoot.locator('[data-screen="dashboard"]').isVisible(), 'Dashboard tab missing');
-
-// Assert no task rows and empty text shown
-const initialTaskRows = await flRoot.locator('.fl-todo-row').count();
-assert.equal(initialTaskRows, 0, `Expected 0 task rows after fresh localStorage.clear(), found ${initialTaskRows}`);
-const emptyTaskMsg = await flRoot.locator('.fl-todo-empty').innerText();
-assert.equal(emptyTaskMsg, 'No pending tasks. You are all set!');
-
-// Assert minutes value is 0
-const minutesVal = await flRoot.locator('.fl-minutes-val').innerText();
-assert.equal(minutesVal, '0', `Expected minutes value 0 on fresh state, got ${minutesVal}`);
-console.log('PASS Dashboard: 0 initial task rows and minutes value is 0');
+assert.equal(await flRoot.locator('.fl-todo-row').count(), 2, 'Expected 2 sample tasks');
+assert.ok(Number(await flRoot.locator('.fl-minutes-val').innerText()) > 0, 'Sample minutes should not be 0');
+assert.equal(await flRoot.locator('.fl-chart-row').count(), 7, 'Expected 7 chart rows');
+assert.ok(await flRoot.getByRole('button', { name: 'Try opening Instagram' }).isVisible(), 'Core loop button missing');
+console.log('PASS Home: sample usage, tasks, week chart and Try button');
 
 // Test focus duration input (matching editFocusDuration from activity_main.xml)
 const durationInput = flRoot.locator('#fl-focus-duration');
@@ -116,13 +101,28 @@ console.log('PASS Dashboard: task added to session checklist');
 await shootScreen('dashboard');
 
 // 3. Test Block List / Apps Tab
-await flRoot.locator('.fl-nav-item[data-tab="blocklist"]').click();
-assert.ok(await flRoot.locator('[data-screen="blocklist"]').isVisible(), 'Block list screen missing');
+await flRoot.locator('.fl-nav-item[data-tab="rules"]').click();
+assert.ok(await flRoot.locator('[data-screen="rules"]').isVisible(), 'Block list screen missing');
 await shootScreen('blocklist');
 
 // Change daily limit
 const dailyLimitInput = flRoot.locator('#fl-daily-limit');
+await dailyLimitInput.fill('45');
+await flRoot.getByRole('button', { name: 'Save Policy' }).click();
+// A weaker limit waits for the partner.
+await flRoot.locator('.fl-nav-item[data-tab="settings"]').click();
+assert.ok(await flRoot.getByTestId('fl-paired').isVisible(), 'PC pairing missing');
+await flRoot.getByLabel('Accountability partner').selectOption({ index: 1 });
+await flRoot.locator('.fl-nav-item[data-tab="rules"]').click();
+await dailyLimitInput.fill('90');
+await flRoot.getByRole('button', { name: 'Save Policy' }).click();
+assert.ok(await flRoot.getByTestId('fl-pending').isVisible(), 'Raising the limit should be pending');
+await flRoot.getByRole('button', { name: 'Simulate partner approving' }).click();
+assert.equal(await dailyLimitInput.inputValue(), '90');
 await dailyLimitInput.fill('75');
+await flRoot.getByRole('button', { name: 'Save Policy' }).click();
+assert.equal(await flRoot.locator('[data-budget]').count(), 3, 'Shared budgets missing');
+console.log('PASS Rules: tighten at once, loosen waits for the partner, shared budgets');
 
 // Toggle Instagram blocking OFF
 const igItem = flRoot.locator('.fl-app-item[data-package="com.instagram.android"]');
@@ -134,8 +134,8 @@ assert.ok(await igSwitch.evaluate((el) => !el.classList.contains('is-on')), 'Ins
 console.log('PASS Block list: Instagram blocking toggled OFF');
 
 // 4. Test Modes & Surfaces Tab
-await flRoot.locator('.fl-nav-item[data-tab="modes"]').click();
-assert.ok(await flRoot.locator('[data-screen="modes"]').isVisible(), 'Modes screen missing');
+await flRoot.locator('.fl-nav-item[data-tab="rules"]').click();
+assert.ok(await flRoot.locator('[data-screen="rules"]').isVisible(), 'Modes screen missing');
 await shootScreen('modes');
 
 // Change Reels mode to "One at a time"
@@ -149,12 +149,11 @@ assert.ok(await flRoot.locator('.fl-banner').isVisible(), 'Save banner not shown
 console.log('PASS Modes: Reels mode updated and saved');
 
 // 5. Test Stats Tab
-await flRoot.locator('.fl-nav-item[data-tab="stats"]').click();
-assert.ok(await flRoot.locator('[data-screen="stats"]').isVisible(), 'Stats screen missing');
-const chartRows = await flRoot.locator('.fl-chart-row').count();
-assert.equal(chartRows, 7, `Expected 7 chart rows, found ${chartRows}`);
+await flRoot.locator('.fl-nav-item[data-tab="insights"]').click();
+assert.ok(await flRoot.locator('[data-screen="insights"]').isVisible(), 'Stats screen missing');
+assert.ok(await flRoot.locator('.fl-heat').isVisible(), 'Heatmap missing');
 await shootScreen('stats');
-console.log('PASS Stats: 7-day usage chart and session history verified');
+console.log('PASS Insights: heatmap and week summary');
 
 // 6. Test Settings Tab
 await flRoot.locator('.fl-nav-item[data-tab="settings"]').click();
@@ -184,11 +183,7 @@ console.log('PASS localStorage persistence verified before reload');
 
 // Reload and remount
 await page.reload();
-await page.locator('[data-testid="room-overview"]').waitFor();
-await page.locator('[data-launchpad-action="explore-room"]').click();
-await page.waitForTimeout(1800);
-await page.getByRole('button', { name: 'PHONE', exact: true }).click();
-await phoneState('zoomed');
+await openPhone();
 externalRequests.length = 0;
 
 // Open FocusLock after reload and verify state remains
@@ -199,7 +194,7 @@ assert.ok(await hardBtnAfterReload.evaluate((el) => el.classList.contains('is-se
 console.log('PASS state correctly restored after page reload');
 
 // Reset FocusLock policy to defaults so all friction barriers are enabled
-await flRoot.locator('.fl-btn-danger').filter({ hasText: 'Reset Policy to Default' }).click();
+await flRoot.locator('.fl-btn-danger').filter({ hasText: 'Reset demo' }).click();
 await page.waitForTimeout(200);
 await flRoot.locator('.fl-back').click();
 console.log('PASS reset policy to defaults and returned to phone home');
@@ -240,9 +235,9 @@ await assert.ok(await shakeStep.isVisible(), 'Shake step should be visible');
 
 // Assert exact Line 1 and Line 2 copy
 const line1 = await shakeStep.locator('.fl-shake-line1').innerText();
-assert.equal(line1.trim(), 'Shake your phone to continue');
+assert.equal(line1.trim(), 'Shake your phone vigorously to build willpower!');
 const line2 = await shakeStep.locator('.fl-shake-line2').innerText();
-assert.equal(line2.trim(), 'On the real phone you physically shake it. Here, move your mouse left and right quickly.');
+assert.equal(line2.trim(), 'On the real phone you shake it. Here, drag or move the mouse left and right quickly.');
 console.log('PASS friction step: shake challenge copy verified');
 
 // Assert rocking phone element has running CSS animation (getAnimations().length > 0)
@@ -289,7 +284,7 @@ await page.waitForFunction(() => document.querySelector('.phone-screen')?.datase
 await assert.ok(await statsStep.isVisible(), 'Stats step should be visible');
 await shootFriction('stats');
 const durationTxt = await phoneScreen.locator('.txt-stats-duration').innerText();
-assert.equal(durationTxt, '0 min', 'Stats duration should display 0 min');
+assert.match(durationTxt, /^[1-9]\d* min$/, 'Stats step should show the sample minutes');
 await phoneScreen.locator('.btn-stats-next').click();
 console.log('PASS friction step: stats and checklist reviewed');
 
@@ -386,7 +381,7 @@ console.log('PASS all friction barriers off lands directly on decision screen');
 
 // 12. Test Real setting lock overlay path: toggle "Hard block after limit"
 await phoneScreen.locator('.ps-app-focuslock').click();
-await flRoot.locator('.fl-nav-item[data-tab="blocklist"]').click();
+await flRoot.locator('.fl-nav-item[data-tab="rules"]').click();
 const hardBlockRow = flRoot.locator('.fl-toggle-row').filter({ hasText: 'Hard block after limit' });
 await hardBlockRow.locator('.fl-switch').click();
 await flRoot.locator('.fl-back').click();

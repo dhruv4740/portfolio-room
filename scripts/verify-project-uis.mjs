@@ -79,17 +79,15 @@ function attachPageListeners(p) {
     // Citation: focuslock/app/src/main/res/values/strings.xml:12
     const appTitle = await flRoot.locator('.fl-app-title').innerText();
     assert.equal(appTitle, 'FocusLock', 'FocusLock title mismatch');
-    // Citation: focuslock/app/src/main/res/values/strings.xml:24
-    const emptyMsg = await flRoot.locator('.fl-todo-empty').innerText();
-    assert.equal(emptyMsg, 'No pending tasks. You are all set!', 'Empty tasks string mismatch');
+    assert.ok(Number(await flRoot.locator('.fl-minutes-val').innerText()) > 0, 'Sample minutes should not be 0');
     await phoneScreen.screenshot({ path: 'scripts/shots/ui-phone-focuslock-dashboard.png' });
     console.log('PASS [phone:focuslock] Screen 1 (Dashboard) verified & saved');
 
     // Screen 2: Block list Tab
     // Citation: focuslock/app/src/main/res/values/strings.xml:58
-    await flRoot.locator('.fl-nav-item[data-tab="blocklist"]').click();
+    await flRoot.locator('.fl-nav-item[data-tab="rules"]').click();
     await page.waitForTimeout(300);
-    assert.ok(await flRoot.locator('[data-screen="blocklist"]').isVisible(), 'Block list screen missing');
+    assert.ok(await flRoot.locator('[data-screen="rules"]').isVisible(), 'Block list screen missing');
     // Citation: focuslock/app/src/main/res/values/strings.xml:62
     const igItem = flRoot.locator('.fl-app-item[data-package="com.instagram.android"]');
     assert.ok(await igItem.isVisible(), 'Instagram package missing from target apps');

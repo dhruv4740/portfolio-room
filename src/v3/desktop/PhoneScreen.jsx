@@ -25,6 +25,7 @@ import ExpenseApp from './phone-apps/ExpenseApp.jsx';
 import BasketProofApp from './phone-apps/BasketProofApp.jsx';
 import ContactApp from './phone-apps/ContactApp.jsx';
 import BlackoutApp from './phone-apps/BlackoutApp.jsx';
+import { HOURS, PARTNER, PRESETS, SEED, usageToday } from './phone-apps/focusLockData.js';
 
 import { PHONE_SCREEN, PHONE_STAGE, PHONE_HOME_APPS } from './phoneScreenSize.js';
 export { PHONE_SCREEN, PHONE_STAGE };
@@ -44,7 +45,7 @@ const WALKTHROUGH = {
   focuslock: {
     title: 'FocusLock',
     body: 'A screen-time enforcer: this Android app and a Windows agent share one daily limit, kept in sync through Firestore.',
-    steps: ['Settings → Friction & blockers picks the steps that stand in front of Instagram.', 'Apps sets the daily limit and the blocked apps.', 'Go home and open Instagram to try them.'],
+    steps: ['Tap Try opening Instagram to meet the friction steps.', 'Rules sets limits, reels and shared budgets. Settings picks the steps.', 'Pick a partner in Settings, then raise the limit in Rules.'],
   },
   friction: {
     title: 'FocusLock friction',
@@ -136,7 +137,6 @@ function getDefaultFocusLockState() {
     focusDuration: 25,
     focusActive: false,
     focusEndsAt: null,
-    dailyLimitMinutes: 0,
     extensionMinutes: 15,
     dailyExtensionLimit: 1,
     hardBlockAfterLimit: false,
@@ -166,8 +166,7 @@ function getDefaultFocusLockState() {
       deviceAdmin: true,
       mathDifficulty: 'easy',
     },
-    todos: [],
-    syncCode: 'user_default',
+    ...SEED,
   };
 }
 
@@ -177,6 +176,12 @@ function loadSavedState() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
+      // Visits saved before the sample data had no limit and no tasks.
+      if (!parsed.seedVersion) {
+        if (!parsed.dailyLimitMinutes) delete parsed.dailyLimitMinutes;
+        if (!parsed.todos?.length) delete parsed.todos;
+        delete parsed.syncCode;
+      }
       return {
         ...defaults,
         ...parsed,
@@ -710,9 +715,44 @@ const PhoneScreen = forwardRef(function PhoneScreen({
     return () => clearTimeout(timer);
   }, [toast, interactive]);
 
+  const [limitDraft, setLimitDraft] = useState(null);
+
   function triggerSavedBanner(msg = '✓ Policy saved') {
     setSavedBanner(msg);
     setTimeout(() => setSavedBanner(''), 2000);
+  }
+
+  const usage = usageToday();
+  const opensToday = usage.opens + opens;
+  const minutesLeft = Math.max(0, flState.dailyLimitMinutes - usage.phone - usage.pc);
+  const toggleRow = (label, on, onClick, name) => (
+    <div className="fl-toggle-row">
+      <span>{label}</span>
+      <button type="button" className={`fl-switch ${on ? 'is-on' : ''}`} onClick={onClick} aria-label={name || `Toggle ${label}`} aria-pressed={on}>
+        <span className="fl-switch-thumb" />
+      </button>
+    </div>
+  );
+  // As in the app: stricter applies at once, weaker waits for the delay or the partner.
+  function saveLimit(value, extra = {}) {
+    const current = flState.dailyLimitMinutes;
+    const weaker = current > 0 && (value === 0 || value > current);
+    setLimitDraft(null);
+    if (weaker) {
+      updateFlState({ ...extra, pending: { limit: value, partner: flState.partner, at: Date.now() + flState.loosenDelayHours * 3600000 } });
+      triggerSavedBanner(flState.partner ? '✓ Sent to your partner' : '✓ Saved. Applies after the delay');
+    } else {
+      updateFlState({ ...extra, dailyLimitMinutes: value, pending: null });
+      triggerSavedBanner('✓ Policy saved');
+    }
+  }
+  function applyPreset(name) {
+    const preset = PRESETS[name];
+    const friction = { ...flState.friction };
+    for (const key of PRESETS.Strict.steps) friction[key] = preset.steps.includes(key);
+    saveLimit(preset.limit || flState.dailyLimitMinutes, {
+      preset: name, friction, hardBlockAfterLimit: preset.hardBlockAfterLimit, reelsMode: preset.mode, shortsMode: preset.mode,
+    });
   }
 
   const remaining = Math.max(0, BLOCK_SECONDS - Math.floor((now - blockStart) / 1000));
@@ -874,10 +914,10 @@ const PhoneScreen = forwardRef(function PhoneScreen({
       {app === 'locked' && (
         <div className="ps-lock">
           <span className="ps-pill">Locked</span>
-          <h2 className="ps-title">FocusLock paused {TARGET}</h2>
+          <h2 className="ps-title">FocusLock paused Instagram</h2>
           <div className="ps-card">
             <span className="ps-caption">TODAY&apos;S USAGE</span>
-            <span className="ps-stats">{statsReady ? `${opens} opens • 0 min spent today` : "Loading today's stats..."}</span>
+            <span className="ps-stats">{statsReady ? `${opensToday} opens • ${usage.phone} min spent today` : "Loading today's stats..."}</span>
           </div>
           <div className="ps-card ps-quote-card"><p className="ps-quote">&quot;{quote}&quot;</p></div>
           {math && (
@@ -917,7 +957,8 @@ const PhoneScreen = forwardRef(function PhoneScreen({
           {/* Header App Bar */}
           <div className="fl-appbar">
             <button type="button" className="fl-back" onClick={() => goHome()} aria-label="Back to phone home">
-              ◀ Home
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7M6 10v10h12V10" /></svg>
+              Home
             </button>
             <div className="fl-header-info">
               <h1 className="fl-app-title">FocusLock</h1>
@@ -934,67 +975,36 @@ const PhoneScreen = forwardRef(function PhoneScreen({
           )}
 
           {/* Scrollable Screen Content */}
-          <div className="fl-content">
-            {/* TAB 1: DASHBOARD */}
+          <div className="fl-content" key={flTab}>
             {flTab === 'dashboard' && (
               <div className="fl-screen" data-screen="dashboard">
-                {/* Protection Status Card */}
+                <button type="button" className="fl-btn fl-btn-primary fl-try" onClick={handleOpenInstagram}>
+                  Try opening Instagram
+                </button>
+
                 <div className="fl-card">
-                  <div className="fl-card-header">
-                    <span className="fl-card-title">PROTECTION &amp; PERMISSIONS</span>
-                    <button
-                      type="button"
-                      className={`fl-switch ${flState.protectionActive ? 'is-on' : ''}`}
-                      onClick={() => updateFlState({ protectionActive: !flState.protectionActive })}
-                      aria-label="Toggle Protection"
-                    >
-                      <span className="fl-switch-thumb" />
-                    </button>
+                  <span className="fl-card-title">TODAY'S SCREEN TIME</span>
+                  <div className="fl-usage-metric">
+                    <span className="fl-usage-val"><strong className="fl-minutes-val">{usage.phone}</strong> min used</span>
+                    <div className="fl-bar"><i style={{ width: `${Math.min(100, flState.dailyLimitMinutes ? ((usage.phone + usage.pc) / flState.dailyLimitMinutes) * 100 : 0)}%` }} /></div>
                   </div>
-                  <p className="fl-status-text">
-                    {flState.protectionActive
-                      ? '🛡️ FocusLock Active protection enabled.'
-                      : '⚠️ Protection degraded. Grant missing permissions.'}
-                  </p>
-                  <div className="fl-badge-grid">
-                    <span className="fl-badge">Usage access: ✅ ACTIVE</span>
-                    <span className="fl-badge">Accessibility: ✅ ACTIVE</span>
-                    <span className="fl-badge">Overlay draw: ✅ ACTIVE</span>
-                    <span className="fl-badge">Notifications: ✅ ACTIVE</span>
+                  <p className="fl-opens-stat">{opensToday} opens today · {flState.dailyLimitMinutes ? `${minutesLeft} min left of ${flState.dailyLimitMinutes}, counting ${usage.pc} min on your PC` : 'no daily limit'}</p>
+                  <span className="fl-subhead">WEEKLY USAGE</span>
+                  <div className="fl-chart">
+                    {usage.week.map((d) => (
+                      <div key={d.day} className="fl-chart-row">
+                        <span className="fl-chart-day">{d.day}</span>
+                        <div className="fl-chart-track"><div className="fl-chart-fill" style={{ width: `${(d.mins / 90) * 100}%` }} /></div>
+                        <span className="fl-chart-val">{d.mins}m</span>
+                      </div>
+                    ))}
                   </div>
+                  <span className="fl-subhead">TODAY BY APP</span>
+                  {usage.apps.map((a) => <div className="fl-kv" key={a.name}><span>{a.name}</span><b>{a.phone} min</b></div>)}
+                  <p className="fl-sample">Sample data. A browser cannot read your app usage.</p>
                 </div>
 
-                {/* Focus Session Control Card */}
                 <div className="fl-card">
-                  <span className="fl-card-title">FOCUS SESSION CONTROL</span>
-                  <p className="fl-session-status">
-                    {flState.focusActive
-                      ? `Focus session active until ${flState.focusEndsAt || '15:45'}`
-                      : 'Focus session inactive'}
-                  </p>
-                  <div className="fl-duration-row">
-                    <label htmlFor="fl-focus-duration" className="fl-duration-label">Duration (min):</label>
-                    <input
-                      id="fl-focus-duration"
-                      type="number"
-                      className="fl-input-number fl-duration-input"
-                      value={flState.focusDuration}
-                      onChange={(e) => updateFlState({ focusDuration: Math.max(1, Number(e.target.value) || 25) })}
-                      aria-label="Focus duration in minutes"
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    className={`fl-btn ${flState.focusActive ? 'fl-btn-danger' : 'fl-btn-primary'}`}
-                    onClick={() => {
-                      const active = !flState.focusActive;
-                      const endsAt = active ? new Date(Date.now() + flState.focusDuration * 60000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : null;
-                      updateFlState({ focusActive: active, focusEndsAt: endsAt });
-                    }}
-                  >
-                    {flState.focusActive ? 'Stop' : 'Start Focus'}
-                  </button>
-
                   {/* Task Checklist inside Focus Session */}
                   <div className="fl-todo-section">
                     <span className="fl-subhead">PENDING TASK LIST</span>
@@ -1046,7 +1056,7 @@ const PhoneScreen = forwardRef(function PhoneScreen({
                                 updateFlState({ todos: flState.todos.filter((t) => t.id !== todo.id) });
                               }}
                             >
-                              ✕
+                              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
                             </button>
                           </div>
                         ))
@@ -1054,33 +1064,124 @@ const PhoneScreen = forwardRef(function PhoneScreen({
                     </div>
                   </div>
                 </div>
-
-                {/* Today's Usage Stats Card */}
+                {/* Focus Session Control Card */}
                 <div className="fl-card">
-                  <span className="fl-card-title">TODAY&apos;S USAGE</span>
-                  <div className="fl-usage-metric">
-                    <span className="fl-usage-val"><strong className="fl-minutes-val">0</strong> min used</span>
+                  <span className="fl-card-title">FOCUS SESSION CONTROL</span>
+                  <p className="fl-session-status">
+                    {flState.focusActive
+                      ? `Focus session active until ${flState.focusEndsAt || '15:45'}`
+                      : 'Focus session inactive'}
+                  </p>
+                  <div className="fl-duration-row">
+                    <label htmlFor="fl-focus-duration" className="fl-duration-label">Duration (min):</label>
+                    <input
+                      id="fl-focus-duration"
+                      type="number"
+                      className="fl-input-number fl-duration-input"
+                      value={flState.focusDuration}
+                      onChange={(e) => updateFlState({ focusDuration: Math.max(1, Number(e.target.value) || 25) })}
+                      aria-label="Focus duration in minutes"
+                    />
                   </div>
-                  <p className="fl-opens-stat">{opens} opens today · 0 Reels · 0 Shorts</p>
+                  <button
+                    type="button"
+                    className={`fl-btn ${flState.focusActive ? 'fl-btn-danger' : 'fl-btn-primary'}`}
+                    onClick={() => {
+                      const active = !flState.focusActive;
+                      const endsAt = active ? new Date(Date.now() + flState.focusDuration * 60000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : null;
+                      updateFlState({ focusActive: active, focusEndsAt: endsAt });
+                    }}
+                  >
+                    {flState.focusActive ? 'Stop' : 'Start Focus'}
+                  </button>
                 </div>
               </div>
             )}
 
-            {/* TAB 2: BLOCK LIST */}
-            {flTab === 'blocklist' && (
-              <div className="fl-screen" data-screen="blocklist">
-                {/* Daily Limits Config */}
+            {flTab === 'rules' && (
+              <div className="fl-screen" data-screen="rules">
+                {flState.pending && (
+                  <div className="fl-card fl-pending" data-testid="fl-pending">
+                    <span className="fl-card-title">PENDING CHANGE</span>
+                    <p className="fl-card-desc">Daily limit {flState.dailyLimitMinutes} min to {flState.pending.limit ? `${flState.pending.limit} min` : 'no limit'}</p>
+                    <p className="fl-card-desc">
+                      {flState.pending.partner
+                        ? 'Waiting for your accountability partner to approve. No timer, their decision governs this change.'
+                        : `Takes effect in ${Math.max(1, Math.round((flState.pending.at - Date.now()) / 3600000))} h.`}
+                    </p>
+                    {flState.pending.partner && (
+                      <button type="button" className="fl-btn fl-btn-primary" onClick={() => { updateFlState({ dailyLimitMinutes: flState.pending.limit, pending: null }); triggerSavedBanner('✓ Partner approved'); }}>
+                        Simulate partner approving
+                      </button>
+                    )}
+                    <button type="button" className="fl-btn" onClick={() => updateFlState({ pending: null })}>Cancel, keep current limits</button>
+                  </div>
+                )}
+
+                <div className="fl-card">
+                  <span className="fl-card-title">MODES</span>
+                  <p className="fl-card-desc">One tap applies a whole profile: limits, reels and friction.</p>
+                  <div className="fl-mode-pills">
+                    {Object.keys(PRESETS).map((name) => (
+                      <button key={name} type="button" className={`fl-pill-btn ${flState.preset === name ? 'is-selected' : ''}`} aria-pressed={flState.preset === name} onClick={() => applyPreset(name)}>{name}</button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="fl-card">
+                  <span className="fl-card-title">REELS & SHORTS</span>
+                  <p className="fl-card-desc">Keep the app usable, just neutralize the doomscroll feed.</p>
+
+                  <div className="fl-mode-block">
+                    <span className="fl-subhead">Instagram Reels</span>
+                    <div className="fl-mode-pills">
+                      {['off', 'block', 'one_at_a_time'].map((mode) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          className={`fl-pill-btn ${flState.reelsMode === mode ? 'is-selected' : ''}`}
+                          onClick={() => updateFlState({ reelsMode: mode })}
+                        >
+                          {mode === 'off' ? 'Off' : mode === 'block' ? 'Block entirely' : 'One at a time'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="fl-mode-block">
+                    <span className="fl-subhead">YouTube Shorts</span>
+                    <div className="fl-mode-pills">
+                      {['off', 'block', 'one_at_a_time'].map((mode) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          className={`fl-pill-btn ${flState.shortsMode === mode ? 'is-selected' : ''}`}
+                          onClick={() => updateFlState({ shortsMode: mode })}
+                        >
+                          {mode === 'off' ? 'Off' : mode === 'block' ? 'Block entirely' : 'One at a time'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="fl-intercept-stat">
+                    Today: {usage.reels} Reels · {usage.shorts} Shorts
+                  </div>
+
+                  <button
+                    type="button"
+                    className="fl-btn fl-btn-primary"
+                    onClick={() => triggerSavedBanner('✓ Reels policy saved')}
+                  >
+                    Save Reels Policy
+                  </button>
+                </div>
+
                 <div className="fl-card">
                   <span className="fl-card-title">BLOCKING RULES</span>
                   <div className="fl-field-row">
                     <label htmlFor="fl-daily-limit">Daily limit (minutes)</label>
-                    <input
-                      id="fl-daily-limit"
-                      type="number"
-                      className="fl-input-number"
-                      value={flState.dailyLimitMinutes}
-                      onChange={(e) => updateFlState({ dailyLimitMinutes: Number(e.target.value) || 0 })}
-                    />
+                    <input id="fl-daily-limit" type="number" className="fl-input-number" value={limitDraft ?? flState.dailyLimitMinutes} onChange={(e) => setLimitDraft(e.target.value)} />
                   </div>
                   <div className="fl-field-row">
                     <label htmlFor="fl-ext-mins">Mins per extension</label>
@@ -1102,17 +1203,10 @@ const PhoneScreen = forwardRef(function PhoneScreen({
                       onChange={(e) => updateFlState({ dailyExtensionLimit: Number(e.target.value) || 2 })}
                     />
                   </div>
-                  <div className="fl-toggle-row">
-                    <span>Hard block after limit</span>
-                    <button
-                      type="button"
-                      className={`fl-switch ${flState.hardBlockAfterLimit ? 'is-on' : ''}`}
-                      onClick={() => updateFlState({ hardBlockAfterLimit: !flState.hardBlockAfterLimit })}
-                      aria-label="Toggle Hard block after limit"
-                    >
-                      <span className="fl-switch-thumb" />
-                    </button>
-                  </div>
+                  {toggleRow('Hard block after limit', flState.hardBlockAfterLimit, () => updateFlState({ hardBlockAfterLimit: !flState.hardBlockAfterLimit }))}
+                  <button type="button" className="fl-btn fl-btn-primary" onClick={() => saveLimit(Math.max(0, Number(limitDraft ?? flState.dailyLimitMinutes) || 0))}>
+                    Save Policy
+                  </button>
                 </div>
 
                 {/* Target Apps Selector */}
@@ -1182,145 +1276,77 @@ const PhoneScreen = forwardRef(function PhoneScreen({
                       </div>
                     ))}
                   </div>
-                  <button
-                    type="button"
-                    className="fl-btn fl-btn-primary"
-                    onClick={() => triggerSavedBanner('✓ Policy saved')}
-                  >
-                    Save Policy
-                  </button>
+                </div>
+                <div className="fl-card">
+                  <span className="fl-card-title">BUDGETS</span>
+                  <p className="fl-card-desc">Shared time budgets, counted across this phone and your PC.</p>
+                  {[
+                    ['social', 'Social', usage.apps[0].phone + usage.apps[2].phone, usage.apps[0].pc + usage.apps[2].pc],
+                    ['games', 'Games', 0, 12],
+                    ['cap', 'Overall phone cap', usage.phone, 0],
+                  ].map(([key, label, onPhone, onPc]) => (
+                    <div className="fl-budget" key={key} data-budget={key}>
+                      <div className="fl-field-row">
+                        <label htmlFor={`fl-budget-${key}`}>{label} (min)</label>
+                        <input id={`fl-budget-${key}`} type="number" className="fl-input-number" value={flState.budgets[key]} onChange={(e) => updateFlState({ budgets: { ...flState.budgets, [key]: Number(e.target.value) || 0 } })} />
+                      </div>
+                      <div className="fl-bar"><i style={{ width: `${Math.min(100, flState.budgets[key] ? ((onPhone + onPc) / flState.budgets[key]) * 100 : 0)}%` }} /></div>
+                      <p className="fl-opens-stat">{key === 'cap' ? `${onPhone} min used on this phone` : `Phone ${onPhone} min · PC ${onPc} min`}</p>
+                    </div>
+                  ))}
                 </div>
               </div>
             )}
 
-            {/* TAB 3: MODES & SURFACES */}
-            {flTab === 'modes' && (
-              <div className="fl-screen" data-screen="modes">
+            {flTab === 'insights' && (
+              <div className="fl-screen" data-screen="insights">
                 <div className="fl-card">
-                  <span className="fl-card-title">SHORT-FORM VIDEO CONTROL</span>
-                  <p className="fl-card-desc">Keep the app usable, just neutralize the doomscroll feed.</p>
-
-                  <div className="fl-mode-block">
-                    <span className="fl-subhead">Instagram Reels</span>
-                    <div className="fl-mode-pills">
-                      {['off', 'block', 'one_at_a_time'].map((mode) => (
-                        <button
-                          key={mode}
-                          type="button"
-                          className={`fl-pill-btn ${flState.reelsMode === mode ? 'is-selected' : ''}`}
-                          onClick={() => updateFlState({ reelsMode: mode })}
-                        >
-                          {mode === 'off' ? 'Off' : mode === 'block' ? 'Block entirely' : 'One at a time'}
-                        </button>
-                      ))}
-                    </div>
+                  <span className="fl-card-title">WHEN YOU USE TARGET APPS</span>
+                  <div className="fl-heat" role="img" aria-label="Use peaks between 9pm and 11pm">
+                    {HOURS.map((mins, h) => <i key={h} style={{ background: `rgba(99,102,241,${0.08 + mins / 30})` }} />)}
                   </div>
-
-                  <div className="fl-mode-block">
-                    <span className="fl-subhead">YouTube Shorts</span>
-                    <div className="fl-mode-pills">
-                      {['off', 'block', 'one_at_a_time'].map((mode) => (
-                        <button
-                          key={mode}
-                          type="button"
-                          className={`fl-pill-btn ${flState.shortsMode === mode ? 'is-selected' : ''}`}
-                          onClick={() => updateFlState({ shortsMode: mode })}
-                        >
-                          {mode === 'off' ? 'Off' : mode === 'block' ? 'Block entirely' : 'One at a time'}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="fl-intercept-stat">
-                    Today: 0 Reels · 0 Shorts
-                  </div>
-
-                  <button
-                    type="button"
-                    className="fl-btn fl-btn-primary"
-                    onClick={() => triggerSavedBanner('✓ Reels policy saved')}
-                  >
-                    Save Reels Policy
-                  </button>
+                  <div className="fl-heat-axis"><span>12am</span><span>12pm</span><span>11pm</span></div>
                 </div>
-
                 <div className="fl-card">
-                  <span className="fl-card-title">STRICT MODE (DEVICE ADMIN)</span>
-                  <p className="fl-card-desc">Prevents the uninstallation of FocusLock while blocking features are active.</p>
-                  <div className="fl-toggle-row">
-                    <span>Device Admin Protection</span>
+                  <span className="fl-card-title">THIS WEEK</span>
+                  <div className="fl-kv"><span>Total on this phone</span><b>{(usage.week.reduce((n, d) => n + d.mins, 0) / 60).toFixed(1)} h</b></div>
+                  <div className="fl-kv"><span>Worst hour</span><b>10pm</b></div>
+                  <div className="fl-kv"><span>Reels per unlock</span><b>{(usage.reels / Math.max(1, opensToday)).toFixed(1)}</b></div>
+                  <div className="fl-kv"><span>Best day</span><b>{usage.week.slice(0, 6).reduce((a, d) => (d.mins < a.mins ? d : a)).day}</b></div>
+                  <div className="fl-kv"><span>Worst day</span><b>{usage.week.slice(0, 6).reduce((a, d) => (d.mins > a.mins ? d : a)).day}</b></div>
+                  <p className="fl-sample">Sample data.</p>
+                </div>
+              </div>
+            )}
+
+            {flTab === 'settings' && (
+              <div className="fl-screen" data-screen="settings">
+                {/* Protection Status Card */}
+                <div className="fl-card">
+                  <div className="fl-card-header">
+                    <span className="fl-card-title">PROTECTION &amp; PERMISSIONS</span>
                     <button
                       type="button"
-                      className={`fl-switch ${flState.strictMode ? 'is-on' : ''}`}
-                      onClick={() => updateFlState({ strictMode: !flState.strictMode })}
-                      aria-label="Toggle Strict Mode"
+                      className={`fl-switch ${flState.protectionActive ? 'is-on' : ''}`}
+                      onClick={() => updateFlState({ protectionActive: !flState.protectionActive })}
+                      aria-label="Toggle Protection"
                     >
                       <span className="fl-switch-thumb" />
                     </button>
                   </div>
-                </div>
-              </div>
-            )}
-
-            {/* TAB 4: STATS & HISTORY */}
-            {flTab === 'stats' && (
-              <div className="fl-screen" data-screen="stats">
-                <div className="fl-card">
-                  <span className="fl-card-title">TODAY&apos;S METRICS</span>
-                  <div className="fl-metric-grid">
-                    <div className="fl-metric-box">
-                      <span className="fl-metric-num">0m</span>
-                      <span className="fl-metric-lbl">Time Spent</span>
-                    </div>
-                    <div className="fl-metric-box">
-                      <span className="fl-metric-num">0m</span>
-                      <span className="fl-metric-lbl">Remaining</span>
-                    </div>
-                    <div className="fl-metric-box">
-                      <span className="fl-metric-num">{opens}</span>
-                      <span className="fl-metric-lbl">Blocks Today</span>
-                    </div>
+                  <p className="fl-status-text">
+                    {flState.protectionActive
+                      ? 'FocusLock Active protection enabled.'
+                      : 'Protection is off. Start the monitor again.'}
+                  </p>
+                  <div className="fl-badge-grid">
+                    <span className="fl-badge">Usage access: ACTIVE</span>
+                    <span className="fl-badge">Accessibility: ACTIVE</span>
+                    <span className="fl-badge">Overlay draw: ACTIVE</span>
+                    <span className="fl-badge">Notifications: ACTIVE</span>
                   </div>
                 </div>
 
-                {/* Weekly Bar Chart */}
-                <div className="fl-card">
-                  <span className="fl-card-title">WEEKLY USAGE</span>
-                  <div className="fl-chart">
-                    {[
-                      { day: 'Sun', mins: 0 },
-                      { day: 'Mon', mins: 0 },
-                      { day: 'Tue', mins: 0 },
-                      { day: 'Wed', mins: 0 },
-                      { day: 'Thu', mins: 0 },
-                      { day: 'Fri', mins: 0 },
-                      { day: 'Sat', mins: 0 },
-                    ].map((d) => (
-                      <div key={d.day} className="fl-chart-row">
-                        <span className="fl-chart-day">{d.day}</span>
-                        <div className="fl-chart-track">
-                          <div className="fl-chart-fill" style={{ width: `${(d.mins / 60) * 100}%` }} />
-                        </div>
-                        <span className="fl-chart-val">{d.mins}m</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Recent Block Log */}
-                <div className="fl-card">
-                  <span className="fl-card-title">RECENT SESSIONS</span>
-                  <div className="fl-log-list">
-                    <p className="fl-todo-empty">No recent sessions</p>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* TAB 5: SETTINGS */}
-            {flTab === 'settings' && (
-              <div className="fl-screen" data-screen="settings">
                 <div className="fl-card">
                   <span className="fl-card-title">FRICTION &amp; BLOCKERS</span>
                   <p className="fl-card-desc">Barriers to bypass when opening social apps.</p>
@@ -1351,6 +1377,8 @@ const PhoneScreen = forwardRef(function PhoneScreen({
                     </div>
                   ))}
 
+                  {toggleRow('Strict Mode (Device Admin)', flState.strictMode, () => updateFlState({ strictMode: !flState.strictMode }), 'Toggle Strict Mode')}
+
                   <div className="fl-subhead" style={{ marginTop: 18 }}>Math Difficulty</div>
                   <div className="fl-mode-pills">
                     {['easy', 'medium', 'hard'].map((diff) => (
@@ -1370,40 +1398,45 @@ const PhoneScreen = forwardRef(function PhoneScreen({
                   </div>
                 </div>
 
-                {/* Cloud Sync Code */}
                 <div className="fl-card">
                   <span className="fl-card-title">SYNC CODE</span>
                   <p className="fl-card-desc">Use the same code on your phone and desktop to keep them in sync.</p>
                   <div className="fl-sync-row">
-                    <input
-                      type="text"
-                      className="fl-input"
-                      value={flState.syncCode}
-                      onChange={(e) => updateFlState({ syncCode: e.target.value })}
-                      aria-label="Sync Code"
-                    />
-                    <button
-                      type="button"
-                      className="fl-btn-small"
-                      onClick={() => triggerSavedBanner('✓ Sync code saved')}
-                    >
-                      Save
-                    </button>
+                    <input type="text" className="fl-input" value={flState.syncCode} onChange={(e) => updateFlState({ syncCode: e.target.value })} aria-label="Sync Code" />
+                    <button type="button" className="fl-btn-small" onClick={() => triggerSavedBanner('✓ Sync code saved')}>Save</button>
                   </div>
+                  {flState.syncCode === flState.pairedCode ? (
+                    <p className="fl-paired" data-testid="fl-paired">Paired with "Study PC" (Windows, sample). Limits, budgets and tasks are shared.</p>
+                  ) : (
+                    <>
+                      <p className="fl-card-desc">No PC on this code yet. Enter it in FocusLock on Windows.</p>
+                      <button type="button" className="fl-btn" onClick={() => updateFlState({ pairedCode: flState.syncCode })}>Simulate the PC joining</button>
+                    </>
+                  )}
                 </div>
 
-                {/* Reset to defaults */}
+                <div className="fl-card">
+                  <span className="fl-card-title">ACCOUNTABILITY PARTNER</span>
+                  <p className="fl-card-desc">A trusted friend who must approve requests to make your limits weaker. Without one, the {flState.loosenDelayHours} hour wait is used.</p>
+                  <select className="fl-input" aria-label="Accountability partner" value={flState.partner} onChange={(e) => updateFlState({ partner: e.target.value })}>
+                    <option value="">None</option>
+                    <option value={PARTNER}>{PARTNER}</option>
+                  </select>
+                </div>
+
                 <div className="fl-card">
                   <button
                     type="button"
                     className="fl-btn fl-btn-danger"
                     onClick={() => {
-                      const def = getDefaultFocusLockState();
-                      updateFlState(def);
-                      triggerSavedBanner('✓ Reset to defaults');
+                      updateFlState(getDefaultFocusLockState());
+                      setLimitDraft(null);
+                      setOpens(0);
+                      setFlTab('settings');
+                      triggerSavedBanner('✓ Reset to sample data');
                     }}
                   >
-                    Reset Policy to Default
+                    Reset demo
                   </button>
                 </div>
               </div>
@@ -1412,51 +1445,12 @@ const PhoneScreen = forwardRef(function PhoneScreen({
 
           {/* Bottom Navigation Bar */}
           <nav className="fl-nav" aria-label="FocusLock navigation">
-            <button
-              type="button"
-              className={`fl-nav-item ${flTab === 'dashboard' ? 'is-active' : ''}`}
-              data-tab="dashboard"
-              onClick={() => setFlTab('dashboard')}
-            >
-              <span className="fl-nav-icon">🛡️</span>
-              <span className="fl-nav-label">Dashboard</span>
-            </button>
-            <button
-              type="button"
-              className={`fl-nav-item ${flTab === 'blocklist' ? 'is-active' : ''}`}
-              data-tab="blocklist"
-              onClick={() => setFlTab('blocklist')}
-            >
-              <span className="fl-nav-icon">📱</span>
-              <span className="fl-nav-label">Apps</span>
-            </button>
-            <button
-              type="button"
-              className={`fl-nav-item ${flTab === 'modes' ? 'is-active' : ''}`}
-              data-tab="modes"
-              onClick={() => setFlTab('modes')}
-            >
-              <span className="fl-nav-icon">⚡</span>
-              <span className="fl-nav-label">Modes</span>
-            </button>
-            <button
-              type="button"
-              className={`fl-nav-item ${flTab === 'stats' ? 'is-active' : ''}`}
-              data-tab="stats"
-              onClick={() => setFlTab('stats')}
-            >
-              <span className="fl-nav-icon">📊</span>
-              <span className="fl-nav-label">Stats</span>
-            </button>
-            <button
-              type="button"
-              className={`fl-nav-item ${flTab === 'settings' ? 'is-active' : ''}`}
-              data-tab="settings"
-              onClick={() => setFlTab('settings')}
-            >
-              <span className="fl-nav-icon">⚙️</span>
-              <span className="fl-nav-label">Settings</span>
-            </button>
+            {[['dashboard', 'Home', 'M4 11l8-7 8 7M6 10v10h12V10'], ['rules', 'Rules', 'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z'], ['insights', 'Insights', 'M5 20v-7M12 20V5M19 20v-10'], ['settings', 'Settings', 'M4 7h10M18 7h2M4 17h2M10 17h10M14 5v4M8 15v4']].map(([id, label, d]) => (
+              <button key={id} type="button" className={`fl-nav-item ${flTab === id ? 'is-active' : ''}`} data-tab={id} aria-current={flTab === id ? 'page' : undefined} onClick={() => setFlTab(id)}>
+                <svg className="fl-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>
+                <span className="fl-nav-label">{label}</span>
+              </button>
+            ))}
           </nav>
         </div>
       )}
@@ -1478,8 +1472,8 @@ const PhoneScreen = forwardRef(function PhoneScreen({
             {currentStep === 'breathing' && (
               <div className="fl-step fl-step-breathing" data-step="breathing">
                 <span className="fl-step-badge">BREATHE</span>
-                <h2 className="fl-step-title">Take a Breath</h2>
-                <p className="fl-step-desc">Take a deep breath before you continue</p>
+                <h2 className="fl-step-title">Mindful Pause</h2>
+                <p className="fl-step-desc">Let's take a breath before opening this app.</p>
                 <div
                   className="fl-circle-breathing"
                   style={{
@@ -1515,7 +1509,7 @@ const PhoneScreen = forwardRef(function PhoneScreen({
             {currentStep === 'intention' && (
               <div className="fl-step fl-step-intention" data-step="intention">
                 <span className="fl-step-badge">INTENTION</span>
-                <h2 className="fl-step-title">What is your intention?</h2>
+                <h2 className="fl-step-title">Why do you want to open this app?</h2>
                 <p className="fl-step-desc">Be intentional about opening this app</p>
                 <div className="fl-chip-group">
                   {INTENTION_PRESETS.map((preset) => (
@@ -1568,8 +1562,8 @@ const PhoneScreen = forwardRef(function PhoneScreen({
               <div className="fl-step fl-step-shake" data-step="shake">
                 <span className="fl-step-badge">SHAKE</span>
                 <h2 className="fl-step-title">Shake Challenge</h2>
-                <p className="fl-step-desc fl-shake-line1">Shake your phone to continue</p>
-                <p className="fl-shake-hint fl-shake-line2">On the real phone you physically shake it. Here, move your mouse left and right quickly.</p>
+                <p className="fl-step-desc fl-shake-line1">Shake your phone vigorously to build willpower!</p>
+                <p className="fl-shake-hint fl-shake-line2">On the real phone you shake it. Here, drag or move the mouse left and right quickly.</p>
                 <div className="fl-shake-visual" style={{ '--shake-pulse-period': `${1 / getTimeScale()}s` }}>
                   <span className={`fl-shake-arrow fl-shake-arrow-left ${shakePulsing ? 'is-pulsing' : ''}`} aria-hidden="true">←</span>
                   <div className="fl-rocking-phone" aria-hidden="true" title="Rocking phone">
@@ -1603,7 +1597,7 @@ const PhoneScreen = forwardRef(function PhoneScreen({
               <div className="fl-step fl-step-reflection" data-step="reflection">
                 <span className="fl-step-badge">REFLECTION</span>
                 <h2 className="fl-step-title">Cognitive Reflection</h2>
-                <p className="fl-step-desc">Type the phrase below to continue:</p>
+                <p className="fl-step-desc">Type this mindful statement exactly:</p>
                 <div className="fl-phrase-card">
                   <p className="txt-reflection-phrase">{reflectionPhrase}</p>
                 </div>
@@ -1637,15 +1631,15 @@ const PhoneScreen = forwardRef(function PhoneScreen({
             {currentStep === 'stats' && (
               <div className="fl-step fl-step-stats" data-step="stats">
                 <span className="fl-step-badge">TODAY&apos;S USAGE</span>
-                <h2 className="fl-step-title">Mindful Check</h2>
+                <h2 className="fl-step-title">Today's Stats &amp; Tasks</h2>
                 <div className="fl-stats-grid">
                   <div className="fl-card fl-stat-box">
                     <span className="fl-stat-lbl">Opened Today</span>
-                    <span className="fl-stat-val txt-stats-opens">{opens} times</span>
+                    <span className="fl-stat-val txt-stats-opens">{opensToday} times</span>
                   </div>
                   <div className="fl-card fl-stat-box">
                     <span className="fl-stat-lbl">Time Spent</span>
-                    <span className="fl-stat-val txt-stats-duration">0 min</span>
+                    <span className="fl-stat-val txt-stats-duration">{usage.phone} min</span>
                   </div>
                 </div>
                 <div className="fl-card fl-stats-todos">
@@ -1679,7 +1673,7 @@ const PhoneScreen = forwardRef(function PhoneScreen({
               <div className="fl-step fl-step-math" data-step="math">
                 <span className="fl-step-badge">MATH GATE</span>
                 <h2 className="fl-step-title">Verify Intention</h2>
-                <p className="fl-step-desc">Solve the math problem to proceed</p>
+                <p className="fl-step-desc">Solve to verify your attention</p>
                 {frictionMath && (
                   <form
                     onSubmit={(e) => {
@@ -2233,7 +2227,7 @@ const css = `
 .fl-root {
   position: absolute;
   inset: 0;
-  background: #0A0E17;
+  background: #000000;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -2244,13 +2238,13 @@ const css = `
   justify-content: space-between;
   height: 76px;
   padding: 0 24px;
-  background: #111827;
-  border-bottom: 1.5px solid #334155;
+  background: #0A0A0A;
+  border-bottom: 1.5px solid #3A3A3A;
   flex-shrink: 0;
 }
 .fl-back {
-  background: #1E293B;
-  border: 1px solid #334155;
+  background: #101010;
+  border: 1px solid #3A3A3A;
   color: #F8FAFC;
   font-size: 15px;
   font-weight: 600;
@@ -2258,7 +2252,7 @@ const css = `
   border-radius: 12px;
   cursor: pointer;
 }
-.fl-back:hover { background: #334155; }
+.fl-back:hover { background: #3A3A3A; }
 .fl-header-info { text-align: right; }
 .fl-app-title { margin: 0; font-size: 22px; font-weight: 700; color: #F8FAFC; }
 .fl-app-version { font-size: 12px; color: #6366F1; font-weight: 500; }
@@ -2283,8 +2277,8 @@ const css = `
 }
 
 .fl-card {
-  background: #1E293B;
-  border: 1.5px solid #334155;
+  background: #101010;
+  border: 1.5px solid #3A3A3A;
   border-radius: 20px;
   padding: 20px;
   margin-bottom: 20px;
@@ -2305,8 +2299,8 @@ const css = `
 .fl-status-text { font-size: 16px; font-weight: 600; color: #F8FAFC; margin-bottom: 14px; }
 .fl-badge-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .fl-badge {
-  background: #111827;
-  border: 1px solid #334155;
+  background: #0A0A0A;
+  border: 1px solid #3A3A3A;
   border-radius: 10px;
   padding: 8px 12px;
   font-size: 12px;
@@ -2315,16 +2309,16 @@ const css = `
 }
 
 .fl-session-status { font-size: 18px; font-weight: 600; color: #A78BFA; margin-bottom: 16px; }
-.fl-duration-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 16px; background: #111827; padding: 12px 16px; border-radius: 12px; border: 1px solid #334155; }
+.fl-duration-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 16px; background: #0A0A0A; padding: 12px 16px; border-radius: 12px; border: 1px solid #3A3A3A; }
 .fl-duration-label { font-size: 14px; color: #94A3B8; font-weight: 500; }
-.fl-duration-input { width: 72px; text-align: center; font-size: 16px; font-weight: 600; padding: 8px; background: #0A0E17; border: 1px solid #334155; border-radius: 8px; color: #F8FAFC; }
+.fl-duration-input { width: 72px; text-align: center; font-size: 16px; font-weight: 600; padding: 8px; background: #000000; border: 1px solid #3A3A3A; border-radius: 8px; color: #F8FAFC; }
 .fl-todo-empty { font-size: 14px; color: #94A3B8; padding: 16px 8px; text-align: center; margin: 0; font-style: italic; }
 .fl-minutes-val { font-size: 28px; font-weight: 700; color: #F8FAFC; }
 .fl-usage-val { font-size: 22px; color: #94A3B8; font-weight: 500; display: block; margin-bottom: 8px; }
 .fl-pill-btn {
   flex: 1;
-  background: #111827;
-  border: 1px solid #334155;
+  background: #0A0A0A;
+  border: 1px solid #3A3A3A;
   color: #94A3B8;
   font-size: 13px;
   font-weight: 600;
@@ -2335,7 +2329,7 @@ const css = `
 }
 .fl-pill-btn.is-selected {
   background: #6366F1;
-  color: #0A0E17;
+  color: #000000;
   border-color: #6366F1;
 }
 
@@ -2348,15 +2342,15 @@ const css = `
   cursor: pointer;
   border: 0;
 }
-.fl-btn-primary { background: #6366F1; color: #0A0E17; }
+.fl-btn-primary { background: #6366F1; color: #000000; }
 .fl-btn-danger { background: #EF4444; color: #fff; }
 
-.fl-todo-section { margin-top: 24px; border-top: 1px solid #334155; padding-top: 18px; }
+.fl-todo-section { margin-top: 24px; border-top: 1px solid #3A3A3A; padding-top: 18px; }
 .fl-todo-input-row { display: flex; gap: 8px; margin-bottom: 14px; }
 .fl-input {
   flex: 1;
-  background: #111827;
-  border: 1px solid #334155;
+  background: #0A0A0A;
+  border: 1px solid #3A3A3A;
   border-radius: 10px;
   padding: 12px 14px;
   color: #F8FAFC;
@@ -2377,10 +2371,10 @@ const css = `
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: #111827;
+  background: #0A0A0A;
   padding: 10px 14px;
   border-radius: 10px;
-  border: 1px solid #334155;
+  border: 1px solid #3A3A3A;
 }
 .fl-checkbox-label { display: flex; align-items: center; gap: 10px; font-size: 14px; cursor: pointer; }
 .fl-checkbox-label input { width: 18px; height: 18px; accent-color: #6366F1; cursor: pointer; }
@@ -2389,7 +2383,7 @@ const css = `
 
 .fl-usage-metric { margin-bottom: 12px; }
 .fl-usage-val { font-size: 20px; font-weight: 700; color: #F8FAFC; display: block; margin-bottom: 8px; }
-.fl-progress-track { height: 12px; background: #111827; border-radius: 6px; overflow: hidden; border: 1px solid #334155; }
+.fl-progress-track { height: 12px; background: #0A0A0A; border-radius: 6px; overflow: hidden; border: 1px solid #3A3A3A; }
 .fl-progress-bar { height: 100%; background: #6366F1; border-radius: 6px; }
 .fl-opens-stat { font-size: 14px; color: #94A3B8; margin: 0; }
 
@@ -2404,8 +2398,8 @@ const css = `
 .fl-field-row label { font-size: 14px; color: #F8FAFC; }
 .fl-input-number {
   width: 70px;
-  background: #111827;
-  border: 1px solid #334155;
+  background: #0A0A0A;
+  border: 1px solid #3A3A3A;
   border-radius: 8px;
   padding: 8px;
   color: #F8FAFC;
@@ -2426,7 +2420,7 @@ const css = `
   position: relative;
   width: 52px;
   height: 28px;
-  background: #334155;
+  background: #3A3A3A;
   border-radius: 14px;
   border: 0;
   padding: 0;
@@ -2450,10 +2444,10 @@ const css = `
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: #111827;
+  background: #0A0A0A;
   padding: 12px 16px;
   border-radius: 14px;
-  border: 1px solid #334155;
+  border: 1px solid #3A3A3A;
 }
 .fl-app-item-info { display: flex; flex-direction: column; gap: 2px; }
 .fl-app-item-name { font-size: 15px; font-weight: 600; color: #F8FAFC; }
@@ -2465,13 +2459,13 @@ const css = `
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background: #111827;
+  background: #0A0A0A;
   padding: 12px 16px;
   border-radius: 12px;
   font-size: 13px;
 }
 .fl-active-pill {
-  background: #1E293B;
+  background: #101010;
   color: #6366F1;
   font-size: 11px;
   padding: 4px 8px;
@@ -2485,7 +2479,7 @@ const css = `
   font-size: 13px;
   color: #A78BFA;
   margin-bottom: 16px;
-  background: #111827;
+  background: #0A0A0A;
   padding: 10px 14px;
   border-radius: 10px;
 }
@@ -2493,8 +2487,8 @@ const css = `
 /* ── Stats & History ─────────────────────────────────────────────────────── */
 .fl-metric-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
 .fl-metric-box {
-  background: #111827;
-  border: 1px solid #334155;
+  background: #0A0A0A;
+  border: 1px solid #3A3A3A;
   border-radius: 14px;
   padding: 14px 10px;
   text-align: center;
@@ -2505,7 +2499,7 @@ const css = `
 .fl-chart { display: flex; flex-direction: column; gap: 10px; }
 .fl-chart-row { display: flex; align-items: center; gap: 10px; font-size: 12px; }
 .fl-chart-day { width: 32px; color: #94A3B8; font-weight: 600; }
-.fl-chart-track { flex: 1; height: 10px; background: #111827; border-radius: 5px; overflow: hidden; }
+.fl-chart-track { flex: 1; height: 10px; background: #0A0A0A; border-radius: 5px; overflow: hidden; }
 .fl-chart-fill { height: 100%; background: #6366F1; border-radius: 5px; }
 .fl-chart-val { width: 35px; text-align: right; color: #94A3B8; }
 
@@ -2514,7 +2508,7 @@ const css = `
   display: flex;
   gap: 12px;
   font-size: 13px;
-  background: #111827;
+  background: #0A0A0A;
   padding: 10px 14px;
   border-radius: 10px;
 }
@@ -2529,8 +2523,8 @@ const css = `
   bottom: 0; left: 0;
   width: 100%;
   height: 76px;
-  background: #111827;
-  border-top: 1.5px solid #334155;
+  background: #0A0A0A;
+  border-top: 1.5px solid #3A3A3A;
   display: flex;
   z-index: 10;
 }
@@ -2557,7 +2551,7 @@ const css = `
   inset: 0;
   display: flex;
   flex-direction: column;
-  background: #0A0E17;
+  background: #000000;
   color: #F8FAFC;
   overflow: hidden;
   z-index: 5;
@@ -2586,9 +2580,9 @@ const css = `
   font-weight: 700;
   letter-spacing: .15em;
   color: #A78BFA;
-  background: #1E293B;
+  background: #101010;
   border-radius: 999px;
-  border: 1px solid #334155;
+  border: 1px solid #3A3A3A;
 }
 .fl-step-title {
   font-size: 26px;
@@ -2629,7 +2623,7 @@ const css = `
 .fl-progress-track {
   width: 100%;
   height: 12px;
-  background: #1E293B;
+  background: #101010;
   border-radius: 6px;
   overflow: hidden;
   margin: 12px 0;
@@ -2653,9 +2647,9 @@ const css = `
   margin: 8px 0;
 }
 .fl-chip {
-  background: #1E293B;
+  background: #101010;
   color: #F8FAFC;
-  border: 1px solid #334155;
+  border: 1px solid #3A3A3A;
   border-radius: 12px;
   padding: 12px 16px;
   font-size: 14px;
@@ -2744,8 +2738,8 @@ const css = `
   color: #F8FAFC;
 }
 .fl-phrase-card {
-  background: #1E293B;
-  border: 1px solid #334155;
+  background: #101010;
+  border: 1px solid #3A3A3A;
   border-radius: 12px;
   padding: 16px;
   width: 100%;
@@ -2812,6 +2806,27 @@ const css = `
   gap: 12px;
 }
 
+.fl-root svg:not([width]) { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+.fl-back { display: inline-flex; align-items: center; gap: 6px; }
+/* The switch looks 52x28; its tap area is 44px tall. */
+.fl-root .fl-card > .fl-todo-section:first-child { margin: 0; padding: 0; border: 0; }
+.fl-root .fl-switch::before { content: ""; position: absolute; inset: -8px 0; }
+.fl-root .fl-btn { margin-top: 8px; }
+.fl-root .fl-try { margin: 0 0 14px; width: 100%; font-size: 16px; flex-shrink: 0; }
+.fl-bar { height: 8px; border-radius: 4px; background: #222; overflow: hidden; }
+.fl-bar i { display: block; height: 100%; background: #6366F1; }
+.fl-kv { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; font-size: 14px; color: #94A3B8; }
+.fl-kv b { color: #F8FAFC; font-weight: 600; }
+.fl-sample { margin: 10px 0 0; font-size: 12px; color: #94A3B8; }
+.fl-root .fl-card > .fl-subhead { display: block; margin: 14px 0 8px; }
+.fl-heat { display: grid; grid-template-columns: repeat(24, 1fr); gap: 2px; height: 40px; margin-top: 8px; }
+.fl-heat i { border-radius: 2px; }
+.fl-heat-axis { display: flex; justify-content: space-between; font-size: 11px; color: #94A3B8; margin-top: 4px; }
+.fl-pending { border-color: #F59E0B; }
+.fl-paired { margin: 10px 0 0; font-size: 13px; color: #4ADE80; }
+.fl-budget { margin-top: 12px; }
+.fl-friction-content:has(.fl-step-shake) { touch-action: none; user-select: none; }
+
 /* ── Readable portrait stage ------------------------------------------------
    The source apps were originally tuned for a projected 540×1200 surface.
    These rules reflow their existing markup at the stage's 320–430px width;
@@ -2835,7 +2850,6 @@ const css = `
   font-size: 12px; font-weight: 600; color: #F8FAFC; background: #000; border-radius: 22px 22px 0 0;
 }
 .phone-screen--stage[data-app="home"] .ps-status-bar { background: transparent; }
-.phone-screen--stage[data-app="friction"] .ps-status-bar { background: #0A0E17; }
 .phone-screen--stage[data-app="contact"] .ps-status-bar { background: #0A0E17; }
 .phone-screen--stage[data-app="basketproof"]:has(.basketproof-app-root[data-theme="Light"]) .ps-status-bar { background: #fff; color: #111; }
 .phone-screen--stage .ps-statusbar { display: none; }

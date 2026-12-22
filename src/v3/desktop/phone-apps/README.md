@@ -6,7 +6,8 @@ tokens, and interaction paths while using local React components so the
 portfolio can run without an Android runtime or a backend.
 
 - **FocusLock** follows the source Android layout, strings, and colors from the
-  `focuslock` project. The header labels it as a browser demo.
+  `focuslock` project. The header labels it as a browser demo. Its numbers come from
+  `focusLockData.js`; pairing and partner approval are simulated.
 - **Expense Tracker** follows the React Native screens. Rows are invented from
   a fixed seed relative to today, every total is computed from them, and the
   payment-text button runs a cut-down port of the app's parsing rules (`expenseData.js`).
