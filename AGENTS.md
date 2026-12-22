@@ -245,7 +245,7 @@ On the Linux machine (the old Windows paths under `C:\dev` map to `~/dev`):
 src/v3/
   App.jsx               HashRouter for /room/; surface resolves by capability, #/work leaves for /
   tokens.css            design system — every other file pulls from here
-  content/index.js      single source of truth for all three surfaces
+  content/index.js      single source of truth for both surfaces
   lib/capability.js     resolveSurface(), override + intro-seen localStorage keys
   desktop/
     Scan.jsx            composes stage + chrome; owns phase machine
