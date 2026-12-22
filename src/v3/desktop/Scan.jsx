@@ -334,10 +334,9 @@ export default function Scan() {
     return () => document.body.removeAttribute('data-launchpad-open');
   }, [introDone, overviewOpen, screenPhase]);
 
-  // ?tour in the URL (from /work/'s "Walk through my desk") does not start the
-  // tour at once. After the cold open a welcome card counts down; any input or
-  // "Look around first" cancels it, and Enter or its button starts the tour
-  // through the same launchpad button that key 4 presses.
+  // ?tour in the URL (the home page's link into the room) does not start the
+  // tour at once. The usual start screen gets a countdown line; any pointer
+  // movement, click, wheel or key stops it and leaves the two choices up.
   const tourLinked = useRef(false);
   const [tourWelcome, setTourWelcome] = useState(null); // seconds left, null when hidden
   const welcomeOn = tourWelcome !== null;
@@ -362,23 +361,13 @@ export default function Scan() {
   }, [tourWelcome, welcomeOn, startWelcomeTour]);
   useEffect(() => {
     if (!welcomeOn) return undefined;
-    const inCard = (e) => e.target?.closest?.('.tour-welcome');
-    const onPointer = (e) => { if (!inCard(e)) setTourWelcome(null); };
-    const onKey = (e) => {
-      if (e.key !== 'Enter' || e.target?.closest?.('input, textarea, [contenteditable="true"]')) { setTourWelcome(null); return; }
-      if (inCard(e)) return; // the card's own buttons handle Enter
-      e.preventDefault();
-      startWelcomeTour();
-    };
-    window.addEventListener('pointerdown', onPointer, true);
-    window.addEventListener('wheel', onPointer, true);
-    window.addEventListener('keydown', onKey, true);
-    return () => {
-      window.removeEventListener('pointerdown', onPointer, true);
-      window.removeEventListener('wheel', onPointer, true);
-      window.removeEventListener('keydown', onKey, true);
-    };
-  }, [welcomeOn, startWelcomeTour]);
+    const stop = () => setTourWelcome(null);
+    // UI appearing under a still cursor fires a pointermove with no movement.
+    const onMove = (e) => { if (e.movementX || e.movementY) stop(); };
+    const events = [['pointermove', onMove], ['pointerdown', stop], ['wheel', stop], ['keydown', stop]];
+    events.forEach(([name, fn]) => window.addEventListener(name, fn, true));
+    return () => events.forEach(([name, fn]) => window.removeEventListener(name, fn, true));
+  }, [welcomeOn]);
 
   // Keys 1–5 mirror the launchpad buttons while it is on screen.
   useEffect(() => {
@@ -905,8 +894,10 @@ export default function Scan() {
 
 
       {introDone && overviewOpen && screenPhase === 'room' && !error && (
-        <section className="launchpad" aria-labelledby="launchpad-name" data-testid="room-overview" data-welcome={welcomeOn ? '1' : undefined}>
+        <section className="launchpad" aria-labelledby="launchpad-name" data-testid="room-overview">
           <div className="launchpad-block">
+            {/* Above the name: the block is bottom anchored, so removing this line moves nothing under the pointer. */}
+            {welcomeOn && <p className="tour-welcome" role="status" data-testid="tour-welcome">The tour starts in <span className="tour-welcome-count">{tourWelcome}</span> s. Move the mouse or press a key to stop it.</p>}
             <h1 id="launchpad-name">{identity.name}</h1>
             <p className="launchpad-line">Software engineer. Everything on this desk works.</p>
             <div className="launchpad-choices">
@@ -926,16 +917,6 @@ export default function Scan() {
         </section>
       )}
 
-      {welcomeOn && introDone && overviewOpen && screenPhase === 'room' && !error && (
-        <div className="tour-welcome" role="region" aria-label="Welcome to the room" data-testid="tour-welcome">
-          <p>My desk in Mumbai. Everything here works.</p>
-          <p>A 60-second guided tour starts in <span className="tour-welcome-count">{tourWelcome}</span> s, or look around on your own.</p>
-          <div className="tour-welcome-actions">
-            <button type="button" className="btn btn-primary" onClick={startWelcomeTour}>Start the tour</button>
-            <button type="button" className="btn btn-secondary" onClick={() => setTourWelcome(null)}>Look around first</button>
-          </div>
-        </div>
-      )}
       {tour && !tour.done && (
         <div className="tour-ui tour-caption" role="status" aria-live="polite" data-testid="tour-caption" data-paused={tour.paused ? 'true' : 'false'} data-step={tour.step}>
           {/* Paused, the caption shrinks so it doesn't cover what the visitor stopped to use. */}
@@ -1101,7 +1082,6 @@ const css = `
 .launchpad { position:absolute; inset:0; z-index:var(--z-panel); pointer-events:none; color:var(--bone); animation:launchpad-in .6s var(--ease) both; }
 .launchpad::before { content:''; position:absolute; inset:0; background:linear-gradient(90deg, rgba(8,9,11,.82) 0%, rgba(8,9,11,.35) 30%, rgba(8,9,11,0) 46%); }
 .launchpad-block { position:absolute; left:var(--gutter); bottom:56px; width:min(620px, calc(100vw - 2*var(--gutter))); }
-.launchpad[data-welcome] .launchpad-block { display:none; }
 /* The tour has its own caption and exit, so the seat bar and typing hint stay out of its way. */
 /* While the tour runs its caption owns the bottom of the screen: no Ask pill, no hotspots. */
 body[data-tour-open] #ask-pill-root { display:none; }
@@ -1160,12 +1140,8 @@ body[data-tour-open] .seat-corner { display:none; }
 .about-close { position:absolute; top:12px; right:12px; }
 .about-links { display:flex; gap:20px; margin-top:22px; font-size:12px; letter-spacing:.1em; }
 .about-links a { color:var(--bone); }
-.tour-welcome { position:fixed; left:var(--gutter); bottom:64px; z-index:calc(var(--z-panel) + 3); width:min(420px, calc(100vw - 2*var(--gutter))); padding:18px 20px; border:1px solid #555b59; border-radius:20px; background:rgba(13,16,17,.94); color:var(--bone); pointer-events:auto; }
-@media (prefers-reduced-motion: no-preference) { .tour-welcome { animation:launchpad-in .4s var(--ease) both; } }
-.tour-welcome p { margin:0; font-size:14px; line-height:1.5; color:#d3d4cc; }
-.tour-welcome p + p { margin-top:8px; }
-.tour-welcome-count { font-variant-numeric:tabular-nums; color:var(--bone); }
-.tour-welcome-actions { display:flex; gap:8px; margin-top:16px; flex-wrap:wrap; }
+.tour-welcome { margin:0 0 14px; color:var(--bone); font-size:14px; line-height:1.5; text-shadow:0 1px 10px #000; }
+.tour-welcome-count { font-variant-numeric:tabular-nums; }
 @keyframes launchpad-in { from { opacity:0; } }
 @media(max-height:450px) { .scan-hint { display:none; } }
 @media(max-width:640px) { .arrival-cue { top:68px; right:12px; } }

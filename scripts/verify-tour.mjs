@@ -91,10 +91,11 @@ const state = (p) => p.evaluate(() => ({
   await p.addInitScript(() => { sessionStorage.setItem('v3:arrival-seen', '1'); localStorage.setItem('v3:surface-override', 'scan'); });
   await p.goto(`${BASE}/room/?tour=1#/`, { waitUntil: 'domcontentloaded', timeout: 90000 });
   const shown = await p.locator('[data-testid="tour-welcome"]').waitFor({ timeout: 60000 }).then(() => true, () => false);
-  record('?tour=1 shows the welcome card instead of starting the tour', shown);
-  await p.getByRole('button', { name: 'Look around first' }).click();
+  record('?tour=1 shows a countdown instead of starting the tour', shown);
+  await p.mouse.move(700, 200);
+  await p.mouse.move(760, 240, { steps: 4 });
   await p.waitForTimeout(9000);
-  record('Look around first cancels the countdown and the tour never starts', !(await p.locator('[data-testid="tour-welcome"]').count()) && !(await state(p)).caption, JSON.stringify(await state(p)));
+  record('Moving the mouse cancels the countdown and the tour never starts', !(await p.locator('[data-testid="tour-welcome"]').count()) && !(await state(p)).caption, JSON.stringify(await state(p)));
   await p.close();
 }
 await b.close();
