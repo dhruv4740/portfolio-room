@@ -219,7 +219,8 @@ export default function WorkspaceStage({
           // 8 px grace so a marker merely touching a card's edge stays.
           if (blockers.some(b => mx < b.right - 8 && mx + w > b.left + 8 && my < b.bottom - 8 && my + h > b.top + 8)) visible = false;
           // Labels point away from the middle, except near an edge where that would cut them off.
-          el.dataset.side = (x > rect.width / 2) !== (x > rect.width - 160 || x < 160) ? 'right' : 'left';
+          // The lamp switch sits beside the hackathon frame, so its label always goes right of it.
+          el.dataset.side = id === 'lamp' || (x > rect.width / 2) !== (x > rect.width - 160 || x < 160) ? 'right' : 'left';
           el.style.opacity = visible ? '1' : '0';
           el.style.visibility = visible ? 'visible' : 'hidden';
           el.style.pointerEvents = visible ? 'auto' : 'none';

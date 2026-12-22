@@ -1175,7 +1175,7 @@ body[data-tour-open] .seat-exit { display:none; }
 }
 /* Bottom left holds the hackathon plaque from 700px up, so the bar sits bottom centre between it and the Ask pill. */
 /* Below 1100px a centred bar would run under the Ask pill, so it stays to the left of it. */
-@media (min-width: 700px) and (max-width: 1099px) { .seat-exit { max-width: calc(100% - 320px); } }
+@media (min-width: 700px) and (max-width: 1099px) { .seat-exit { bottom: var(--gutter); max-width: calc(100% - 320px); } }
 @media (min-width: 1100px) { .seat-exit { left: 50%; transform: translateX(-50%); justify-content: center; max-width: calc(100% - 560px); } }
 .scan-root { position: fixed; inset: 0; overflow: hidden; }
 /* The room is an interface, not a document: Ctrl+A must not paint everything blue. */
