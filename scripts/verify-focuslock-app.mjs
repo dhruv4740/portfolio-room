@@ -196,7 +196,7 @@ console.log('PASS state correctly restored after page reload');
 // Reset FocusLock policy to defaults so all friction barriers are enabled
 await flRoot.locator('.fl-btn-danger').filter({ hasText: 'Reset demo' }).click();
 await page.waitForTimeout(200);
-await flRoot.locator('.fl-back').click();
+await page.getByRole('button', { name: 'Phone home', exact: true }).click();
 console.log('PASS reset policy to defaults and returned to phone home');
 
 // 8. Test Friction Sequence with defaults
@@ -350,7 +350,7 @@ for (const label of togglesToDisable) {
     await sw.click();
   }
 }
-await flRoot.locator('.fl-back').click();
+await page.getByRole('button', { name: 'Phone home', exact: true }).click();
 // Tap Instagram -> lands directly on math step
 await igAppIcon.click();
 await page.waitForFunction(() => document.querySelector('.phone-screen')?.dataset.frictionStep === 'math', null, { timeout: 3000, polling: 50 });
@@ -371,7 +371,7 @@ const mathSw = mathRow.locator('.fl-switch');
 if (await mathSw.evaluate((el) => el.classList.contains('is-on'))) {
   await mathSw.click();
 }
-await flRoot.locator('.fl-back').click();
+await page.getByRole('button', { name: 'Phone home', exact: true }).click();
 await igAppIcon.click();
 await page.waitForFunction(() => document.querySelector('.phone-screen')?.dataset.frictionStep === 'decision', null, { timeout: 3000, polling: 50 });
 await shootFriction('no-barriers');
@@ -384,7 +384,7 @@ await phoneScreen.locator('.ps-app-focuslock').click();
 await flRoot.locator('.fl-nav-item[data-tab="rules"]').click();
 const hardBlockRow = flRoot.locator('.fl-toggle-row').filter({ hasText: 'Hard block after limit' });
 await hardBlockRow.locator('.fl-switch').click();
-await flRoot.locator('.fl-back').click();
+await page.getByRole('button', { name: 'Phone home', exact: true }).click();
 await igAppIcon.click();
 const lockOverlay = phoneScreen.locator('.ps-lock');
 assert.ok(await lockOverlay.isVisible(), 'Lock overlay should appear when hardBlockAfterLimit is active');

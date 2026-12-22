@@ -681,7 +681,7 @@ const PhoneScreen = forwardRef(function PhoneScreen({
         ? root?.querySelector('.ps-nav-back')
         : app === 'home'
         ? root?.querySelector('.ps-app')
-        : root?.querySelector(math ? 'input' : '.ps-btn, .fl-back, .fl-nav-item');
+        : root?.querySelector(math ? 'input' : '.ps-btn, .fl-nav-item');
       target?.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
@@ -961,10 +961,6 @@ const PhoneScreen = forwardRef(function PhoneScreen({
         <div className="fl-root">
           {/* Header App Bar */}
           <div className="fl-appbar">
-            <button type="button" className="fl-back" onClick={() => goHome()} aria-label="Exit FocusLock">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7M6 10v10h12V10" /></svg>
-              Exit
-            </button>
             <div className="fl-header-info">
               <h1 className="fl-app-title">FocusLock</h1>
               <span className="fl-app-version">Stay Mindful • Break Habit Loops</span>
@@ -2251,18 +2247,7 @@ const css = `
   border-bottom: 1.5px solid #3A3A3A;
   flex-shrink: 0;
 }
-.fl-back {
-  background: #101010;
-  border: 1px solid #3A3A3A;
-  color: #F8FAFC;
-  font-size: 15px;
-  font-weight: 600;
-  padding: 8px 14px;
-  border-radius: 12px;
-  cursor: pointer;
-}
-.fl-back:hover { background: #3A3A3A; }
-.fl-header-info { text-align: right; }
+.fl-header-info { text-align: left; }
 .fl-app-title { margin: 0; font-size: 22px; font-weight: 700; color: #F8FAFC; }
 .fl-app-version { font-size: 12px; color: #6366F1; font-weight: 500; }
 .fl-app-demo { display: block; margin-top: 3px; font-size: 10px; color: #94A3B8; letter-spacing: .08em; }
@@ -2816,7 +2801,6 @@ const css = `
 }
 
 .fl-root svg:not([width]) { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
-.fl-back { display: inline-flex; align-items: center; gap: 6px; }
 /* The switch looks 52x28; its tap area is 44px tall. */
 .fl-root .fl-card > .fl-todo-section:first-child { margin: 0; padding: 0; border: 0; }
 .fl-root .fl-switch::before { content: ""; position: absolute; inset: -8px 0; }
@@ -2917,7 +2901,6 @@ const css = `
   min-height: 60px;
   padding: 4px 14px 8px;
 }
-.phone-screen--stage .fl-back { min-height: 44px; padding: 8px 11px; font-size: 13px; }
 .phone-screen--stage .fl-app-title { font-size: 19px; }
 .phone-screen--stage .fl-app-version { font-size: 11px; }
 .phone-screen--stage .fl-app-demo { font-size: 10px; }
