@@ -865,7 +865,8 @@ export default function Scan() {
   }, []);
 
   useEffect(() => {
-    if (!seated || overviewOpen || !hintOn) return undefined;
+    // Only while the hint is actually on screen, so the tour or an open object cannot use it up.
+    if (!seated || overviewOpen || !hintOn || !introDone || tour || activeId || error) return undefined;
     const off = () => {
       setHintOn(false);
       try { sessionStorage.setItem('v3:seat-hint', '1'); } catch { /* private mode */ }
@@ -874,7 +875,7 @@ export default function Scan() {
     window.addEventListener('pointerdown', off, { once: true });
     window.addEventListener('keydown', off, { once: true });
     return () => { clearTimeout(timer); window.removeEventListener('pointerdown', off); window.removeEventListener('keydown', off); };
-  }, [seated, overviewOpen, hintOn]);
+  }, [seated, overviewOpen, hintOn, introDone, tour, activeId, error]);
 
   return (
     <div className="scan-root" data-entrance-state={screenPhase} data-seated={seated} data-overview={overviewOpen}>
