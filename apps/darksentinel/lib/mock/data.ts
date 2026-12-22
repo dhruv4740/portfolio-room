@@ -148,6 +148,11 @@ export const NETWORK_SIM = {
   detected_at: ago(0), data_source: "DEMO DATA", fallback_used: false,
 };
 
+export const NETWORK_TOR_SIM = {
+  ...NETWORK_SIM, prediction: "Bot", t_score: 0.87, trigger_scrape: true,
+  all_probabilities: { Benign: 0.09, Bot: 0.71, DDoS: 0.06, PortScan: 0.14 },
+};
+
 export function analysisFor(text: string): AnalysisResult & Record<string, unknown> {
   const t = THREATS.find((x) => x.textSnippet === text || x.rowHash === text) ?? THREATS[0];
   return {

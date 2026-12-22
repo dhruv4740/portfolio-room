@@ -1,7 +1,7 @@
 // In-browser stand-in for the Next.js API routes (app/api/**, removed for the
 // static export) and the FastAPI backend behind them. Returns Response objects
 // from fixtures after a short fake latency. No network is touched.
-import { THREATS, threatPage, HEALTH, EXECUTIVE, RECON, INTELLIGENCE, NETWORK, NETWORK_SIM, analysisFor, EXPLAIN, scrub, ALERT_OK, csv } from "./data";
+import { THREATS, threatPage, HEALTH, EXECUTIVE, RECON, INTELLIGENCE, NETWORK, NETWORK_SIM, NETWORK_TOR_SIM, analysisFor, EXPLAIN, scrub, ALERT_OK, csv } from "./data";
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const json = (body: unknown, status = 200) =>
@@ -18,7 +18,7 @@ export async function handle(request: Request): Promise<Response> {
     case "analytics/executive": return json(EXECUTIVE);
     case "analytics/recon": return json(RECON);
     case "analytics/intelligence": return json(INTELLIGENCE);
-    case "network": return json(request.method === "POST" ? NETWORK_SIM : NETWORK);
+    case "network": return json(request.method === "POST" ? (body.mode === "tor" ? NETWORK_TOR_SIM : NETWORK_SIM) : NETWORK);
     case "analyze": return json(analysisFor(String(body.text ?? body.textSnippet ?? body.hash ?? "")));
     case "analyze/explain": return json(EXPLAIN);
     case "pii/scrub": return json(scrub(String(body.text ?? "")));
