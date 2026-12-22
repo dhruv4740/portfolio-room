@@ -28,10 +28,10 @@ const APPS = {
     steps: [['dashboard tab', (p) => tab(p, 'dashboard')]],
   },
   expense: {
-    deep: async (p) => { await active(p).getByRole('button', { name: 'Feed' }).click(); await active(p).locator('header button[title^="About"]').click(); },
+    deep: async (p) => { await active(p).getByRole('button', { name: 'Transactions', exact: true }).click(); await active(p).getByRole('button', { name: 'Filter', exact: true }).click(); },
     steps: [
       ['dialog closed', (p) => until(p, () => !document.querySelector('.phone-screen .ps-full-app.is-active [role="dialog"]'))],
-      ['dashboard', (p) => shown(p, 'Total Spent This Month')],
+      ['dashboard', (p) => shown(p, 'Daily Spend')],
     ],
   },
   basketproof: {
