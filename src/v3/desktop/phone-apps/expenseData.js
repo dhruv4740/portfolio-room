@@ -23,7 +23,7 @@ const NON_SPEND = ['Investment', ...TRANSFERS];
 
 const DAY = 86400000;
 const round2 = (n) => Math.round(n * 100) / 100;
-export const money = (n) => '₹' + Math.abs(n).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+export const money = (n) => '₹' + Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const rupees = (n) => '₹' + Math.round(n).toLocaleString('en-IN');
 export const dayStart = (ts) => { const d = new Date(ts); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
 export const monthRange = (now, back = 0) => {
@@ -244,8 +244,8 @@ export function seedRows(now = Date.now()) {
     on(19, 13, 0, 'expense', between(220, 640), 'Health', 'Apollo Pharmacy');
     for (let day = 1; day <= days; day++) {
       if (day % 2 === 0) on(day, 9, between(5, 55), 'expense', pick([40, 50, 60]), 'Transport', 'Metro Card');
-      if (day % 3 === 1) on(day, 21, between(0, 55), 'expense', between(180, 520), 'Food', pick(['Swiggy', 'Zomato', 'Swiggy']));
-      if (day % 7 === 6) on(day, 11, between(0, 55), 'expense', between(380, 1250), 'Groceries', pick(['Blinkit', 'Zepto', 'DMart']));
+      if (day % 3 === 1) on(day, 21, between(0, 55), 'expense', between(180, 520), 'Food', pick(['SWIGGY', 'Zomato', 'SWIGGY']));
+      if (day % 7 === 6) on(day, 11, between(0, 55), 'expense', between(380, 1250), 'Groceries', pick(['BLINKIT', 'Zepto', 'DMart']));
       if (day % 5 === 2) on(day, 18, between(0, 55), 'expense', between(90, 240), 'Food', pick(['Corner Cafe', 'College Canteen']));
       if (day % 6 === 4) on(day, 22, between(0, 55), 'expense', between(140, 380), 'Uber', 'Uber');
     }
@@ -253,14 +253,14 @@ export function seedRows(now = Date.now()) {
   // One older split that was already paid back.
   const lastMonth = monthRange(now, 1).from;
   const old = add(lastMonth + 9 * DAY + 20 * 3600000, 'expense', 130, 'Uber', 'Uber', { owed: 130, note: 'Split ₹260 ÷ 2' });
-  add(old.ts + DAY / 4, 'income', 130, 'Friend Transfer', null, { counterparty: 'meera.s@okicici', settlesId: old.id });
+  add(old.ts + DAY / 4, 'income', 130, 'Friend Transfer', null, { counterparty: 'meera.s@samplebank', settlesId: old.id });
   // A ride still to be settled, with the two payments that match it.
   const ride = add(recent(2), 'expense', 140, 'Uber', 'Uber', { owed: 280, note: 'Split ₹420 ÷ 3, your share', source: 'Manual' });
-  add(Math.max(ride.ts, recent(1.5)), 'income', 140, 'Friend Transfer', null, { counterparty: 'meera.s@okicici' });
-  add(Math.max(ride.ts, recent(1)), 'income', 140, 'Friend Transfer', null, { counterparty: 'kabir.demo@okaxis' });
+  add(Math.max(ride.ts, recent(1.5)), 'income', 140, 'Friend Transfer', null, { counterparty: 'meera.s@samplebank' });
+  add(Math.max(ride.ts, recent(1)), 'income', 140, 'Friend Transfer', null, { counterparty: 'kabir.demo@samplebank' });
   // Two the app could not place, for the review queue.
-  add(recent(0.8), 'expense', 260, 'Other', null, { counterparty: 'ravi.kirana@okbank' });
-  add(recent(3), 'expense', 180, 'Other', null, { counterparty: 'ravi.kirana@okbank' });
+  add(recent(0.8), 'expense', 260, 'Other', null, { counterparty: 'ravi.kirana@samplebank' });
+  add(recent(3), 'expense', 180, 'Other', null, { counterparty: 'ravi.kirana@samplebank' });
   return rows;
 }
 

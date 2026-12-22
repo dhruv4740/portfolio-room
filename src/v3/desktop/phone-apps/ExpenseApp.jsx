@@ -40,8 +40,22 @@ const Icon = ({ name, size = 20 }) => (
 );
 
 const colorOf = (c) => CATEGORY_META[c] || CATEGORY_META.Other;
+// Small stand-ins for the app's category icons.
+const CAT_ICON = {
+  Food: 'M7 3v18M4 3v5a3 3 0 0 0 6 0V3M17 3c-2 2-3 5-2 9h3v9', Groceries: 'M3 4h3l2 11h10l2-8H7M9 20h.01M17 20h.01',
+  Transport: 'M5 11l2-5h10l2 5M3 11h18v6H3zM6 17v2M18 17v2', Uber: 'M5 11l2-5h10l2 5M3 11h18v6H3zM6 17v2M18 17v2',
+  Shopping: 'M5 8h14l-1 13H6zM9 8a3 3 0 0 1 6 0', Bills: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',
+  Entertainment: 'M4 5h16v14H4zM8 5v14M16 5v14M4 12h16', Health: 'M4 7h16v13H4zM9 7V4h6v3M12 10v7M8.5 13.5h7',
+  Investment: 'M4 20V11M10 20V4M16 20v-7M22 20H2', Education: 'M2 9l10-5 10 5-10 5zM6 11v5c3 3 9 3 12 0v-5',
+  UPI: 'M4 8h15l-4-4M20 16H5l4 4', Cash: 'M3 6h18v12H3zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
+  Income: 'M3 17l6-6 4 4 8-8M15 7h6v6', 'Friend Transfer': 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c1-8 15-8 16 0',
+  'Loan/Dues': 'M3 7h16v13H3zM3 7l13-3v3M15 13h.01', Other: 'M5 12h.01M12 12h.01M19 12h.01',
+};
 const Chip = ({ category }) => (
-  <span className="ex-chip" style={{ '--c': colorOf(category) }}><i />{category}</span>
+  <span className="ex-chip" style={{ '--c': colorOf(category) }}>
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={CAT_ICON[category] || CAT_ICON.Other} /></svg>
+    {category}
+  </span>
 );
 const Amount = ({ value, type, big }) => (
   <span className={'ex-amt is-' + type + (big ? ' is-big' : '')}>{type === 'expense' ? '-' : type === 'income' ? '+' : '±'}{money(value)}</span>
@@ -105,7 +119,13 @@ function Trend({ points }) {
   const max = Math.max(...points.map((p) => p.total));
   const x = (i) => (points.length === 1 ? 160 : 6 + (i * 308) / (points.length - 1));
   const y = (v) => 108 - (v / max) * 96;
-  const line = points.map((p, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(p.total).toFixed(1)).join(' ');
+  // Curved like the app's chart. Flat control handles keep it from dipping below zero.
+  const line = points.map((p, i) => {
+    const to = x(i).toFixed(1) + ' ' + y(p.total).toFixed(1);
+    if (!i) return 'M' + to;
+    const mid = ((x(i - 1) + x(i)) / 2).toFixed(1);
+    return 'C' + mid + ' ' + y(points[i - 1].total).toFixed(1) + ' ' + mid + ' ' + y(p.total).toFixed(1) + ' ' + to;
+  }).join(' ');
   const sel = points[Math.min(at ?? points.length - 1, points.length - 1)];
   const i = points.indexOf(sel);
   const pick = (e) => {
@@ -142,8 +162,8 @@ const Row = ({ t, onOpen, fresh }) => (
     data-testid="tx" data-id={t.id} data-type={t.type} data-amount={t.amount} data-category={t.category} data-settles={t.settlesId ?? ''}>
     <Chip category={t.category} />
     <span className="ex-grow ex-tx-mid">
-      <b>{nameOf(t)}{t.type === 'self' && <em className="ex-badge">Self</em>}{t.settlesId != null && <em className="ex-badge">Settled</em>}{fresh && <em className="ex-badge is-new">New</em>}</b>
-      <small>{dateTime(t.ts)}</small>
+      <b>{nameOf(t)}</b>
+      <small>{dateTime(t.ts)}{t.type === 'self' && <em className="ex-badge">Self</em>}{t.settlesId != null && <em className="ex-badge">Settled</em>}{fresh && <em className="ex-badge is-new">New</em>}</small>
     </span>
     <Amount value={t.amount} type={t.type} />
   </button>

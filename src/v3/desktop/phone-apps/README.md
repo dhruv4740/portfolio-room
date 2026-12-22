@@ -9,7 +9,7 @@ portfolio can run without an Android runtime or a backend.
   `focuslock` project. The header labels it as a browser demo.
 - **Expense Tracker** follows the React Native screens. Rows are invented from
   a fixed seed relative to today, every total is computed from them, and the
-  payment-text button runs the real parsing rules (`expenseData.js`).
+  payment-text button runs a cut-down port of the app's parsing rules (`expenseData.js`).
 - **BasketProof** re-creates the current Android app's screens by eye on
   invented sample data. If a store's fee is not known, it shows no total.
 

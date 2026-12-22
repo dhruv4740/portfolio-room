@@ -21,7 +21,7 @@
 .expense-app-root .ex-center{align-items:center;text-align:center}
 .expense-app-root .ex-two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .expense-app-root .ex-two>div{min-width:0;overflow-wrap:anywhere}
-.expense-app-root .ex-two .ex-amt{display:block}
+.expense-app-root .ex-two .ex-amt{display:block;white-space:normal}
 .expense-app-root .ex-card{background:#0E0E0E;border:1px solid #222;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px;width:100%}
 .expense-app-root .ex-card.ex-row{flex-direction:row;align-items:center}
 .expense-app-root .ex-link{cursor:pointer}
@@ -47,7 +47,10 @@
 .expense-app-root .ex-pick .ex-chip{align-self:center}
 .expense-app-root .ex-pill[aria-pressed=true],.expense-app-root .ex-pick[aria-pressed=true]{border-color:#3DDC84;background:#0e2a1a}
 .expense-app-root .ex-chip{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:2px 8px;font-size:11px;font-weight:600;color:var(--c);background:color-mix(in srgb,var(--c) 15%,transparent);border:1px solid color-mix(in srgb,var(--c) 35%,transparent);white-space:nowrap;align-self:flex-start;justify-self:start}
-.expense-app-root .ex-chip i{width:6px;height:6px;border-radius:50%;background:var(--c)}
+.expense-app-root .ex-tx .ex-chip{align-self:center;font-size:10px;padding:2px 6px;gap:4px}
+.expense-app-root .ex-tx .ex-amt{font-size:13px}
+.expense-app-root .ex-tx small{font-size:11px;white-space:nowrap}
+.expense-app-root .ex-card.ex-two{display:grid}
 .expense-app-root .ex-input{width:100%;background:#161616;border:1px solid #2a2a2a;border-radius:12px;padding:8px 12px;font-size:16px;cursor:text;resize:none}
 .expense-app-root .ex-input option{background:#161616}
 .expense-app-root .ex-input.ex-big{font-size:28px;font-weight:700}
@@ -86,7 +89,7 @@
 .expense-app-root .ex-bars i{width:56px;border-radius:8px 8px 0 0;display:block}
 .expense-app-root .ex-search{display:flex;align-items:center;gap:8px;background:#161616;border-radius:14px;padding:2px 4px 2px 12px;color:#8d8d8d}
 .expense-app-root .ex-search input{flex:1;min-width:0;color:#fff;font-size:16px;cursor:text}
-.expense-app-root .ex-tx{display:grid;grid-template-columns:112px minmax(0,1fr) auto;align-items:center;gap:8px;background:#0E0E0E;border:1px solid #222;border-radius:14px;padding:8px 12px;min-height:60px;width:100%}
+.expense-app-root .ex-tx{display:grid;grid-template-columns:102px minmax(0,1fr) auto;align-items:center;gap:8px;background:#0E0E0E;border:1px solid #222;border-radius:14px;padding:8px 10px;min-height:60px;width:100%}
 .expense-app-root .ex-tx-mid b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .expense-app-root .ex-tx.is-fresh{border-color:#3DDC84;animation:ex-glow 1.6s ease-out 2}
 .expense-app-root .ex-badge{font-size:10px;font-weight:700;margin-left:6px;padding:1px 6px;border-radius:999px;background:#1c2540;color:#7AA2FF}
