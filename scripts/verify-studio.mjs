@@ -93,7 +93,7 @@ page.on('console', (message) => { if (message.type() === 'error') errors.push(me
 await pinScan(page);
 
 try {
-  await page.goto(`${BASE}/#/`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${BASE}/room/`, { waitUntil: 'domcontentloaded' });
   const overview = page.locator('[data-testid="room-overview"]');
   const overviewReady = await overview.waitFor({ timeout: 15_000 }).then(() => true).catch(() => false);
   record('overview: launchpad mounts', overviewReady);
@@ -102,19 +102,22 @@ try {
   const routes = await overview.locator('[data-launchpad-action]').evaluateAll((els) =>
     els.map((el) => ({ action: el.dataset.launchpadAction, text: el.innerText.trim(), disabled: el.disabled }))
   ).catch(() => []);
-  const expectedRoutes = ['desktop-projects', 'mobile-projects', 'explore-room'];
+  const expectedRoutes = ['tour', 'explore-room'];
   const routesPresent = expectedRoutes.every((action) => routes.some((item) => item.action === action && item.text && !item.disabled));
-  record('overview: desktop, mobile, and explore routes are direct actions', routesPresent,
+  record('overview: tour and explore routes are direct actions', routesPresent,
     routesPresent ? expectedRoutes.join(', ') : JSON.stringify(routes));
 
-  // Mobile Projects opens the stage directly from the overview.
-  await page.locator('[data-launchpad-action="mobile-projects"]').click();
+  // The phone is picked up from the seat.
+  await page.locator('[data-launchpad-action="explore-room"]').click();
+  await waitFor(page, () => document.querySelector('.scan-root')?.dataset.seated === 'true', undefined, 12_000);
+  await openObjects(page);
+  await page.locator('.seat-exit').getByRole('button', { name: 'Phone', exact: true }).click();
   const mobileZoomed = await waitFor(page,
     () => document.querySelector('.workspace-stage')?.dataset.phoneState === 'zoomed'
       && document.querySelector('.phone-presentation--stage[data-phone-mode="stage"]'),
     undefined,
     12_000);
-  record('mobile: overview route reaches the zoomed phone stage', mobileZoomed,
+  record('mobile: seated Phone button reaches the zoomed phone stage', mobileZoomed,
     mobileZoomed ? 'zoomed + stage' : `phone=${await page.locator('.workspace-stage').getAttribute('data-phone-state')}`);
 
   const stage = page.locator('.phone-presentation--stage[data-phone-mode="stage"]');
@@ -159,6 +162,13 @@ try {
       undefined);
     record('mobile: app navigation state is retained in stage', settingsSelected,
       settingsSelected ? 'settings tab' : 'settings tab did not activate');
+    // One way back: from a tab, Escape goes to the FocusLock dashboard first, then to the phone home.
+    await screen.press('Escape');
+    const tabEscape = await waitFor(page,
+      () => document.querySelector('.phone-screen')?.dataset.flTab === 'dashboard'
+        && document.querySelector('.phone-screen')?.dataset.app === 'focuslock',
+      undefined);
+    record('mobile: Escape from a tab returns to the FocusLock dashboard', tabEscape, tabEscape ? 'dashboard' : 'wrong level');
     await screen.press('Escape');
     const appEscape = await waitFor(page,
       () => document.querySelector('.phone-screen')?.dataset.app === 'home'
@@ -166,41 +176,36 @@ try {
       undefined);
     record('mobile: nested Escape returns FocusLock to phone home', appEscape,
       appEscape ? 'stage remains open' : 'stage Escape closed the wrong level');
+    // Leave FocusLock on the settings tab; the round trip below checks it is kept.
+    await screen.locator('[aria-label="Open FocusLock"]').click();
+    await screen.locator('[data-tab="settings"]').click();
+    await screen.getByRole('button', { name: 'Phone home', exact: true }).click();
   }
 
-  // The stage exit must leave the held-phone state cleanly and return to the
-  // overview when Mobile Projects was launched from the overview.
+  // The stage exit must leave the held-phone state cleanly and keep the seat.
   await stage.locator('[data-phone-stage-control="exit"]').click();
-  const overviewReturned = await waitFor(page,
+  const seated = await waitFor(page,
     () => document.querySelector('.workspace-stage')?.dataset.phoneState === 'desk'
       && document.querySelector('.scan-root')?.dataset.entranceState === 'room'
-      && document.querySelector('.scan-root')?.dataset.overview === 'true',
+      && document.querySelector('.scan-root')?.dataset.seated === 'true',
     undefined,
     10_000);
-  record('mobile: stage exit returns to overview', overviewReturned,
-    overviewReturned ? 'desk + overview' : `phone=${await page.locator('.workspace-stage').getAttribute('data-phone-state')}`);
+  record('mobile: stage exit returns to the seat', seated,
+    seated ? 'desk + seated' : `phone=${await page.locator('.workspace-stage').getAttribute('data-phone-state')}`);
 
-  // Enter the room and verify the renamed Objects menu. Handle either initial
-  // state because the test flag can leave the menu open for harnesses.
-  await page.locator('[data-launchpad-action="explore-room"]').click();
-  const seated = await waitFor(page,
-    () => document.querySelector('.scan-root')?.dataset.seated === 'true'
-      && document.querySelector('.scan-root')?.dataset.overview === 'false',
-    undefined);
-  record('room: Explore route enters the seat', seated, seated ? 'seated' : 'not seated');
   const toggle = page.locator('.seat-exit-toggle');
   const toggleBefore = await toggle.innerText().catch(() => '');
-  record('room: Objects replaces Controls', /^OBJECTS\s/.test(toggleBefore) && !/CONTROLS/i.test(toggleBefore), toggleBefore || 'toggle missing');
+  record('room: Objects replaces Controls', /^objects\s/i.test(toggleBefore) && !/CONTROLS/i.test(toggleBefore), toggleBefore || 'toggle missing');
   await openObjects(page);
   const objectsOpen = await page.locator('.seat-exit').getAttribute('data-open');
-  record('room: Objects menu opens', objectsOpen === 'true' && await page.getByRole('button', { name: 'PHONE', exact: true }).count() === 1,
+  record('room: Objects menu opens', objectsOpen === 'true' && await page.locator('.seat-exit').getByRole('button', { name: 'Phone', exact: true }).count() === 1,
     objectsOpen === 'true' ? 'phone action visible' : `data-open=${objectsOpen}`);
 
   // Cancel several phone pickups while the camera is still moving. A failed
   // cancellation leaves phoneInHand/activeId stuck and makes the next click
   // impossible, so repeat it before testing resize and persistence.
   for (let i = 0; i < 2; i += 1) {
-    await page.getByRole('button', { name: 'PHONE', exact: true }).click();
+    await page.locator('.seat-exit').getByRole('button', { name: 'Phone', exact: true }).click();
     await page.keyboard.press('Escape');
     const cancelled = await waitFor(page,
       () => document.querySelector('.workspace-stage')?.dataset.phoneState === 'desk'
@@ -219,7 +224,7 @@ try {
   // The menu is collapsed after each cancel; reopen it and test that viewport
   // changes do not reapply the projected affine transform to stage mode.
   await openObjects(page);
-  await page.getByRole('button', { name: 'PHONE', exact: true }).click();
+  await page.locator('.seat-exit').getByRole('button', { name: 'Phone', exact: true }).click();
   const resizedPhone = await waitFor(page,
     () => document.querySelector('.workspace-stage')?.dataset.phoneState === 'zoomed'
       && document.querySelector('.phone-presentation--stage[data-phone-mode="stage"]'),
@@ -250,7 +255,7 @@ try {
   }
   const toggleAfterReturn = page.locator('.seat-exit-toggle');
   if ((await toggleAfterReturn.getAttribute('aria-expanded')) !== 'true') await toggleAfterReturn.click();
-  await page.getByRole('button', { name: 'PHONE', exact: true }).click();
+  await page.locator('.seat-exit').getByRole('button', { name: 'Phone', exact: true }).click();
   const reopened = await waitFor(page,
     () => document.querySelector('.workspace-stage')?.dataset.phoneState === 'zoomed'
       && document.querySelector('.phone-screen')?.dataset.app === 'home',
