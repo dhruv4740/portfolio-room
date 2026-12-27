@@ -1,22 +1,22 @@
 # Handoff
 
 The single status document. Commands, invariants and traps: [AGENTS.md](../AGENTS.md).
-Last updated 2026-12-22. The previous version, with the history behind older items, is
+Last updated 2026-12-27. The previous version, with the history behind older items, is
 [archive/HANDOFF-2026-11-01.md](archive/HANDOFF-2026-11-01.md).
 
 ## Where things are
 
-- **Now:** `main` is at `e8828a1` (PR #38). Open: PRs #39 to #43 (city, stacked) and #44 (home page),
-  all waiting for the owner. Branch `overnight/20261222` contains all of them plus the site-wide pass
-  below; it is pushed, not merged and has no PR. #13 is an old mock-up, do not merge.
-- **Preview** shows this branch since 2026-12-22 (wrangler is signed in on the Linux machine).
+- **Now:** `main` is at `a9e6f4b` (PR #45, 2026-12-27), which contains #39 to #44 and the site-wide pass.
+  #40 to #43 still show as open because they target other branches; their commits are all in `main`.
+  Branches are kept (owner, 2026-12-27: delete nothing yet). #13 is an old mock-up, do not merge.
+- **Preview** still shows an older build of `overnight/20261222`.
 - **The room is not frozen** (owner, 2026-12-22). The room, the city and the race are active work.
 - **Graphics settings:** gear top right in the room. Details: [GRAPHICS.md](GRAPHICS.md).
 - **Team:** a lead session plus lean subagents (see AGENTS.md).
 - **Branch names:** `feat/`, `fix/`, `chore/` or `docs/` only. The owner does not want
   `claude/...` branches; rename any session-generated branch before pushing or opening a PR.
-- **Production:** last deploy recorded here is `543a552` (PR #26, 2026-11-29); check before assuming
-  a later one. https://dhruvkothari.com (canonical). Repo `dhruv4740/portfolio-room`
+- **Production:** `a9e6f4b`, deployed 2026-12-27 (`d00f8539`; the one before it, for rollback, is
+  `3ccf2d5b`). Every live file was compared with the build. wrangler's login cannot purge the zone cache. https://dhruvkothari.com (canonical). Repo `dhruv4740/portfolio-room`
   (public). Never commit to `main`; branch, then merge after the owner's yes. No automated test
   suite or CI exists: releases are a build plus a page-load check.
   - PR #24: résumé fixes; hackathon named "Secure AI Software & Systems Hackathon 2026 (IIT
