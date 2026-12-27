@@ -402,8 +402,8 @@ export function createOutside({ canvas, level, signs, carColor, touch, onStunt, 
     signPos.push({ sign: s, k: n, x: D.sx + Math.sin(D.rot) * 2, z: D.sz + Math.cos(D.rot) * 2 });
   });
   const lm = buildLandmarks({ bake, scene, colliders, signs, low });
-  const avoid = [[-10, ZE - 2.2, 8], ...lm.info.landmarks.map((l) => [l.x, l.z, l.r || 12]), ...DISTRICTS.map((D) => [D.sx, D.sz, 8]), ...DISTRICTS.flatMap((D) => [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => [D.cx + a * (D.w / 2 - 3), D.cz + b * (D.d / 2 - 3), 3]))];
   const OWN = { x: -17, z: ZE - 2.2, h: Math.PI / 2 }; // parked along the kerb west of the crossing, facing east towards the first job
+  const avoid = [[OWN.x, OWN.z, 8], ...lm.info.landmarks.map((l) => [l.x, l.z, l.r || 12]), ...DISTRICTS.map((D) => [D.sx, D.sz, 8]), ...DISTRICTS.flatMap((D) => [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => [D.cx + a * (D.w / 2 - 3), D.cz + b * (D.d / 2 - 3), 3]))];
   const parkedSpots = pickParked(lv, lampPos, rand(31), OWN);
   avoid.push(...parkedSpots.map((q) => [q.x, q.z, 3.2]));
   const play = buildPlay({ scene, low, lampPos, avoid });

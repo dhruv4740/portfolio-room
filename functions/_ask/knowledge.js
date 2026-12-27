@@ -143,7 +143,7 @@ const CANNED = {
     'A crash does not lose messages, because each one is cleared only after it is saved.'], demo('Expense Tracker')],
   'proj-basket': ['Families in India compare grocery prices across Zepto, Instamart and Blinkit. BasketProof works out the final cart total on each one, after fees.', [
     "If it can't fetch a price, it says so. It never shows a guess.",
-    'It is in progress. He is rebuilding the interface.'], demo('BasketProof')],
+    'It is paused. He is not working on it right now.'], demo('BasketProof')],
   'proj-darksentinel': ['DarkSentinel is a team build that watches network traffic for signs of an attack.', [
     'It was a Top 5 finalist in its problem statement at the Secure AI Software & Systems Hackathon 2026 (IIT Madras with BITS Pilani Goa).',
     'He built the dashboards, parts of the server code and the AI review step.',

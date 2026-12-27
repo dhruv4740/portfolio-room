@@ -38,8 +38,11 @@ const overflowX = (page) => page.evaluate(() => document.documentElement.scrollW
   await page.goto(`${BASE}/?notrack=1`, { waitUntil: 'networkidle' });
   await page.waitForTimeout(1200);
   check('/work has no sideways scroll', (await overflowX(page)) <= 1, `${await overflowX(page)} px`);
-  const pill = await page.evaluate(() => { const r = document.querySelector('#ask-pill')?.getBoundingClientRect(); return r && { top: Math.round(r.top), bottom: Math.round(r.bottom), w: Math.round(r.width) }; });
-  check('/work Ask pill is on screen', !!pill && pill.bottom <= 844 && pill.top >= 0 && pill.w <= 390, JSON.stringify(pill));
+  // The pill stays hidden until the visitor scrolls past the opening screen.
+  await page.evaluate(() => window.scrollTo(0, window.innerHeight * 1.5));
+  await page.waitForTimeout(800);
+  const pill = await page.evaluate(() => { const el = document.querySelector('#ask-pill'); const r = el?.getBoundingClientRect(); return r && { shown: el.checkVisibility({ visibilityProperty: true, opacityProperty: true }), top: Math.round(r.top), bottom: Math.round(r.bottom), w: Math.round(r.width) }; });
+  check('/work Ask pill is on screen', !!pill && pill.shown && pill.bottom <= 844 && pill.top >= 0 && pill.w <= 390, JSON.stringify(pill));
   const h2 = await page.locator('main h2').count();
   check('/work has section headings', h2 >= 3, `${h2} h2`);
   await page.screenshot({ path: 'scripts/shots/mobile.png' });

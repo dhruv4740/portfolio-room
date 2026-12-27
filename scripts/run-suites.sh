@@ -12,7 +12,7 @@ for s in verify-v3 verify-room-interactions verify-held-objects verify-reduced-h
   GPU=1 BASE=$BASE NODE_OPTIONS="$PRELOAD" timeout 900 node scripts/$s.mjs > $log 2>&1
   code=$?
   # A suite that reports no passing check has checked nothing. "N/M passed" summaries are not checks.
-  pass=$(grep -v '[0-9]/[0-9]* passed' $log | grep -ci '^ *PASS\|passed\|^ *ok \|✓')
+  pass=$(grep -v '[0-9]/[0-9]* passed' $log | grep -ci '^ *PASS\|[1-9][0-9]* passed\|^ *ok \|✓')
   [ $code -eq 0 ] && [ $pass -gt 0 ] || failed=1
   echo "$s exit=$code pass=$pass fail=$(grep -c '^ *FAIL\|✗\|AssertionError' $log)"
 done

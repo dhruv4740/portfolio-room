@@ -562,7 +562,7 @@ function Settings({ data, set, go, note, openDialog, importRows }) {
         <div className="ex-card">
           {budget('Overall monthly budget (₹)', 'overall')}
           <small>Per-category budgets (₹, leave blank to remove)</small>
-          {CATEGORIES.filter((c) => c !== 'Investment').map((c) => budget(c, c))}
+          {CATEGORIES.filter((c) => c !== 'Investment' && c !== 'Income').map((c) => budget(c, c))}
           <button type="button" className="ex-btn" onClick={() => { set({ budgets: Object.fromEntries(Object.entries(budgets).map(([k, v]) => [k, parseFloat(v)]).filter(([, v]) => v > 0)) }); note('Budgets saved'); }}>Save Budgets</button>
         </div>
       </Section>
@@ -748,7 +748,7 @@ export default function ExpenseApp({ registerBack }) {
   async function importRows(file) {
     try {
       const rows = JSON.parse(await file.text());
-      if (!Array.isArray(rows) || !rows.every((t) => Number.isFinite(t.id) && Number.isFinite(t.ts) && Number.isFinite(t.amount) && ['expense', 'income', 'self'].includes(t.type) && CATEGORIES.includes(t.category))) throw new Error('shape');
+      if (!Array.isArray(rows) || !rows.every((t) => t && Number.isFinite(t.id) && Number.isFinite(t.ts) && Number.isFinite(t.amount) && t.amount > 0 && ['expense', 'income', 'self'].includes(t.type) && CATEGORIES.includes(t.category))) throw new Error('shape');
       set({ rows });
       note('Restored ' + rows.length + ' transactions');
     } catch { note('That file is not a demo export'); }
@@ -798,7 +798,7 @@ export default function ExpenseApp({ registerBack }) {
       {sms && (
         <div className="ex-sms" role="status" data-testid="sms">
           <div className="ex-row"><Icon name="message" size={16} /><b className="ex-grow">{sms.sender}</b><small>Demo text · now</small>
-            <button type="button" className="ex-icon" aria-label="Dismiss message" onClick={() => setSms(null)}><Icon name="close" size={18} /></button></div>
+            <button type="button" className="ex-icon" aria-label="Dismiss message" onClick={() => { timers.current.forEach(clearTimeout); setSms(null); }}><Icon name="close" size={18} /></button></div>
           <p>{sms.body}</p>
           {!sms.result && <small className="ex-reading">Reading the text…</small>}
           {sms.result?.ignored && <div className="ex-warn" data-testid="sms-result" data-ignored="true"><b>Ignored. Nothing was added.</b><small>{sms.result.ignored}</small></div>}

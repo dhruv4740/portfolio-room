@@ -1292,7 +1292,7 @@ const PhoneScreen = forwardRef(function PhoneScreen({
                     <div className="fl-budget" key={key} data-budget={key}>
                       <div className="fl-field-row">
                         <label htmlFor={`fl-budget-${key}`}>{label} (min)</label>
-                        <input id={`fl-budget-${key}`} type="number" className="fl-input-number" value={flState.budgets[key]} onChange={(e) => updateFlState({ budgets: { ...flState.budgets, [key]: Number(e.target.value) || 0 } })} />
+                        <input id={`fl-budget-${key}`} type="number" min="0" className="fl-input-number" value={flState.budgets[key]} onChange={(e) => updateFlState({ budgets: { ...flState.budgets, [key]: Math.max(0, Number(e.target.value) || 0) } })} />
                       </div>
                       <div className="fl-bar"><i style={{ width: `${Math.min(100, flState.budgets[key] ? ((onPhone + onPc) / flState.budgets[key]) * 100 : 0)}%` }} /></div>
                       <p className="fl-opens-stat">{key === 'cap' ? `${onPhone} min used on this phone` : `Phone ${onPhone} min · PC ${onPc} min`}</p>
