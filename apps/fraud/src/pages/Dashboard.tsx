@@ -1,37 +1,63 @@
-import { useState } from 'react';
-import { Activity, AlertTriangle, Search, Filter } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Activity, AlertTriangle, Search, Filter, Loader2 } from 'lucide-react';
 import RiskMeter from '../components/RiskMeter';
 import DataTable from '../components/DataTable';
 import CsvUploader from '../components/CsvUploader';
+import { Transaction, analyseCsv, formatMoney, sampleCsv, SAMPLE_NAME } from '../lib/analyse';
 
-interface Transaction {
-  id: string;
-  date: string;
-  vendor: string;
-  amount: number;
-  riskLevel: 'low' | 'medium' | 'high';
-}
+const STEPS = ['Reading rows', 'Checking vendors and amounts', 'Looking for duplicate payments'];
 
 export default function Dashboard() {
-  const [timeFilter, setTimeFilter] = useState('30d');
+  const [timeFilter, setTimeFilter] = useState('90d');
   const [searchQuery, setSearchQuery] = useState('');
   const [riskFilter, setRiskFilter] = useState('all');
-  const [transactions, setTransactions] = useState<Transaction[]>([
-    { id: '1', date: '2024-03-01', vendor: 'CloudSecure Inc', amount: 2500, riskLevel: 'low' },
-    { id: '2', date: '2024-03-05', vendor: 'Unknown Vendor', amount: 15000, riskLevel: 'high' },
-    { id: '3', date: '2024-03-06', vendor: 'OfficeSupply Co', amount: 450, riskLevel: 'medium' },
-  ]);
+  const [transactions, setTransactions] = useState<Transaction[]>(() => analyseCsv(sampleCsv()));
+  const [fileName, setFileName] = useState(SAMPLE_NAME);
+  const [error, setError] = useState<string | null>(null);
+  const [step, setStep] = useState<number | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  const [decided, setDecided] = useState<Record<string, string>>({});
+  const timers = useRef<number[]>([]);
 
-  const alerts = [
-    { id: 'A1', title: 'Unverified Vendor Payment', amount: '$15,000', status: 'Critical' },
-    { id: 'A2', title: 'Duplicate Transaction', amount: '$2,500', status: 'Warning' },
-  ];
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
-  const handleFileUpload = (newTransactions: Transaction[]) => {
-    setTransactions([...transactions, ...newTransactions]);
-  };
+  // Parse first so a bad file fails at once, then show the analysing steps.
+  const analyse = useCallback((name: string, text: string) => {
+    let rows: Transaction[];
+    try {
+      rows = analyseCsv(text);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Invalid CSV format');
+      return;
+    }
+    timers.current.forEach(clearTimeout);
+    setError(null);
+    setStep(0);
+    timers.current = STEPS.map((_, i) => window.setTimeout(() => {
+      if (i < STEPS.length - 1) { setStep(i + 1); return; }
+      setTransactions(rows);
+      setFileName(name);
+      setSearchQuery('');
+      setRiskFilter('all');
+      setTimeFilter('all');
+      setDecided({});
+      setOpen(null);
+      setStep(null);
+    }, (i + 1) * 600));
+  }, []);
 
-  const filteredTransactions = transactions.filter(tx => {
+  const handleFile = useCallback((file: File) => {
+    file.text().then(text => analyse(file.name, text), () => setError('Error reading CSV file'));
+  }, [analyse]);
+
+  const since = timeFilter === 'all' ? 0 : Date.now() - parseInt(timeFilter, 10) * 86400000;
+  const inRange = transactions.filter(tx => !since || !(Date.parse(tx.date) < since));
+  const alerts = inRange
+    .filter(tx => tx.riskLevel !== 'low' && !decided[tx.id])
+    .sort((x, y) => (x.riskLevel === y.riskLevel ? y.amount - x.amount : x.riskLevel === 'high' ? -1 : 1));
+  const highCount = alerts.filter(tx => tx.riskLevel === 'high').length;
+
+  const filteredTransactions = inRange.filter(tx => {
     const matchesSearch = tx.vendor.toLowerCase().includes(searchQuery.toLowerCase()) ||
       tx.amount.toString().includes(searchQuery);
     const matchesRisk = riskFilter === 'all' || tx.riskLevel === riskFilter;
@@ -41,32 +67,46 @@ export default function Dashboard() {
   return (
     <div className="min-h-screen bg-cyber-dark text-gray-100">
 
-      <main className="container mx-auto p-6 space-y-8">
+      <main className="container mx-auto p-4 sm:p-6 space-y-8">
         {/* Header Section */}
-        <div className="flex flex-col md:flex-row justify-between items-start">
-          <h1 className="text-3xl font-bold text-cyber-primary mb-4 md:mb-0">
-            Financial Dashboard
-            <AlertTriangle className="inline ml-2 w-6 h-6" />
-          </h1>
-          <CsvUploader onUpload={handleFileUpload} />
+        <div className="flex flex-col md:flex-row justify-between items-start gap-4">
+          <div>
+            <h1 className="text-3xl font-bold text-cyber-primary mb-2">
+              Financial Dashboard
+              <AlertTriangle className="inline ml-2 w-6 h-6" />
+            </h1>
+            {step === null ? (
+              <p className="text-sm text-gray-400">Analysed file: {fileName} ({transactions.length} rows)</p>
+            ) : (
+              <p className="text-sm text-cyber-primary flex items-center gap-2" role="status">
+                <Loader2 className="w-4 h-4 animate-spin" /> Analysing: {STEPS[step]} ({step + 1} of {STEPS.length})
+              </p>
+            )}
+          </div>
+          <CsvUploader
+            onFile={handleFile}
+            onSample={() => analyse(SAMPLE_NAME, sampleCsv())}
+            onReject={setError}
+            error={error}
+            busy={step !== null}
+          />
         </div>
 
         {/* Stats Overview */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <StatCard 
             title="Total Transactions" 
-            value={transactions.length.toString()} 
-            trend="↑ 12%" 
-            status="positive"
+            value={inRange.length.toString()}
+            status="neutral"
           />
           <StatCard 
             title="High Risk Alerts" 
-            value={alerts.length.toString()} 
-            status="critical"
+            value={highCount.toString()}
+            status={highCount ? 'critical' : 'neutral'}
           />
           <StatCard 
             title="Risk Score" 
-            value={`${calculateAverageRisk(transactions)}%`} 
+            value={`${calculateAverageRisk(inRange)}%`} 
             status="neutral"
           />
         </div>
@@ -86,6 +126,7 @@ export default function Dashboard() {
               <option value="7d">Last 7 Days</option>
               <option value="30d">Last 30 Days</option>
               <option value="90d">Last 90 Days</option>
+              <option value="all">All time</option>
             </select>
           </div>
 
@@ -130,10 +171,10 @@ export default function Dashboard() {
               <SectionHeader
                 icon={<Activity className="w-5 h-5" />}
                 title="Risk Overview"
-                subtitle="Last scan: 2 minutes ago"
+                subtitle={step === null ? 'Up to date' : 'Scanning'}
               />
               <div className="flex justify-center">
-                <RiskMeter score={calculateAverageRisk(transactions)} />
+                <RiskMeter score={calculateAverageRisk(inRange)} />
               </div>
             </div>
 
@@ -141,13 +182,25 @@ export default function Dashboard() {
               <SectionHeader
                 icon={<AlertTriangle className="w-5 h-5" />}
                 title="Active Alerts"
-                subtitle={`${alerts.length} new alerts`}
+                subtitle={`${alerts.length} to review`}
                 status="critical"
               />
               <div className="space-y-4">
-                {alerts.map((alert) => (
-                  <AlertCard key={alert.id} {...alert} />
+                {alerts.map((tx) => (
+                  <AlertCard
+                    key={tx.id}
+                    tx={tx}
+                    open={open === tx.id}
+                    onToggle={() => setOpen(open === tx.id ? null : tx.id)}
+                    onDecide={(decision) => setDecided({ ...decided, [tx.id]: decision })}
+                  />
                 ))}
+                {!alerts.length && <p className="text-sm text-gray-400">Nothing left to review.</p>}
+                {Object.keys(decided).length > 0 && (
+                  <button onClick={() => setDecided({})} className="text-sm text-cyber-primary underline">
+                    Undo {Object.keys(decided).length} reviewed
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -217,25 +270,36 @@ const SectionHeader = ({ icon, title, subtitle, status }: {
   </div>
 );
 
-const AlertCard = ({ title, amount, status }: {
-  title: string;
-  amount: string;
-  status: string;
+const AlertCard = ({ tx, open, onToggle, onDecide }: {
+  tx: Transaction;
+  open: boolean;
+  onToggle: () => void;
+  onDecide: (decision: 'verified' | 'blocked') => void;
 }) => (
   <div className="p-4 bg-gray-900/50 rounded-lg border border-cyber-alert/20 hover:border-cyber-alert/40 transition-colors">
-    <div className="flex items-center justify-between">
+    <div className="flex items-start justify-between gap-3">
       <div>
-        <h3 className="text-cyber-alert font-medium">{title}</h3>
-        <p className="text-sm text-gray-400 mt-1">{amount}</p>
+        <h3 className="text-cyber-alert font-medium">{tx.vendor}</h3>
+        <p className="text-sm text-gray-400 mt-1">{formatMoney(tx.amount)} on {tx.date}</p>
       </div>
-      <div className="flex items-center gap-3">
-        <span className="px-3 py-1 bg-cyber-alert/10 text-cyber-alert text-sm rounded-full">
-          {status}
-        </span>
-        <button className="px-4 py-2 bg-cyber-alert/20 text-cyber-alert rounded-lg hover:bg-cyber-alert/30 transition-colors">
-          Investigate
-        </button>
-      </div>
+      <span className="px-3 py-1 bg-cyber-alert/10 text-cyber-alert text-sm rounded-full shrink-0">
+        {tx.riskLevel === 'high' ? 'Critical' : 'Warning'}
+      </span>
     </div>
+    <button onClick={onToggle} aria-expanded={open} className="mt-3 px-4 py-2 bg-cyber-alert/20 text-cyber-alert rounded-lg hover:bg-cyber-alert/30 transition-colors">
+      {open ? 'Close' : 'Investigate'}
+    </button>
+    {open && (
+      <div className="mt-3 text-sm space-y-2">
+        <p className="text-gray-400">Why it was flagged</p>
+        <ul className="list-disc pl-5">
+          {tx.reasons.map(reason => <li key={reason}>{reason}</li>)}
+        </ul>
+        <div className="flex flex-wrap gap-2 pt-1">
+          <button onClick={() => onDecide('verified')} className="px-3 py-1.5 rounded-lg bg-cyber-primary/20 text-cyber-primary">Mark as verified</button>
+          <button onClick={() => onDecide('blocked')} className="px-3 py-1.5 rounded-lg bg-cyber-alert/20 text-cyber-alert">Block payment</button>
+        </div>
+      </div>
+    )}
   </div>
 );

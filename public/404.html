@@ -13,5 +13,11 @@ nav{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
 a{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;box-sizing:border-box;border:1px solid #d8d2c6;border-radius:12px;background:#fbfaf7;color:#17160f;font-weight:500;text-decoration:none}
 a:first-child{background:#17160f;border-color:#17160f;color:#fbfaf7}
 a:focus-visible{outline:2px solid #c2410c;outline-offset:2px}
-</style></head>
+:root[data-theme=dark]{color-scheme:dark}
+:root[data-theme=dark],:root[data-theme=dark] body{background:#161412;color:#EDE6DA}
+:root[data-theme=dark] p{color:#cfc8bc}
+:root[data-theme=dark] a{background:#201d1a;border-color:#38332d;color:#EDE6DA}
+:root[data-theme=dark] a:first-child{background:#EDE6DA;border-color:#EDE6DA;color:#161412}
+</style>
+<script>(function(){try{var t=localStorage.getItem('v3:theme');if(t!=='dark'&&t!=='light')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.dataset.theme=t}catch(e){}})()</script></head>
 <body><main><h1>Page not found</h1><p>That address doesn't exist here.</p><nav><a href="/">View work</a><a href="/resume/">Résumé</a><a href="/room/">The 3D room</a></nav></main></body></html>

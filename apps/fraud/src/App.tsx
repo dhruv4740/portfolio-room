@@ -1,5 +1,5 @@
 // src/App.tsx
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { HashRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { auth, useAuthState } from './firebase/firebase';
 import Landing from './pages/Landing';
 import Dashboard from './pages/Dashboard';
@@ -18,13 +18,14 @@ export default function App() {
   if (loading) return <Loading />;
 
   return (
-    <Router basename="/apps/fraud">
+    <Router>
       <div className="min-h-screen flex flex-col bg-cyber-dark text-gray-100">
         <Navbar />
         <main className="flex-1">
           <Routes>
             {/* Public Routes */}
-            <Route path="/" element={<Landing />} />
+            <Route path="/" element={<Navigate to="/dashboard" replace />} />
+            <Route path="/home" element={<Landing />} />
             <Route path="/login" element={<Login />} />
             <Route path="/signup" element={<Signup />} />
 

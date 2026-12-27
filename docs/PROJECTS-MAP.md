@@ -1,30 +1,25 @@
 # Projects map
 
-Every project the owner shows, and where it is surfaced. Swept 2026-10-20 on
-`perf/lighten-room` (read-only; line numbers drift, grep the names).
+Every project the owner shows, and where it is surfaced. Updated 2026-12-22
+(line numbers drift, grep the names). Project repos live under `~/dev/projects/` on the Linux machine.
 
-Content source: `src/v3/content/index.js` `projects` array (ids: focuslock ~118,
-expense ~135, basket ~150, darksentinel ~165, crisiswatch ~184, fraud ~199,
-portfolio3d ~227, blackout ~242, cellbook ~257; Eco Water / EFarm removed 2026-11-13).
-`public/os/shell/content.js` is **generated** from it
-(`scripts/gen-os-content.mjs`). Groupings in the same file: `personalProjectIds`
-(cellbook, portfolio3d, expense, blackout), `hackathonProjectIds`
-(darksentinel, crisiswatch, fraud), `featuredProjectIds` (focuslock,
-portfolio3d, darksentinel, blackout; used only by the mobile deck,
-`Deck.jsx`). `/work` features `FEATURED_IDS = ['focuslock','basket']`
-(`src/v3/work/Work.jsx` ~243), so the two featured sets disagree.
+Content source: `src/v3/content/index.js`, `projects` array (focuslock, expense, basket, darksentinel,
+hexfence, crisiswatch, fraud, portfolio3d, blackout, cellbook). `public/os/shell/content.js` is
+**generated** from it (`scripts/gen-os-content.mjs`). Groupings in the same file: `personalProjectIds`,
+`hackathonProjectIds`, `featuredProjectIds` (focuslock, expense).
 
 ## Per project
 
 | id | Source (`apps/`) / original | Built output | /work | dhruvOS window | Phone |
 |---|---|---|---|---|---|
-| focuslock | `apps/focuslock/` (Electron renderer copy, `build.mjs`); original `C:\dev\projects\focuslock\windows-agent` @9a13ab4, GitHub dhruv4740/focuslock | `public/apps/focuslock/` | Try-it: web "Windows app" + phone app | `public/os/apps/focuslock.js` (iframeApp, banner → `ctx.openPhone`) | yes, `/phone/focuslock` |
-| expense | none; phone reconstruction `src/v3/desktop/phone-apps/ExpenseApp.jsx` from `C:\dev\projects\expense-tracker` | n/a | Try-it: phone | none | yes, `/phone/expense` |
-| basket (BasketProof) | none; `phone-apps/BasketProofApp.jsx` from `C:\dev\projects\basketprice` | n/a | Try-it: phone | none | yes, `/phone/basketproof` (content id is `basket`) |
-| darksentinel | `apps/darksentinel/` (Next); original `C:\dev\collab\DarkSentinel\darksentinel-ui` @d5821bf (team project, private) | `public/apps/darksentinel/` | Try-it: web | `public/os/apps/darksentinel.js` | none |
-| crisiswatch | `apps/crisiswatch/` (Next static export); original `...\Temp\resume-audit\crisiswatch-web` @330509f, GitHub dhruv4740/crisiswatch | `public/apps/crisiswatch/` | Try-it: web | `public/os/apps/crisiswatch.js` (zoom 1.25) | none |
-| fraud (F-Shield) | `apps/fraud/` (Vite); original `C:\dev\collab\kharghar-hacks\kharghar` @31c0cd4 | `public/apps/fraud/` | Try-it: web | `public/os/apps/fraud.js` | none |
-| blackout | none; GitHub dhruv4740/blackout (content) | none | link only | none | none |
+| focuslock | `apps/focuslock/` (Electron renderer copy, `build.mjs`); original `focuslock/windows-agent` @9a13ab4, GitHub dhruv4740/focuslock | `public/apps/focuslock/` | Try-it: web "Windows app" + phone app | `public/os/apps/focuslock.js` (iframeApp, banner → `ctx.openPhone`) | yes, `/phone/focuslock` |
+| expense | none; phone reconstruction `src/v3/desktop/phone-apps/ExpenseApp.jsx` from the `expense-tracker` repo | n/a | Try-it: phone | none | yes, `/phone/expense` |
+| basket (BasketProof) | none; `phone-apps/BasketProofApp.jsx`, a reconstruction of a private app | n/a | Try-it: phone | none | yes, `/phone/basketproof` (content id is `basket`) |
+| darksentinel | `apps/darksentinel/` (Next); original the team repo @d5821bf (team project, private) | `public/apps/darksentinel/` | Try-it: web | `public/os/apps/darksentinel.js` | none |
+| crisiswatch | `apps/crisiswatch/` (Next static export); original the `crisiswatch-web` repo @330509f, GitHub dhruv4740/crisiswatch | `public/apps/crisiswatch/` | Try-it: web | `public/os/apps/crisiswatch.js` (zoom 1.25) | none |
+| fraud (F-Shield) | `apps/fraud/` (Vite); original the hackathon repo @31c0cd4 | `public/apps/fraud/` | Try-it: web | `public/os/apps/fraud.js` | none |
+| blackout | none; phone reconstruction `phone-apps/BlackoutApp.jsx`; GitHub dhruv4740/blackout | n/a | Try-it: phone | none | yes, `/phone/blackout` |
+| hexfence | none; original `~/dev/collab/hexfence` | none | card and page, no demo | none | none |
 | cellbook | none, no URL | none | card only | none | none |
 | portfolio3d | this site | none | link to `/` | none | none |
 
@@ -52,10 +47,10 @@ original (mock layer replaces the backend). Rebuild with
 
 ## Gaps (facts, not decisions)
 
-- No /work demo: blackout, cellbook, portfolio3d.
+- No /work demo: hexfence, cellbook, blink, portfolio3d.
+- Every project page with a demo links to `/?demo=<id>`, which opens it on the home page.
 - No dhruvOS window: expense, basket, blackout, cellbook, portfolio3d.
 - No phone app: darksentinel, crisiswatch, fraud, and the non-interactive ones.
-- `PREVIEWS` in `Work.jsx` lacks crisiswatch and fraud although
-  `public/previews/crisiswatch.jpg` and `fraud.jpg` exist.
+- No picture on the HexFence, Fact or Cap, F-Shield, Cellbook and Blink pages.
 - Repo URLs absent from content: basket, cellbook, fraud;
   darksentinel is private.

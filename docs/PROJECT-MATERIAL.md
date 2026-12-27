@@ -21,8 +21,7 @@ apparent "remote" was discarded as noise and they're marked "not a git repo" in 
 | Folder | What it is | Maps to | Show in portfolio? | Last touched |
 |---|---|---|---|---|
 | `new-focuslock` | FocusLock — cross-device screen-time enforcer, Android + Windows | `dhruv4740/focuslock` (VERIFIED — matches local repo content) | **Yes** | 2026-07-28 (local); GitHub mirror pushed 2026-07-17 |
-| `comparison` | BasketProof/basketprice — grocery price comparison across Blinkit/Zepto/Instamart | no GitHub match found in the provided repo list; local-only git repo | **Yes**, with caveats (see Part 2) | 2026-09-13 |
-| `comparison-blinkit-reliability` | **Same repo as `comparison`** — a git *worktree* (`.git` file points to `comparison/.git/worktrees/comparison-blinkit-reliability`), checked out for a Blinkit-connector reliability audit | same as `comparison` | Not a separate project — fold into the `comparison` entry | 2026-09-11 |
+| BasketProof | Grocery price comparison app | private | **Yes**, screens and public wording only | 2026-12-13 |
 | GitHub `expense-tracker` | Android expense tracker, SMS/notification capture, local SQLite | `dhruv4740/expense-tracker` (VERIFIED, public) | **Yes** | pushed 2026-09-03 |
 | GitHub `crisiswatch` + `crisiswatch-web` | "Fact or Cap" — AI misinformation fact-checker, hackathon project | `dhruv4740/crisiswatch`, `dhruv4740/crisiswatch-web` (VERIFIED, public) | **Yes**, flag as stale (see Part 2) | pushed 2025-11-29 (both) |
 
@@ -194,114 +193,12 @@ back and fixed.
 
 ---
 
-## BasketProof / basketprice
+## BasketProof
 
-*(covers both `comparison` and `comparison-blinkit-reliability` — the latter is a git worktree of
-the former, not a separate project; same `.git` directory, confirmed via the `comparison-blinkit-reliability/.git`
-file's `gitdir:` pointer.)*
-
-### What it is
-- A **private, not-for-release** grocery price comparison and cart-sync tool built for the
-  owner's own family, comparing Blinkit, Zepto, and Swiggy Instamart. VERIFIED — `README.md`:
-  *"BasketProof is a private grocery comparison prototype for an Indian family."*
-- Its own stated design principle, repeated throughout the docs: **"UNKNOWN is better than
-  WRONG"** — the system is built to refuse to state a price/total unless it has verified evidence,
-  rather than guess. VERIFIED, `README.md` and `docs/architecture.md`.
-- Not on the public GitHub list this task was given — it appears to be a local-only git repo (no
-  `origin` remote was checked/confirmed; not pursued further since it was explicitly out of the
-  public-repo scope).
-
-### Stack
-- Backend: Python, FastAPI, PostgreSQL 18, `curl_cffi` (Chrome TLS/JA3 impersonation for the
-  Blinkit connector), Alembic migrations. VERIFIED — `pyproject.toml`, `alembic.ini`,
-  `requirements.lock`, `PROJECT.md`.
-- Android: Kotlin, Jetpack Compose. VERIFIED — `PROJECT.md` code-layout section, `android/`
-  present.
-- Test infrastructure is unusually heavy for a personal project: `TEST_INFRA.md` (15KB),
-  multiple `.test-tmp*` scratch directories visible in the working tree, a dedicated
-  `tests/test_e2e_suite.py`. VERIFIED by directory listing.
-
-### Architecture
-- **Three very different provider integrations, by necessity, not choice**:
-  - **Blinkit**: no official API. Reverse-engineered via `curl_cffi` Chrome TLS/JA3
-    impersonation against `api2.grofers.com`/`api.blinkit.com`, 2-step phone OTP login. VERIFIED
-    — `backend/basketproof/blinkit_shopping.py` referenced throughout `docs/HANDOFF.md`,
-    `docs/blinkit-reliability.md`.
-  - **Zepto & Instamart**: official first-party MCP (Model Context Protocol) tool servers with
-    OAuth PKCE. VERIFIED — `docs/HANDOFF.md`: "Official first-party MCP tools with OAuth PKCE."
-- **Hybrid data architecture** (VERIFIED, `docs/architecture.md`, "Hybrid data architecture
-  (decision 2026-09-06)" section, read in full): the account-bound path (OAuth/MCP, encrypted
-  credentials, per-user) is the sole source of *authoritative* optimizer input. A second,
-  unauthenticated "public price" layer was added on top of it to read location-keyed prices from
-  public storefronts without login, because none of the three platforms exposes what's actually
-  needed while authenticated: Blinkit has no consumer OAuth at all, Zepto's MCP tool set only has
-  4 of 23 tools with a declared `outputSchema` (all catalogue-only, no delivery fees), and
-  Swiggy/Instamart doesn't document its price currency units. The public layer is explicitly
-  lower-confidence, walled off from the optimizer, and labelled as such wherever shown.
-- **Credential security**: `CredentialCipher` — AES-GCM-256 with context AAD binding (platform,
-  user, account, purpose). VERIFIED — `PROJECT.md`.
-- **Cart mutation safety**: PostgreSQL session-level advisory locks (`account_operation_lock`)
-  serialize cart writes per platform connection; every mutation is re-read and compared
-  field-by-field afterward, with `unavailable_checks`/`conflicts` surfaced rather than silently
-  treated as success. VERIFIED — `docs/architecture.md` ("Cart integrity" section).
-
-### Decision
-- **Hybrid architecture, documented above** — the clearest "why" in this whole codebase, dated
-  and reasoned in the doc itself. It's also the project's most interview-risky decision: the
-  same document states, in its own words, *"Accepted risk: public storefront fetching likely
-  violates platform terms of service. The user accepted this tradeoff explicitly for a private
-  non-commercial family application."* **NOT FOR PUBLICATION as public-facing website copy** —
-  fine as research material and fine for the owner to discuss verbally with context, but a public
-  portfolio page stating "scrapes competitors' storefronts against their likely ToS" is a bad
-  idea for a project tied to his real name. Flagging for the owner's call.
-- **Cart-restore/snapshot-undo was deliberately removed**, not left unbuilt. `docs/HANDOFF.md`,
-  dated 2026-09-13: *"cart-restore/snapshot-undo ('undo my last cart add') was removed entirely
-  by owner decision on 2026-09-13. Cart add now overwrites the provider-side cart with no undo."*
-  Confirmed by two commits the same day: `8538bae` ("delete the unreachable cart recovery
-  system") and `dbfc553` ("remove cart snapshot and restore entirely"). This is a genuine,
-  deliberate scope-cut, not an abandoned feature — worth stating as "we built undo, then decided
-  the complexity/risk wasn't worth it for a private tool," which is a legitimate engineering
-  story in its own right.
-
-### What broke
-- **Cloudflare 403s were being treated as session revocation, wiping valid credentials.**
-  Documented in detail in `docs/blinkit-reliability.md` (an audit produced from the
-  `comparison-blinkit-reliability` worktree): Blinkit's connector code checked
-  `if resp.status_code in (401, 403): raise BlinkitAuthError`, which meant a Cloudflare
-  bot-mitigation block (403) was indistinguishable from an actually-expired login, and the fix
-  path (`_mark_blinkit_session_expired`) permanently deleted the stored encrypted token
-  (`credential_blob = None`) on either case — creating a possible lockout loop where re-login
-  from the same blocked IP would also 403. This was found and fixed: commit `c82b65d`,
-  "fix(blinkit): classify Cloudflare 403 as block without session wipe." A real, specific,
-  verified bug with a real fix — good interview material.
-- **Zepto's cart response has no fee/tax/total section at all** — confirmed by live,
-  owner-authorized capture (one item added and removed on a real account, 2026-09-07), not
-  assumed. `docs/HANDOFF.md` states this makes the fail-closed behavior of
-  `extract_zepto_cart_bill` "correct and permanent, not a pending gap" — i.e., a real platform
-  limitation the team hit and had to design around, not a bug in their own code.
-- **Instamart's `get_cart` endpoint is intermittently failing server-side** — ~13 consecutive
-  failures were observed live across all saved addresses before it recovered on its own
-  (`docs/HANDOFF.md`, 2026-09-07 entry) — the team's response was to require any implementation
-  to fail a single call to `UNKNOWN` rather than retry-block or trust a stale result.
-- **A dead button that could never have worked**: `docs/HANDOFF.md` notes the deep-link "Open in
-  app" fix "also fixed a bug, not just added a feature — `ApiClient.platforms()`/
-  `PlatformBlocker` existed in the Android client already but were never called from anywhere, so
-  no button could ever have appeared even with a populated template."
-
-### Status
-- Actively developed — 191 commits, most recent `dbfc553` (2026-09-13, same day as this research
-  pass). Explicitly **not production-deployed**: `docs/architecture.md` states plainly, "This
-  repository is a local development build... No production service has been deployed." Scope is
-  deliberately narrowed to "family-only Android, with WhatsApp and iOS planned... A large
-  release, ads and Play Store monetization are deferred" (`docs/HANDOFF.md`, 2026-09-10 audit).
-- No live delivered-basket comparison has passed the strict admission bar yet — it always returns
-  `UNKNOWN` for that path by design (README, verified — this is stated as current behavior, not a
-  bug).
-
-### Links
-- No GitHub repo confirmed for this project in the researched scope (not in the provided public
-  repo list; local-only git history examined).
-- No deployed/live URL — explicitly local-only per the architecture doc.
+Private project. This repo is public, so its stack details, architecture, file names and findings are
+not kept here (removed 2026-12-22; the owner has a local copy). Public wording lives in
+`src/v3/content/index.js`. Its guiding rule, already public on the site: an unknown price is shown as
+unknown, never guessed.
 
 ---
 

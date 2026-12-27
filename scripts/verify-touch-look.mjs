@@ -15,6 +15,9 @@ for (const [w, h] of [[915, 412], [412, 915]]) {
   const seated = () => p.evaluate(() => document.querySelector('.scan-root')?.dataset.seated);
   await p.waitForFunction(() => document.querySelector('.scan-root')?.dataset.seated === 'true', null, { timeout: 30000 }).catch(() => {}); await p.waitForTimeout(3000);
   const s = await seated();
+  // v3:test opens the Objects menu, which a visitor finds closed. Close it so the drag lands on the room.
+  const objects = p.locator('.seat-exit-toggle');
+  if (await objects.getAttribute('aria-expanded') === 'true') await objects.click();
   const dir = () => p.evaluate(() => window.__v3test.camera.quaternion.toArray());
   const before = await dir();
   await touch('touchStart', w * 0.5, h * 0.5);

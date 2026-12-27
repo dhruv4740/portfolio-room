@@ -50,7 +50,7 @@ const GLYPHS = {
 const TILE_COLOURS = {
   focuslock: ['#7C7FF7', '#4338CA'],
   expense: ['#6FA0FF', '#2F5FD6'],
-  basketproof: ['#A678FF', '#6A35E8'],
+  basketproof: ['#4CC38A', '#1B8A4B'],
   contact: ['#5BE37A', '#1FA64A'],
   blackout: ['#C2274A', '#6B0F2B'],
 };

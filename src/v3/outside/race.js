@@ -2,14 +2,16 @@
 import { DISTRICTS, findRoute, snap, pathLen } from './city.js';
 
 const KEY = 'v3:outside-race-best';
-// The start line sits on the south road, west of the spawn. Order: 1, 4, 3, 2, 5 and back. Via points keep every leg heading on without a U-turn.
+// The start line sits on the south road, west of the spawn. The lap runs counter-clockwise: 5, then north up Kiln St and west along the boulevard (the westbound lanes
+// are the ones beside the north block, where gate 2 stands) to 2, out to the harbour, east along the waterfront promenade, down Mill St to 3 and 4, then west along the south road to 1.
+// Via points keep every leg heading on without a U-turn.
 export const RACE_START = { x: -29.5, z: 88.5 };
 const STOPS = [
-  { d: 0 },
-  { d: 3 },
-  { d: 2 },
-  { d: 1, via: [{ x: -118, z: -88.5 }, { x: -118, z: -29.5 }] },
   { d: 4 },
+  { d: 1, via: [{ x: -59, z: -22.5 }] },
+  { d: 2, via: [{ x: -136, z: -22.5 }, { x: -136, z: -98.5 }, { x: 105, z: -98.5 }] },
+  { d: 3 },
+  { d: 0, via: [{ x: 105, z: 88.5 }] },
 ];
 export const RACE_RADIUS = 7.5;     // a checkpoint counts when the car is this close to its centre
 export const RACE_START_RADIUS = 9; // the start prompt shows inside this

@@ -1,20 +1,22 @@
 # Handoff
 
 The single status document. Commands, invariants and traps: [AGENTS.md](../AGENTS.md).
-Last updated 2026-11-29. The previous version, with the history behind older items, is
+Last updated 2026-12-22. The previous version, with the history behind older items, is
 [archive/HANDOFF-2026-11-01.md](archive/HANDOFF-2026-11-01.md).
 
 ## Where things are
 
-- **Graphics settings (feat/room-graphics, unmerged):** gear top-right in the room, Quality Auto/High/Medium/Low and FPS cap, adaptive Auto. Details and measurements: [GRAPHICS.md](GRAPHICS.md). Owner review on the preview needed.
-- **Team:** an Opus lead (decisions, review, no code changes) plus one Sonnet worker session
-  (all changes). The worker commits and pushes to branches; `main` is merged only after the
-  owner says yes; the owner reviews visual changes on the preview URL after being told what
-  changed and what to look for.
+- **Now:** `main` is at `e8828a1` (PR #38). Open: PRs #39 to #43 (city, stacked) and #44 (home page),
+  all waiting for the owner. Branch `overnight/20261222` contains all of them plus the site-wide pass
+  below; it is pushed, not merged and has no PR. #13 is an old mock-up, do not merge.
+- **Preview** shows this branch since 2026-12-22 (wrangler is signed in on the Linux machine).
+- **The room is not frozen** (owner, 2026-12-22). The room, the city and the race are active work.
+- **Graphics settings:** gear top right in the room. Details: [GRAPHICS.md](GRAPHICS.md).
+- **Team:** a lead session plus lean subagents (see AGENTS.md).
 - **Branch names:** `feat/`, `fix/`, `chore/` or `docs/` only. The owner does not want
   `claude/...` branches; rename any session-generated branch before pushing or opening a PR.
-- **`main` is live**: `543a552` (PR #26 merge), deployed to production 2026-11-29, zone cache
-  purged, IndexNow sent. https://dhruvkothari.com (canonical). Repo `dhruv4740/portfolio-room`
+- **Production:** last deploy recorded here is `543a552` (PR #26, 2026-11-29); check before assuming
+  a later one. https://dhruvkothari.com (canonical). Repo `dhruv4740/portfolio-room`
   (public). Never commit to `main`; branch, then merge after the owner's yes. No automated test
   suite or CI exists: releases are a build plus a page-load check.
   - PR #24: résumé fixes; hackathon named "Secure AI Software & Systems Hackathon 2026 (IIT
@@ -63,7 +65,9 @@ Last updated 2026-11-29. The previous version, with the history behind older ite
   solved; too few to judge. Off switch: delete `TURNSTILE_SECRET` and redeploy.
 - **D1** `dhruvkothari-analytics` (binding `DB`): `hits` and `hit_rate` (the `/api/hit`
   limiter, `migrations/0002_hit_rate.sql`, applied to remote 2026-11-08).
-- **Checkouts:** the main checkout `C:\dev\projects\portfolio-room` (was
+- **Checkouts:** on Linux, `~/dev/projects/portfolio-room` with worktrees in
+  `~/dev/projects/portfolio-room-worktrees/`. The rest of this item describes the old Windows machine:
+  the main checkout `C:\dev\projects\portfolio-room` (was
   `...\random sites\portfolio` on the Desktop before the repo moved) is the lead's checkout; its untracked owner files (art candidates, an old
   `resume/resume.tex` Gmail draft) must not be cleaned. The résumé source is
   `resume/resume-draft.tex` plus `resume.cls` from `C:\dev\scratch\pf-resume-build`, built with
@@ -104,7 +108,7 @@ Last updated 2026-11-29. The previous version, with the history behind older ite
    with an opt-in `?room=phone` (option C, shipped).
 4. **Multi-page redesign** (home, case-study pages, résumé): approved direction, see "Positioning
    and redesign" below. A mock-up goes on preview for owner approval before anything goes live.
-5. **Room frozen:** stays live, no new development; one labelled link from the new site.
+5. **Room:** active again (the 2026-11 freeze ended).
 6. **Cellbook demo:** planned.
 7. **Eco Water / EFarm:** removed everywhere on 2026-11-13 by owner decision (project, EFarm
    experience entry, ESP32 / Raspberry Pi skill; room, OS, Ask, llms.txt, crawlable HTML).
@@ -120,7 +124,7 @@ Last updated 2026-11-29. The previous version, with the history behind older ite
   case-study pages, résumé); mock-up on preview and owner approval before live. The whole site
   should feel like a showpiece while staying fast to scan. The Ask box is a deliberate wow
   feature: keep the glow, give it a proper place, never demote it to a plain section. The room
-  stays live, frozen, behind one labelled link.
+  stays behind one labelled link.
 - **Blink:** show what each tool does, a pipeline diagram, sole developer, technical decisions
   and the public totals (489 emails, 18% replies, 650 creators). Never creator names or emails,
   email text, internal dashboards, money or company code.
@@ -204,13 +208,8 @@ correction; link-preview images; contact-form sender on the new domain; Search C
 
 ## Housekeeping (no decision needed)
 
-- Dead code deletion was approved and is still pending: `src/game`, `hooks`, `store`, `data`,
-  `lib`, `lab`, `content`, `shaders`, `flagship`, `components`, `index.css`, CSS
-  `.launchpad-more`, `.fd-note`. Check imports before deleting (`npx knip`).
-- Stale suites: `verify-focuslock-app` times out at `breathing`→`delay`;
-  `verify-held-objects` and `verify-reduced-hands` exit 0 with 0 PASS lines;
-  `verify-deeplinks` has no `/room/<object>` case. GitHub's unauthenticated API 403s after
-  60 requests/hour and fails console-error checks (not a visitor bug).
+- `scripts/run-suites.sh` runs the GPU suites against port 8799 (2026-12-22). `verify-panels` and `verify-game`
+  test `?panel=` and `?game`, which no longer exist, so they check nothing. GitHub's unauthenticated API 403s after 60 requests/hour; use `_gh-mock.mjs`.
 - Remove merged worktrees/branches and `dist-ab/`, `dist-old/`, the garbled-name file in
   `pf-truescale` once nothing needs them.
 
@@ -224,6 +223,23 @@ not feel: camera, timing and interaction changes need frames reviewed by eye. CS
 do not reach Playwright console events or the Chrome extension console: check them with a
 `securitypolicyviolation` listener added via `addInitScript`.
 
+## Site-wide pass, 2026-12-22 (branch overnight/20261222)
+
+- **Ways out:** one Back / Home / Exit pattern across phone, monitor, demos and room.
+- **Phone demos:** BasketProof, Expense Tracker and Blackout rebuilt to match the current apps, FocusLock
+  Android updated. Sample data is invented and dated relative to today.
+- **Web demos:** F-Shield opens on an analysed sample file and flags rows with simple browser rules, not the
+  real model. Fact or Cap answers four prepared claims and says so for anything else. DarkSentinel runs finish.
+  Made-up quotes and guarantees are gone from F-Shield, and "Trusted by" from Fact or Cap (owner approved).
+- **City:** the race is on the map with a Jump button, wrong-way guidance, a controls panel (H), Race again.
+- **Room:** the Résumé link goes to `/resume/`, the tour stops on any input, one control bar when seated.
+- **Pages:** "Try it" on project pages (`/?demo=<id>`), résumé page restyled, new tour video, dark 404.
+- **Not tested:** real phones, Safari, Firefox.
+- **Droppable commits if the owner dislikes them:** city lighting 249e59e and bf1ed36, résumé restyle 37a01c4.
+- **Open:** lamp, blinds and
+  headphones give little feedback; phone and coffee have no desk marker; no pictures for HexFence,
+  Fact or Cap, F-Shield, Cellbook and Blink.
+
 ## Outside characters
 
 On foot, enter and exit cars (F), carjack, traffic and pedestrians live in `src/v3/outside/` (`characters.js`, `people.js`, `traffic.js`).
@@ -235,3 +251,35 @@ Assets in `public/outside/chars/` come from `node scripts/build-chars.mjs <packs
 [DESIGN.md](DESIGN.md), [ASSET-REGISTER.md](ASSET-REGISTER.md),
 [PROJECT-MATERIAL.md](PROJECT-MATERIAL.md), [PROJECTS-MAP.md](PROJECTS-MAP.md),
 [PERF-AUDIT.md](PERF-AUDIT.md), [ASK.md](ASK.md), [CONTACT.md](CONTACT.md), `archive/` (historical).
+
+## 2026-12-11 city and overnight notes
+
+City rounds A, B and C are PRs 39, 40 and 41. They are stacked, were merged in order, and all wait for the owner's drive.
+
+The overnight branch `overnight/20261211` fixed the job route after a race, pedestrians stepping round lamp posts, the passenger entry time (now 1.1 s) and the street name on the phone corner map. It also added a crash body-ease that leaves the physics unchanged.
+
+`scripts/drive-probe.mjs` drives scripted manoeuvres like a person and flags oddities. Run it with a preview server up: `GPU=1 BASE=http://localhost:8812 node scripts/drive-probe.mjs [outDir]`. Use `ONLY=wall30,ramp` to run a few. Strips go to `tmp-shots/overnight/laps` by default.
+
+`scripts/render-engine.mjs` renders the engine to WAVs offline, with three alternative sound sets (deeper V8, raspy 4-cylinder, muffled street car) for the owner to compare. Run `node scripts/render-engine.mjs <outDir>`. The shipped sound is unchanged.
+
+`chore/dead-code-20261211` (commit 65aae1b) removed 2 files and 4 exports. Its 1440 and 390 tiers were not run because of memory.
+
+Known gaps:
+- The full all-tier run on the final overnight commit was killed for low memory. On 2026-12-16 it ran in a cloud container
+  with no GPU (SwiftShader, about 50 to 300 ms a frame, so the sim runs at 15 to 60 % of real time). verify-v3 44/44 and the
+  room walkthrough passed. In the city tiers every failure was timing or tier dependent, or failed the same way on PR 41's tip
+  in the same container. Frame time, draw calls, walk speed and car physics were not measurable there. A real-GPU all-tier
+  run is still owed.
+- Stacked squash merges: after squashing a PR, put the next one on `main` with
+  `git rebase --onto origin/main <previous PR's old tip> <branch>` (or merge `main` into it) before merging, or GitHub
+  shows conflicts in the outside files. Simulated on 2026-12-16: each step applies cleanly and the end tree equals PR 43's head.
+- The driving camera has no building clip.
+- Choices made without the owner on 2026-12-16 (unattended run):
+  - The headlight soften commit (549e861) was already on this branch; the owner believed it existed only on the old laptop.
+    Left as is, not reverted or redone: the owner decides which version stays.
+  - The walkthrough crash fix went on this PR, not PR 39: it is test-only, this PR owed the tier run, and it avoided
+    rewriting four branches.
+  - No Lighthouse edits: every remaining finding was a sandbox artifact, already fixed by PR 44, or marginal
+    (a phone video poster, about 30 KB). Adding edits to PR 44's files would only cause conflicts.
+  - Stack branches were not rebased; that is left for merge time (see above).
+- The pier was skipped.

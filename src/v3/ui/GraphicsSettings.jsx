@@ -12,7 +12,7 @@ function readState() {
   return g ? g.getState() : null;
 }
 
-export default function GraphicsSettings({ hidden = false }) {
+export default function GraphicsSettings({ hidden = false, onOpenChange }) {
   const [open, setOpen] = useState(false);
   const [st, setSt] = useState(readState);
   const [showFps, setShowFps] = useState(() => { try { return localStorage.getItem(FPS_KEY) === '1'; } catch { return false; } });
@@ -47,6 +47,10 @@ export default function GraphicsSettings({ hidden = false }) {
   }, [open, close]);
 
   useEffect(() => { if (hidden) setOpen(false); }, [hidden]);
+  useEffect(() => {
+    onOpenChange?.(open);
+    return () => { if (open) onOpenChange?.(false); };
+  }, [open, onOpenChange]);
   if (hidden) return null;
 
   const gov = window.__perfGovernor;

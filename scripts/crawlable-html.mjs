@@ -13,7 +13,7 @@ import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createServer } from 'vite';
-import { projectEntries, projectPage, homeJsonLd, roomJsonLd, resumeJsonLd, sitemap, robots, llmsTxt, llmsFull } from './seo-pages.mjs';
+import { projectEntries, projectPage, homeJsonLd, roomJsonLd, resumeJsonLd, PAGE_CSS, THEME_HEAD, THEME_JS, topBar, sitemap, robots, llmsTxt, llmsFull } from './seo-pages.mjs';
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const link = (href, label) => `<a href="${esc(href)}">${esc(label)}</a>`;
@@ -136,7 +136,7 @@ export default function crawlableHtml() {
         out = out.replace('<div id="root"></div>', () => `<div id="root"${prerendered ? ' data-prerendered' : ''}>${prerendered}</div>${workHtml(c, site, root)}`);
       }
       else if (path === '/room/index.html') out = out.replace('<!--ROOM_JSONLD-->', () => `<script type="application/ld+json">${roomJsonLd(c, site, projectEntries(c, root))}</script>`);
-      else if (path === '/resume/index.html') out = out.replace('<!--RESUME_TEXT-->', () => resumeHtml(c, site)).replace('</head>', () => `<script type="application/ld+json">${resumeJsonLd(c, site)}</script></head>`);
+      else if (path === '/resume/index.html') out = out.replace('<!--THEME_HEAD-->', () => THEME_HEAD).replace('/*PAGE_CSS*/', () => PAGE_CSS).replace('<!--PAGE_TOP-->', () => topBar(c, '<a href="/">Home</a> / Résumé', false)).replace('<!--THEME_JS-->', () => THEME_JS).replace('<!--RESUME_TEXT-->', () => resumeHtml(c, site)).replace('</head>', () => `<script type="application/ld+json">${resumeJsonLd(c, site)}</script></head>`);
       return out;
     },
     async generateBundle() {

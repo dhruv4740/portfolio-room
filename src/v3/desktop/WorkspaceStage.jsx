@@ -218,7 +218,9 @@ export default function WorkspaceStage({
           const [w, h] = sizes.get(id), mx = x + rect.left, my = y + rect.top;
           // 8 px grace so a marker merely touching a card's edge stays.
           if (blockers.some(b => mx < b.right - 8 && mx + w > b.left + 8 && my < b.bottom - 8 && my + h > b.top + 8)) visible = false;
-          el.dataset.side = x > rect.width / 2 ? 'right' : 'left';
+          // Labels point away from the middle, except near an edge where that would cut them off.
+          // The lamp switch sits beside the hackathon frame, so its label always goes right of it.
+          el.dataset.side = id === 'lamp' || (x > rect.width / 2) !== (x > rect.width - 160 || x < 160) ? 'right' : 'left';
           el.style.opacity = visible ? '1' : '0';
           el.style.visibility = visible ? 'visible' : 'hidden';
           el.style.pointerEvents = visible ? 'auto' : 'none';
@@ -703,7 +705,8 @@ export default function WorkspaceStage({
       function pressKey(key,index) {
         if(!state.current.seated || state.current.phase !== 'room' || state.current.activeAnchorId) return;
         callbacks.current.onTypeKey?.(key);
-        const plan = planKey(index, keySurfaceBoxes(model.keys)); if (!plan) return;
+        // Keys still reach the screen before the hands have loaded; only the finger motion is skipped.
+        const plan = model.hands.surfaceReady && planKey(index, keySurfaceBoxes(model.keys)); if (!plan) return;
         const { h, f, from, to, dip } = plan, off = h.typeOffset, k = { t: 0, press: 0 }, tCurl = POSES.rest.tCurl;
         h.typingTween?.kill(); h.typingReturn?.kill(); h.digits.forEach(d => { d.rotation.x = 0; });
         if(h.typingKey!==undefined)model.roomActions.setKey(h.typingKey,0);h.typingKey=index;
@@ -951,7 +954,9 @@ export default function WorkspaceStage({
         gsap.ticker.wake();
       }
       const BASE_FOV = 40, PUNCH_FOV = 15; // widen near the screen — acceleration, not a dolly
+      let flyId = 0, handsFailed = false;
       function fly() {
+        flyId++;
         if(director?.active)return;
         if (returningPhone) return;
         tween?.kill(); rig.dispose(); stopTyping();
@@ -969,6 +974,14 @@ export default function WorkspaceStage({
           controls.minDistance = 0.025; controls.maxDistance = 20;
           controls.minPolarAngle = 0.001; controls.maxPolarAngle = Math.PI - 0.001;
           controls.minAzimuthAngle = -Infinity; controls.maxAzimuthAngle = Infinity;
+          // The skinned hands load after the room is revealed. An action that holds something waits
+          // for them, so nothing floats on its own and no grip is solved without a skin.
+          if (['phone', 'resume', 'award', 'coffee', 'headphones'].includes(selected) && !model.hands.surfaceReady && !handsFailed) {
+            // Only the newest wait may act: a later fly() (deselect, reselect) makes this one stale.
+            const id = flyId, run = () => { if (!disposed && id === flyId) fly(); };
+            model.hands.ensureSurface().then(run, () => { handsFailed = true; run(); });
+            return;
+          }
           if(model.roomActions.objects[selected]){roomAction(selected,reduced);return;}
           if(selected==='keyboard'){renderer.domElement.focus();callbacks.current.onAnchorSelect?.('keyboard');return;}
           if (selected === 'phone') { animatePhone(reduced); return; }
@@ -1487,13 +1500,12 @@ const css = `
 .workspace-stage[data-phone-presentation=stage] ~ .seat-exit {display:none;}
 .workspace-stage canvas { display:block; width:100%; height:100%; touch-action:none; }
 .workspace-marker { position:absolute; top:0; left:0; display:flex; align-items:center; padding:0; gap:12px; opacity:0; visibility:hidden; transition:opacity var(--d-feedback) var(--ease); z-index:2; }
-.workspace-marker:not(.workspace-sit) { padding:12px; margin:-16px 0 0 -16px; }
+.workspace-marker:not(.workspace-sit) { padding:18px; margin:-22px 0 0 -22px; }
 /* The dot sits on the object; the label stands off to the side away from the screen centre so it never covers it. */
-.workspace-marker:not(.workspace-sit) .workspace-marker-label { position:absolute; left:30px; bottom:14px; }
-.workspace-marker[data-side=left]:not(.workspace-sit) .workspace-marker-label { left:auto; right:30px; }
+.workspace-marker:not(.workspace-sit) .workspace-marker-label { position:absolute; left:36px; bottom:20px; }
+.workspace-marker[data-side=left]:not(.workspace-sit) .workspace-marker-label { left:auto; right:36px; }
 .workspace-marker-dot { width:8px; height:8px; border:1px solid var(--bone); border-radius:50%; box-shadow:0 0 0 5px rgba(20,24,25,.18); background:var(--void); }
 .workspace-marker-label { display:flex; align-items:center; gap:12px; padding:8px 11px; background:rgba(20,24,25,.92); border:1px solid rgba(232,228,220,.18); color:var(--bone); font:13px var(--font-display); white-space:nowrap; border-radius:999px; }
-.workspace-marker:not([data-object=monitor]):not([data-object=phone]):not(.workspace-sit) .workspace-marker-label { opacity:0; transition:opacity .15s; }
 .workspace-marker:hover .workspace-marker-label,.workspace-marker:focus-visible .workspace-marker-label { opacity:1 !important; }
 .workspace-marker-label small { color:#a4a79c; font:10px var(--font-display); }
 /* Labels show once seated, or on hover. The start view shows only dots and the buttons. */

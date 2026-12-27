@@ -13,8 +13,10 @@ import FpsHud from '../ui/FpsHud.jsx';
 import GraphicsSettings from '../ui/GraphicsSettings.jsx';
 import AnchorPanel from '../ui/AnchorPanel.jsx';
 import DhruvOSScreen from './DhruvOSScreen.jsx';
+import useRoomHistory from './useRoomHistory.js';
 import { istParts } from '../lib/mumbai.js';
 import { disposeRoomAudio, isRoomMuted, playRoomFoley, setRoomMuted, unlockRoomAudio } from './roomAudio.js';
+import { focusWhenShown } from '../lib/focusWhenShown.js';
 import { subscribeProgress } from '../lib/loadProgress.js';
 import { dismissFrontDoor } from '../lib/frontDoor.js';
 import { anchors, projects, identity, contact, education, experience, achievements } from '../content/index.js';
@@ -96,6 +98,17 @@ export default function Scan() {
   const [seated, setSeated] = useState(false);
   const [outside, setOutside] = useState(false);
   const outsideBusy = useRef(false);
+  const outsideOpener = useRef(null);
+  // The city covers the room: its controls take no focus, and leaving returns to the button used.
+  useEffect(() => {
+    if (!outside) return undefined;
+    const behind = [...document.querySelectorAll('.workspace-stage, .seat-exit, .scan-head')].filter((el) => !el.inert);
+    behind.forEach((el) => { el.inert = true; });
+    return () => {
+      behind.forEach((el) => { el.inert = false; });
+      setTimeout(() => focusWhenShown(outsideOpener.current), 100);
+    };
+  }, [outside]);
   const [overviewOpen, setOverviewOpen] = useState(true);
   const [coffeeEmpty, setCoffeeEmpty] = useState(false);
   const [roomMuted, setRoomMutedState] = useState(() => isRoomMuted());
@@ -112,8 +125,10 @@ export default function Scan() {
     try { sessionStorage.setItem('v3:controls', open ? 'closed' : 'open'); } catch {}
     return !open;
   });
-  // One short hint once seated. It fades after about 5 s or on the first touch.
-  const [hintOn, setHintOn] = useState(true);
+  // One short hint once seated, once per visit. It goes on the first click or key.
+  const [hintOn, setHintOn] = useState(() => {
+    try { return sessionStorage.getItem('v3:seat-hint') !== '1'; } catch { return true; }
+  });
   const [activeId, setActiveId] = useState(null);
   const [screenPhase, setScreenPhase] = useState('room');
   const [osReady, setOsReady] = useState(false);
@@ -121,6 +136,13 @@ export default function Scan() {
   const [error, setError] = useState(null);
   useEffect(() => { if (error) dismissFrontDoor(); }, [error]);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [gfxOpen, setGfxOpen] = useState(false);
+  const [cmdkOpen, setCmdkOpen] = useState(false);
+  useEffect(() => {
+    const onCmdk = (e) => setCmdkOpen(!!e.detail);
+    window.addEventListener('v3:cmdk', onCmdk);
+    return () => window.removeEventListener('v3:cmdk', onCmdk);
+  }, []);
   // "Mumbai · 01:40 · 27°C · light rain", refreshed every minute.
   const [weather, setWeather] = useState(null);
   const [clock, setClock] = useState(() => istParts().label);
@@ -250,6 +272,7 @@ export default function Scan() {
   const stepOutside = useCallback(async () => {
     if (screenPhase !== 'room' || !seated || outsideBusy.current) return;
     outsideBusy.current = true;
+    outsideOpener.current = document.activeElement;
     const host = document.querySelector('.workspace-stage');
     if (host?.dataset.blindsOpen !== '1') {
       document.querySelector('.workspace-marker[data-object="blinds"]')?.click();
@@ -274,7 +297,8 @@ export default function Scan() {
       pickUpAfterSit(id);
       return;
     }
-    lastTrigger.current = document.activeElement;
+    // Putting the phone down calls this too, from inside the phone: that is not an opener.
+    if (!document.activeElement?.closest('.phone-presentation')) lastTrigger.current = document.activeElement;
     setActiveId((cur) => (cur === id ? null : id));
   }, [cancelArrival, screenPhase, activeId, seated, pickUpAfterSit, stepOutside]);
 
@@ -290,6 +314,7 @@ export default function Scan() {
   }, [cancelArrival, screenPhase]);
 
   const returnToOverview = useCallback(() => {
+    clearTimeout(phoneAfterSit.current);
     returnOrigin.current = 'room';
     launchLocked.current = false;
     restoreOverviewFocus.current = true;
@@ -334,10 +359,9 @@ export default function Scan() {
     return () => document.body.removeAttribute('data-launchpad-open');
   }, [introDone, overviewOpen, screenPhase]);
 
-  // ?tour in the URL (from /work/'s "Walk through my desk") does not start the
-  // tour at once. After the cold open a welcome card counts down; any input or
-  // "Look around first" cancels it, and Enter or its button starts the tour
-  // through the same launchpad button that key 4 presses.
+  // ?tour in the URL (the home page's link into the room) does not start the
+  // tour at once. The usual start screen gets a countdown line; any pointer
+  // movement, click, wheel or key stops it and leaves the two choices up.
   const tourLinked = useRef(false);
   const [tourWelcome, setTourWelcome] = useState(null); // seconds left, null when hidden
   const welcomeOn = tourWelcome !== null;
@@ -362,23 +386,13 @@ export default function Scan() {
   }, [tourWelcome, welcomeOn, startWelcomeTour]);
   useEffect(() => {
     if (!welcomeOn) return undefined;
-    const inCard = (e) => e.target?.closest?.('.tour-welcome');
-    const onPointer = (e) => { if (!inCard(e)) setTourWelcome(null); };
-    const onKey = (e) => {
-      if (e.key !== 'Enter' || e.target?.closest?.('input, textarea, [contenteditable="true"]')) { setTourWelcome(null); return; }
-      if (inCard(e)) return; // the card's own buttons handle Enter
-      e.preventDefault();
-      startWelcomeTour();
-    };
-    window.addEventListener('pointerdown', onPointer, true);
-    window.addEventListener('wheel', onPointer, true);
-    window.addEventListener('keydown', onKey, true);
-    return () => {
-      window.removeEventListener('pointerdown', onPointer, true);
-      window.removeEventListener('wheel', onPointer, true);
-      window.removeEventListener('keydown', onKey, true);
-    };
-  }, [welcomeOn, startWelcomeTour]);
+    const stop = () => setTourWelcome(null);
+    // UI appearing under a still cursor fires a pointermove with no movement.
+    const onMove = (e) => { if (e.movementX || e.movementY) stop(); };
+    const events = [['pointermove', onMove], ['pointerdown', stop], ['wheel', stop], ['keydown', stop]];
+    events.forEach(([name, fn]) => window.addEventListener(name, fn, true));
+    return () => events.forEach(([name, fn]) => window.removeEventListener(name, fn, true));
+  }, [welcomeOn]);
 
   // Keys 1–5 mirror the launchpad buttons while it is on screen.
   useEffect(() => {
@@ -413,6 +427,17 @@ export default function Scan() {
   }, [aboutOpen, closeAbout]);
 
   const [linkCard, setLinkCard] = useState(null);
+  useEffect(() => {
+    if (!linkCard) return undefined;
+    const onKey = (e) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('.gfx-panel')) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      setLinkCard(null);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [linkCard]);
   const runDeepLinkRef = useRef(() => {});
   runDeepLinkRef.current = (kind, arg) => {
     const fake = (action) => ({ currentTarget: document.querySelector(`[data-launchpad-action="${action}"]`) });
@@ -480,6 +505,13 @@ export default function Scan() {
     // The phone is only ever held seated: putting it down leaves the visitor seated, never back at the intro.
     launchLocked.current = false;
     returnOrigin.current = 'room';
+    // Focus goes back to what picked the phone up, once the desk view is back.
+    setTimeout(() => {
+      const from = lastTrigger.current?.isConnected ? lastTrigger.current : document.querySelector('[data-object="phone"]');
+      // The put-away phone can still hold focus for a moment.
+      if (document.activeElement?.closest('.phone-presentation')) document.activeElement.blur();
+      focusWhenShown(from);
+    }, 400);
   }, []);
 
   // Unlock room foley from a real gesture. Arrival itself never creates or
@@ -566,9 +598,9 @@ export default function Scan() {
     handleEnterScreen('overview', event.currentTarget);
   }, [beginLaunch, handleEnterScreen]);
 
-  // On phones the monitor UI fills the screen to its bottom edge, so the floating Ask pill steps aside while it is open.
+  // The monitor UI fills the view, so the floating Ask pill steps aside while it is open (the OS has its own Ask).
   useEffect(() => {
-    const on = screenPhase === 'inside' && matchMedia('(max-width: 699px)').matches;
+    const on = screenPhase === 'entering' || screenPhase === 'inside' || screenPhase === 'leaving';
     document.documentElement.toggleAttribute('data-overlay', on);
     return () => document.documentElement.removeAttribute('data-overlay');
   }, [screenPhase]);
@@ -599,7 +631,7 @@ export default function Scan() {
     if (screenPhase !== 'room' || !pendingPhone.current) return;
     const app = pendingPhone.current;
     pendingPhone.current = null;
-    navigate(`/phone/${app}`);
+    navigate(`/phone/${app}`, { replace: true });
   }, [screenPhase, navigate]);
 
   // Guided tour: steps over the same deep-link routes a visitor could use,
@@ -669,14 +701,14 @@ export default function Scan() {
       if (s.scene !== 'os' && api().screenPhase !== 'room') { api().handleLeaveScreen(); if (!await until(tourInRoom)) return; }
       if (s.scene !== 'phone' && api().activeId === 'phone') { api().handleSelect('phone'); if (!await until(() => !tourPhoneUp())) return; }
       if (s.scene === 'room') {
-        if (!api().seated) { api().navigate('/room/explore'); if (!await until(() => document.querySelector('.scan-root')?.dataset.seated === 'true')) return; }
+        if (!api().seated) { api().navigate('/room/explore', { replace: true }); if (!await until(() => document.querySelector('.scan-root')?.dataset.seated === 'true')) return; }
       } else if (s.scene === 'os') {
         if (api().screenPhase === 'inside' && dhruvRef.current) dhruvRef.current.openApp(s.app);
-        else api().navigate(`/os/${s.app}`);
+        else api().navigate(`/os/${s.app}`, { replace: true });
         if (!await until(() => document.querySelector('.scan-root')?.dataset.entranceState === 'inside')) return;
       } else if (s.scene === 'phone') {
         if (api().activeId === 'phone' && document.querySelector('.phone-screen')) window.dispatchEvent(new CustomEvent('phone:open-app', { detail: { app: s.app } }));
-        else api().navigate(`/phone/${s.app}`);
+        else api().navigate(`/phone/${s.app}`, { replace: true });
         if (!await until(() => document.querySelector('.phone-screen')?.dataset.app === s.app)) return;
       }
     } catch { /* a step failing must not strand the tour */ }
@@ -732,6 +764,12 @@ export default function Scan() {
       if (document.hidden) pauseTour(true);
       else if (tourRun.current.autoPaused) resumeTour();
     };
+    const onEsc = (e) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('.gfx-panel')) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      closeTour();
+    };
     const t = setTimeout(() => {
       window.addEventListener('pointerdown', interrupt, true);
       window.addEventListener('wheel', interrupt, true);
@@ -739,9 +777,11 @@ export default function Scan() {
       window.addEventListener('os:user-input', onOSInput);
       window.addEventListener('blur', onBlur);
     }, 300);
+    window.addEventListener('keydown', onEsc, true);
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
       clearTimeout(t);
+      window.removeEventListener('keydown', onEsc, true);
       window.removeEventListener('pointerdown', interrupt, true);
       window.removeEventListener('wheel', interrupt, true);
       window.removeEventListener('keydown', onKey, true);
@@ -750,6 +790,19 @@ export default function Scan() {
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [tour, closeTour, pauseTour, resumeTour]);
+
+  // The end card is the top level while it is up: Escape closes it and stays seated.
+  useEffect(() => {
+    if (!tour?.done) return undefined;
+    const onKey = (e) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('.gfx-panel')) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      closeTour();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [tour?.done, closeTour]);
 
   // Escape backs out one level: the embedded OS, then the selected anchor.
   useEffect(() => {
@@ -783,6 +836,36 @@ export default function Scan() {
     return () => window.removeEventListener('keydown', onKey);
   }, [activeId, cancelArrival, handleClose, handleLeaveScreen, liveMonitor, overviewOpen, returnToOverview, screenPhase, seated]);
 
+  const overviewOpenRef = useRef(overviewOpen);
+  overviewOpenRef.current = overviewOpen;
+  const isDeep = arrivalToken !== 0
+    || screenPhase !== 'room'
+    || seated
+    || !overviewOpen
+    || !!activeId
+    || outside
+    || aboutOpen
+    || !!tour
+    || !!linkCard
+    || gfxOpen
+    || cmdkOpen;
+  const stepBack = useCallback(() => {
+    if (document.querySelector('[data-testid="command-palette"]')) {
+      window.dispatchEvent(new Event('v3:cmdk-close'));
+      return;
+    }
+    // On the monitor, Back closes the front dhruvOS window first (Escape still leaves the monitor).
+    if (screenPhase === 'inside' && !tour && !linkCard && !aboutOpen && !gfxOpen && arrivalToken === 0) {
+      if (!dhruvRef.current?.requestBack()) {
+        window.__v3Music?.pause();
+        handleLeaveScreen();
+      }
+      return;
+    }
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  }, [aboutOpen, arrivalToken, gfxOpen, handleLeaveScreen, linkCard, screenPhase, tour]);
+  useRoomHistory(isDeep, stepBack);
+
   // The destination is prepared before the camera handoff commits. If the
   // child never answers, restore the room instead of leaving an inert overlay.
   useEffect(() => {
@@ -815,7 +898,7 @@ export default function Scan() {
       setScreenError(null);
       if (returnOrigin.current === 'overview') {
         returnToOverview();
-      } else {
+      } else if (!overviewOpenRef.current) {
         pendingFocus.current = true;
         launchLocked.current = false;
       }
@@ -861,13 +944,17 @@ export default function Scan() {
   }, []);
 
   useEffect(() => {
-    if (!seated || overviewOpen || !hintOn) return undefined;
-    const off = () => setHintOn(false);
-    const timer = setTimeout(off, 5000);
+    // Only while the hint is actually on screen, so the tour or an open object cannot use it up.
+    if (!seated || overviewOpen || !hintOn || !introDone || tour || activeId || error) return undefined;
+    const off = () => {
+      setHintOn(false);
+      try { sessionStorage.setItem('v3:seat-hint', '1'); } catch { /* private mode */ }
+    };
+    const timer = setTimeout(off, 12000);
     window.addEventListener('pointerdown', off, { once: true });
     window.addEventListener('keydown', off, { once: true });
     return () => { clearTimeout(timer); window.removeEventListener('pointerdown', off); window.removeEventListener('keydown', off); };
-  }, [seated, overviewOpen, hintOn]);
+  }, [seated, overviewOpen, hintOn, introDone, tour, activeId, error]);
 
   return (
     <div className="scan-root" data-entrance-state={screenPhase} data-seated={seated} data-overview={overviewOpen}>
@@ -905,8 +992,10 @@ export default function Scan() {
 
 
       {introDone && overviewOpen && screenPhase === 'room' && !error && (
-        <section className="launchpad" aria-labelledby="launchpad-name" data-testid="room-overview" data-welcome={welcomeOn ? '1' : undefined}>
+        <section className="launchpad" aria-labelledby="launchpad-name" data-testid="room-overview">
           <div className="launchpad-block">
+            {/* Above the name: the block is bottom anchored, so removing this line moves nothing under the pointer. */}
+            {welcomeOn && <p className="tour-welcome" role="status" data-testid="tour-welcome">The tour starts in <span className="tour-welcome-count">{tourWelcome}</span> s. Move the mouse or press a key to stop it.</p>}
             <h1 id="launchpad-name">{identity.name}</h1>
             <p className="launchpad-line">Software engineer. Everything on this desk works.</p>
             <div className="launchpad-choices">
@@ -920,22 +1009,12 @@ export default function Scan() {
                 <span className="launchpad-card-line">You sit at my desk. Pick the monitor, the phone or the window.</span>
               </button>
             </div>
-            <Link className="launchpad-resume" to="/work" onClick={cancelArrival}>Résumé</Link>
+            <a className="launchpad-resume" href="/resume/" onClick={cancelArrival}>Résumé</a>
             {!roomRevealed && <p className="launchpad-pending" role="status">{queuedAction ? 'Getting the room ready. Your choice starts by itself.' : 'The 3D room is loading.'}</p>}
           </div>
         </section>
       )}
 
-      {welcomeOn && introDone && overviewOpen && screenPhase === 'room' && !error && (
-        <div className="tour-welcome" role="region" aria-label="Welcome to the room" data-testid="tour-welcome">
-          <p>My desk in Mumbai. Everything here works.</p>
-          <p>A 60-second guided tour starts in <span className="tour-welcome-count">{tourWelcome}</span> s, or look around on your own.</p>
-          <div className="tour-welcome-actions">
-            <button type="button" className="btn btn-primary" onClick={startWelcomeTour}>Start the tour</button>
-            <button type="button" className="btn btn-secondary" onClick={() => setTourWelcome(null)}>Look around first</button>
-          </div>
-        </div>
-      )}
       {tour && !tour.done && (
         <div className="tour-ui tour-caption" role="status" aria-live="polite" data-testid="tour-caption" data-paused={tour.paused ? 'true' : 'false'} data-step={tour.step}>
           {/* Paused, the caption shrinks so it doesn't cover what the visitor stopped to use. */}
@@ -955,7 +1034,7 @@ export default function Scan() {
           <p>That was the tour.</p>
           <div>
             <button className="btn btn-primary" onClick={() => { stopTour(); navigate('/work'); }}>See my work</button>
-            <button className="btn btn-secondary" onClick={() => { stopTour(); navigate('/contact'); }}>Contact</button>
+            <button className="btn btn-secondary" onClick={() => { stopTour(); navigate('/contact', { replace: true }); }}>Contact</button>
             <button className="btn btn-secondary" onClick={closeTour}>Stay in the room</button>
           </div>
           <button className="btn btn-secondary btn-icon tour-close" onClick={closeTour} aria-label="Close">✕</button>
@@ -1004,14 +1083,12 @@ export default function Scan() {
         </div>
       )}
 
-      {screenPhase === 'room' && seated && !overviewOpen && !activeId && !outside && !tour && (
-        <div className="seat-corner">
-          <button type="button" className="btn btn-primary" data-testid="seat-tour" onClick={startTour}>Take the tour</button>
-          <button type="button" className="btn btn-secondary" data-testid="go-outside" onClick={() => handleSelect('outside')}>Go outside and drive</button>
-        </div>
-      )}
       {screenPhase === 'room' && seated && !overviewOpen && (
         <div className="seat-exit" data-open={controlsOpen}>
+          {!activeId && !outside && !tour && <>
+            <button type="button" className="btn btn-primary" data-testid="seat-tour" onClick={startTour}>Take the tour</button>
+            <button type="button" className="btn btn-secondary" data-testid="go-outside" onClick={() => handleSelect('outside')}>Go outside and drive</button>
+          </>}
           <button className="btn btn-secondary seat-exit-toggle" aria-expanded={controlsOpen} onClick={toggleControls}>Objects {controlsOpen ? '▾' : '▸'}</button>
           {controlsOpen && <>
             <button type="button" className="btn btn-secondary" aria-pressed={!roomMuted} onClick={toggleRoomMute}>Room sound {roomMuted ? 'off' : 'on'}</button>
@@ -1022,9 +1099,8 @@ export default function Scan() {
             <button className="btn btn-secondary" data-testid="step-outside" onClick={() => handleSelect('outside')}>Step outside</button>
             <button className="btn btn-secondary" onClick={() => handleEnterScreen()}>Monitor</button>
           </>}
-          {activeId && <button className="btn btn-secondary seat-exit-back" onClick={handleClose}>Back</button>}
-          {!activeId && <button className="btn btn-secondary seat-exit-back" onClick={returnToOverview}>Back</button>}
-          {controlsOpen && <button className="btn btn-secondary seat-exit-back" onClick={() => { setActiveId(null); setSeated(false); returnToOverview(); }}>Stand up</button>}
+          {activeId && <button className="btn btn-secondary seat-exit-back" onClick={handleClose}>Back to desk</button>}
+          {(!activeId || controlsOpen) && <button className="btn btn-secondary seat-exit-back" onClick={returnToOverview}>Stand up</button>}
         </div>
       )}
       {/* ---- masthead ---------------------------------------------------- */}
@@ -1051,7 +1127,7 @@ export default function Scan() {
       {showDebug && <LiveTelemetry sink={statsSink} anchorId={activeId} />}
       <FpsHud />
       {outside && <Suspense fallback={null}><Outside onExit={leaveOutside} /></Suspense>}
-      <GraphicsSettings hidden={screenPhase !== 'room' || !!error} />
+      <GraphicsSettings hidden={screenPhase !== 'room' || !!error} onOpenChange={setGfxOpen} />
 
       <AnchorPanel
         anchor={activeAnchor}
@@ -1091,7 +1167,7 @@ export default function Scan() {
 
       {/* Hint shown once the scene is live and nothing is selected. */}
       {hintOn && seated && introDone && !overviewOpen && !activeId && !error && !tour && (
-        <p className="scan-hint" role="status">Type, or click anything on the desk</p>
+        <p className="scan-hint" role="status">Click a label to try it, or just type<button type="button" className="scan-hint-x" aria-label="Dismiss hint">✕</button></p>
       )}
     </div>
   );
@@ -1101,7 +1177,6 @@ const css = `
 .launchpad { position:absolute; inset:0; z-index:var(--z-panel); pointer-events:none; color:var(--bone); animation:launchpad-in .6s var(--ease) both; }
 .launchpad::before { content:''; position:absolute; inset:0; background:linear-gradient(90deg, rgba(8,9,11,.82) 0%, rgba(8,9,11,.35) 30%, rgba(8,9,11,0) 46%); }
 .launchpad-block { position:absolute; left:var(--gutter); bottom:56px; width:min(620px, calc(100vw - 2*var(--gutter))); }
-.launchpad[data-welcome] .launchpad-block { display:none; }
 /* The tour has its own caption and exit, so the seat bar and typing hint stay out of its way. */
 /* While the tour runs its caption owns the bottom of the screen: no Ask pill, no hotspots. */
 body[data-tour-open] #ask-pill-root { display:none; }
@@ -1113,9 +1188,7 @@ body[data-tour-open] .seat-exit { display:none; }
 .launchpad-card-title { font-size:17px; font-weight:600; line-height:1.2; }
 .launchpad-card-line { font-size:13px; font-weight:400; line-height:1.4; opacity:.85; }
 .launchpad-tag { font-size:11px; font-weight:600; padding:3px 8px; border-radius:999px; background:rgba(16,18,19,.12); }
-.launchpad-resume { display:inline-block; margin-top:14px; pointer-events:auto; color:#d3d4cc; font-size:14px; text-decoration:underline; text-underline-offset:3px; text-shadow:0 1px 10px #000; }
-.seat-corner { position:absolute; top:64px; right:var(--gutter); z-index:var(--z-panel); display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; }
-body[data-tour-open] .seat-corner { display:none; }
+.launchpad-resume { display:inline-block; margin-top:3px; padding:11px 0; pointer-events:auto; color:#d3d4cc; font-size:14px; text-decoration:underline; text-underline-offset:3px; text-shadow:0 1px 10px #000; }
 .launchpad-line { width:fit-content; max-width:100%; }
 .launchpad-actions { display:flex; flex-wrap:wrap; gap:8px; pointer-events:auto; }
 .launchpad-line { margin:12px 0 20px; color:#d3d4cc; font-size:15px; line-height:1.45; text-shadow:0 1px 12px #000; }
@@ -1160,21 +1233,13 @@ body[data-tour-open] .seat-corner { display:none; }
 .about-close { position:absolute; top:12px; right:12px; }
 .about-links { display:flex; gap:20px; margin-top:22px; font-size:12px; letter-spacing:.1em; }
 .about-links a { color:var(--bone); }
-.tour-welcome { position:fixed; left:var(--gutter); bottom:64px; z-index:calc(var(--z-panel) + 3); width:min(420px, calc(100vw - 2*var(--gutter))); padding:18px 20px; border:1px solid #555b59; border-radius:20px; background:rgba(13,16,17,.94); color:var(--bone); pointer-events:auto; }
-@media (prefers-reduced-motion: no-preference) { .tour-welcome { animation:launchpad-in .4s var(--ease) both; } }
-.tour-welcome p { margin:0; font-size:14px; line-height:1.5; color:#d3d4cc; }
-.tour-welcome p + p { margin-top:8px; }
-.tour-welcome-count { font-variant-numeric:tabular-nums; color:var(--bone); }
-.tour-welcome-actions { display:flex; gap:8px; margin-top:16px; flex-wrap:wrap; }
+.tour-welcome { margin:0 0 14px; color:var(--bone); font-size:14px; line-height:1.5; text-shadow:0 1px 10px #000; }
+.tour-welcome-count { font-variant-numeric:tabular-nums; }
 @keyframes launchpad-in { from { opacity:0; } }
-body[data-launchpad-open] .escape-link { display:none; }
 @media(max-height:450px) { .scan-hint { display:none; } }
-@media(pointer:coarse) and (max-height:450px) { .escape-link { display:none !important; } }
-/* On a phone the monitor fills the screen and its own BACK TO ROOM bar sits where this link floats. */
-@media(max-width:600px) { body:has([data-testid="dhruv-os-frame"]) .escape-link { display:none; } }
 @media(max-width:640px) { .arrival-cue { top:68px; right:12px; } }
 
-.seat-exit { display:flex; align-items:center; gap:8px; flex-wrap:wrap; max-width:calc(100% - 280px); position:absolute; bottom:calc(var(--gutter) + 48px); left:var(--gutter); z-index:var(--z-panel); }
+.seat-exit { display:flex; align-items:center; gap:8px; flex-wrap:wrap; max-width:calc(100% - 280px); width:max-content; position:absolute; bottom:calc(var(--gutter) + 48px); left:var(--gutter); z-index:var(--z-panel); }
 .workspace-stage[data-phone-state="zoomed"] ~ .seat-exit,
 .workspace-stage[data-phone-state="focuslock"] ~ .seat-exit {
   max-width: 260px;
@@ -1188,7 +1253,12 @@ body[data-launchpad-open] .escape-link { display:none; }
   display: none;
 }
 /* Bottom left holds the hackathon plaque from 700px up, so the bar sits bottom centre between it and the Ask pill. */
-@media (min-width: 700px) { .seat-exit { left: 50%; transform: translateX(-50%); max-width: calc(100% - 560px); } }
+/* Below 1100px a centred bar would run under the Ask pill, so it stays to the left of it. */
+@media (min-width: 700px) and (max-width: 1099px) { .seat-exit { bottom: var(--gutter); max-width: calc(100% - 320px); } }
+@media (min-width: 1100px) { .seat-exit { left: 50%; transform: translateX(-50%); justify-content: center; max-width: calc(100% - 560px); } }
+/* An open side panel is 420px wide (768px and down it is a bottom sheet): keep every exit button left of it. */
+@media (min-width: 769px) { body:has(.anchor-panel-root.is-open) .seat-exit { max-width: calc(100% - 420px - 2 * var(--gutter)); } }
+@media (min-width: 1100px) { body:has(.anchor-panel-root.is-open) .seat-exit { left: calc(50% - 210px); } }
 .scan-root { position: fixed; inset: 0; overflow: hidden; }
 /* The room is an interface, not a document: Ctrl+A must not paint everything blue. */
 .scan-root, .scan-root * { -webkit-user-select: none; user-select: none; }
@@ -1240,11 +1310,11 @@ body[data-launchpad-open] .escape-link { display:none; }
   color: var(--bone);
   font-size: 14px;
   white-space: nowrap;
-  pointer-events: none;
-  animation: hint-in var(--d-reveal) var(--ease) both, hint-out .6s var(--ease) 4.4s forwards;
+  pointer-events: auto;
+  animation: hint-in var(--d-reveal) var(--ease) both;
 }
-@keyframes hint-out { to { opacity: 0 } }
-@keyframes hint-in { from { opacity: 0 } to { opacity: 0.75 } }
+.scan-hint-x { min-width: 44px; min-height: 44px; margin: -12px -8px -12px 0; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
+@keyframes hint-in { from { opacity: 0 } }
 
 @media (prefers-reduced-motion: reduce) {
   .scan-hint { animation: none; }
@@ -1298,7 +1368,6 @@ body[data-launchpad-open] .escape-link { display:none; }
   .launchpad::before { background:linear-gradient(0deg, rgba(8,9,11,.92) 0%, rgba(8,9,11,.6) 40%, rgba(8,9,11,0) 65%); }
   .launchpad-choices { flex-direction:column; }
   .launchpad .btn.launchpad-card { flex:0 0 auto; }
-  .seat-corner { top:60px; right:12px; left:12px; }
   .launchpad-block { left:20px; right:20px; bottom:24px; width:auto; }
   .launchpad h1 { font-size:38px; }
   .launchpad-line { margin:10px 0 18px; font-size:16px; }
@@ -1306,8 +1375,8 @@ body[data-launchpad-open] .escape-link { display:none; }
   /* Start and the tour show nothing else on a phone: the Ask pill waits. */
   body[data-launchpad-open] #ask-pill-root { display:none; }
   .tour-caption { bottom:max(16px, env(safe-area-inset-bottom)); }
-  /* Seated: the bar drops to one row under the Ask pill (which sits 68px up), and the pill steps aside while the bar is open and tall. */
-  .seat-exit { bottom:max(16px, env(safe-area-inset-bottom)); left:16px; max-width:calc(100% - 32px); }
+  /* Seated: the bar sits above the Ask pill (which is 68px up), and the pill steps aside while the bar is open and tall. */
+  .seat-exit { bottom:124px; left:16px; max-width:calc(100% - 32px); }
   .seat-exit button { white-space:nowrap; }
   body:has(.seat-exit[data-open="true"]) #ask-pill-root { display:none; }
   .launchpad { inset:0; width:100%; }

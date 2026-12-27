@@ -10,9 +10,9 @@ const CATEGORIES = ["Credential Dump", "Malware Sale", "Exploit Kit", "PII Leak"
 const ENGINES = ["ahmia", "torch", "haystak"];
 
 export const THREATS: Threat[] = Array.from({ length: 24 }, (_, i) => {
-  const riskScore = +(((0.97 - i * 0.04) % 1 + 1) % 1).toFixed(2);
-  const severity = riskScore >= 0.8 ? "CRITICAL" : riskScore >= 0.6 ? "HIGH" : riskScore >= 0.3 ? "MEDIUM" : "LOW";
   const category = CATEGORIES[i % CATEGORIES.length];
+  const riskScore = category === "Benign" ? 0.12 : +(((0.97 - i * 0.04) % 1 + 1) % 1).toFixed(2);
+  const severity = riskScore >= 0.8 ? "CRITICAL" : riskScore >= 0.6 ? "HIGH" : riskScore >= 0.3 ? "MEDIUM" : "LOW";
   const hash = `demo${(i + 1).toString(16).padStart(4, "0")}${"0".repeat(28)}`;
   return {
     rowHash: hash,
@@ -148,6 +148,11 @@ export const NETWORK_SIM = {
   detected_at: ago(0), data_source: "DEMO DATA", fallback_used: false,
 };
 
+export const NETWORK_TOR_SIM = {
+  ...NETWORK_SIM, prediction: "Bot", t_score: 0.87, trigger_scrape: true,
+  all_probabilities: { Benign: 0.09, Bot: 0.71, DDoS: 0.06, PortScan: 0.14 },
+};
+
 export function analysisFor(text: string): AnalysisResult & Record<string, unknown> {
   const t = THREATS.find((x) => x.textSnippet === text || x.rowHash === text) ?? THREATS[0];
   return {
@@ -160,7 +165,7 @@ export function analysisFor(text: string): AnalysisResult & Record<string, unkno
     riskScore: t.riskScore,
     piiRedactions: t.piiRedactions ?? [],
     category: t.category, severity: t.severity, r_score: t.riskScore, c_score: t.robertaConfidence,
-    verdict: t.label, action: t.severity === "CRITICAL" ? "auto_alert" : "log_only",
+    verdict: t.consensus ?? "HUMAN_REVIEW", action: t.severity === "CRITICAL" ? "auto_alert" : "log_only",
     llm_reasoning: "DEMO DATA - sample reasoning.", roberta_category: t.robertaCategory, llm_category: t.category,
     llm_mitre: t.llm_mitre, llm_mitre_tactic: t.llm_mitre_tactic, llm_mitre_tactic_id: t.llm_mitre_tactic_id,
     llm_mitre_technique_name: t.llm_mitre_technique_name,

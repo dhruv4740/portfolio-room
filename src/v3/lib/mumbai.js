@@ -15,16 +15,9 @@ function param(name) {
 }
 
 export function istParts(date = new Date()) {
-  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', month: 'numeric', hourCycle: 'h23' })
-    .formatToParts(date).reduce((o, p) => (o[p.type] = p.value, o), {});
+  // IST is UTC+5:30 all year (no DST), so plain arithmetic; a timeZone Intl formatter cost ~12 ms on the work page's first paint.
+  const t = new Date(date.getTime() + 330 * 60000), two = (n) => String(n).padStart(2, '0'), parts = { hour: two(t.getUTCHours()), minute: two(t.getUTCMinutes()), month: String(t.getUTCMonth() + 1) };
   return { hour: Number(parts.hour), minute: Number(parts.minute), month: Number(parts.month), label: `${parts.hour}:${parts.minute}` };
-}
-
-export function mumbaiSky(date = new Date()) {
-  const { hour } = istParts(date);
-  if (hour >= 7 && hour < 17) return 'day';
-  if ((hour >= 17 && hour < 19) || (hour >= 5 && hour < 7)) return 'dusk';
-  return 'night';
 }
 
 // WMO codes: drizzle 51-57, rain 61-67, showers 80-82, thunderstorm 95-99.

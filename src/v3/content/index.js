@@ -211,7 +211,7 @@ export const projects = [
       "Families in India compare grocery prices across Zepto, Instamart and Blinkit. This app works out the final cart total on each one, after fees. If it can't fetch a price, it says so. It never shows a guess.",
     decision: '',
     broke: '',
-    badge: "In progress. I'm rebuilding the interface.",
+    badge: "Paused. I'm not working on it right now.",
     tech: ['Python', 'FastAPI', 'PostgreSQL', 'Kotlin'],
     summary: 'Families in India compare grocery prices across Zepto, Instamart and Blinkit. This app works out the final cart total on each one, after fees.',
     caseStudy: {
@@ -432,10 +432,12 @@ export const anchors = [
   },
   {
     id: 'window',
-    label: 'Window',
+    label: 'Contact',
     ref: 'contact',
     readout: 'GET IN TOUCH',
     body: `Based in ${identity.location}. Reach me at ${contact.email}.`,
+    href: `mailto:${contact.email}`,
+    hrefLabel: 'EMAIL ME',
   },
 ];
 
@@ -485,7 +487,7 @@ export const answerSummaries = {
   blink: 'The Blink.new growth tools are four internal tools I built alone as a growth intern at Blink.new. They cover creator outreach, link building, AI-search tracking and a Reddit copilot. I sourced 650 leads and sent 489 emails, and 41 of 228 contacted creators replied (18%).',
   focuslock: 'FocusLock is a screen-time limiter for Android and Windows. I built the Android app and the Windows app and kept them in sync, so one daily allowance covers both. Over 250 automated tests check it, and every update builds an Android app and a Windows installer automatically.',
   expense: 'Expense Tracker is a phone app that reads your payment texts and logs each expense for you. I built it with React Native and Kotlin. Everything stays on the phone, with no account and no cloud.',
-  basket: 'BasketProof works out the final grocery cart total on Zepto, Instamart and Blinkit, after fees. I am rebuilding the interface now. If it cannot fetch a price, it says so and never shows a guess.',
+  basket: 'BasketProof works out the final grocery cart total on Zepto, Instamart and Blinkit, after fees. It is paused for now. If it cannot fetch a price, it says so and never shows a guess.',
   darksentinel: 'DarkSentinel is a team project that watches network traffic for signs of dark-web use. I built the dashboards and the step that sends only unclear cases to an AI model, which keeps the cost low. It was a top 5 finalist in its problem statement at the Secure AI Software & Systems Hackathon in 2026.',
   hexfence: 'HexFence is a wallet guard that refuses to pay a lookalike of an address you trust. At ETHGlobal Mumbai 2026 I built the guard, the payment check inside the Safe wallet app and the browser warning screen, with a team. On one day of real Ethereum transfers it flagged about 47,000 suspected lookalikes.',
   portfolio3d: '3D Portfolio is this site. It is a 3D studio room whose monitor runs live demos of my other projects. It serves a 3D room, a lighter phone version or a plain page, and it holds 30 to 60 frames per second on a laptop without a dedicated graphics card.',

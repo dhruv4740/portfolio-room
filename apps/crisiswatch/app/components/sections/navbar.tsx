@@ -70,7 +70,7 @@ export function Navbar() {
             </Link>
 
             {/* Desktop Navigation */}
-            <div className="hidden md:flex items-center gap-8">
+            <div className="hidden xl:flex items-center gap-8">
               {navItems.map((item) => (
                 <Link
                   key={item.label}
@@ -84,7 +84,7 @@ export function Navbar() {
             </div>
 
             {/* CTA Buttons */}
-            <div className="hidden md:flex items-center gap-4">
+            <div className="hidden xl:flex items-center gap-4">
               {/* Badge Display */}
               <BadgeDisplay />
               {/* Hackathon badge */}
@@ -112,7 +112,7 @@ export function Navbar() {
             {/* Mobile Menu Button */}
             <button
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-              className="md:hidden relative w-10 h-10 flex items-center justify-center"
+              className="xl:hidden relative w-10 h-10 flex items-center justify-center"
             >
               <div className="flex flex-col gap-1.5">
                 <motion.span
@@ -146,7 +146,7 @@ export function Navbar() {
             initial={{ opacity: 0, y: -20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
-            className="fixed inset-0 z-40 md:hidden"
+            className="fixed inset-0 z-40 xl:hidden"
           >
             <div
               className="absolute inset-0 bg-dark-950/95 backdrop-blur-xl"
@@ -179,7 +179,7 @@ export function Navbar() {
                   <span className="inline-flex text-xs px-3 py-1.5 rounded-full bg-accent-500/10 border border-accent-500/20 text-accent-400 font-medium">
                     Hackathon 2025
                   </span>
-                  <MagneticButton variant="primary" className="w-full justify-center" href="#demo">
+                  <MagneticButton variant="primary" className="w-full justify-center" href="#demo" onClick={() => setIsMobileMenuOpen(false)}>
                     Try Demo
                   </MagneticButton>
                 </motion.div>

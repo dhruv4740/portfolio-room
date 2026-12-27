@@ -7,7 +7,7 @@ const BASE = process.env.BASE || 'http://localhost:5191';
 const b = await chromium.launch({ channel: 'chromium', args: ['--use-angle=d3d11', '--ignore-gpu-blocklist'] });
 const p = await (await b.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 })).newPage();
 await p.addInitScript(() => { try { localStorage.setItem('v3:surface-override', 'scan'); localStorage.setItem('v3:seen-intro', '1'); localStorage.setItem('v3:perf-tier', 'high'); sessionStorage.setItem('v3:arrival-seen', '1'); } catch {} });
-await p.goto(`${BASE}/room/#/`);
+await p.goto(`${BASE}/room/?sky=night&weather=clear#/`);
 await p.locator('[data-testid="room-overview"]').waitFor({ timeout: 90000 });
 await p.waitForFunction(() => document.querySelector('.workspace-stage')?.dataset.roomRevealed === '1', null, { timeout: 90000 });
 await p.waitForTimeout(6000);

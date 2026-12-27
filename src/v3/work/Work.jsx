@@ -1,7 +1,8 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import '../tokens.css';
 import { identity, contact, education, experience, projects, proofPoints, blinkTools, personalProjectIds, hackathonProjectIds, featuredProjectIds, whatIDid, projectSlugs, faq } from '../content/index.js';
-import DemoPanel, { DEMOS } from './DemoPanel.jsx';
+import { flushSync } from 'react-dom';
+import DemoPanel, { DEMOS, useInertBehind } from './DemoPanel.jsx';
 import { phoneCanRoom } from '../lib/capability.js';
 import { fetchMumbaiWeather, istParts } from '../lib/mumbai.js';
 
@@ -45,6 +46,7 @@ const css = `
   /* ---- skip link --------------------------------------------------------- */
 
   .work-skip {
+    min-height: 44px;
     position: absolute;
     left: 1rem;
     top: -4rem;
@@ -70,7 +72,7 @@ const css = `
   /* Prefixed with .w-root: these overlays render inside it, and its reset
      (".w-root *", later in this sheet) would otherwise zero their padding. */
   .w-root .work-reader-bar { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; padding: 0.5rem 1rem; border-bottom: var(--hair) solid var(--faint); }
-  .work-reader-bar strong { margin-right: auto; }
+  .w-root .work-reader-bar strong { margin-right: auto; color: var(--bone); }
   .w-root .work-reader-btn { display: inline-flex; align-items: center; min-height: 44px; padding: 0 1rem; border: var(--hair) solid var(--faint); background: transparent; color: var(--bone); font: inherit; font-size: 0.875rem; cursor: pointer; text-decoration: none; }
   .work-reader-btn:hover, .work-reader-btn:focus-visible { background: var(--bone); color: var(--void); }
   .work-reader-frame { flex: 1; width: 100%; border: 0; background: #fff; }
@@ -89,8 +91,8 @@ const css = `
 
   .w-root .work-demo-head {
     display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
+    flex-wrap: wrap;
+    align-items: center;
     gap: 1rem;
     padding: 1rem 1.25rem;
     border-bottom: var(--hair) solid var(--faint);
@@ -114,14 +116,26 @@ const css = `
     margin-left: 0.4em;
   }
 
-  .work-demo-actions {
+  .w-root .work-demo-actions {
     display: flex;
+    flex-wrap: wrap;
     gap: 0.5rem;
     flex: none;
+    margin-left: auto;
   }
+  .work-demo-switch { display: flex; }
+  @media (max-width: 600px) {
+    .w-root .work-demo-head { gap: 0.5rem; padding: 0.5rem; }
+    .work-demo-kicker, .work-demo-title span { display: none; }
+  }
+  .work-demo .work-demo-switch button.work-demo-action[aria-pressed="true"] { background: var(--bone); color: var(--void); }
 
   .w-root .work-demo-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     min-height: 44px;
+    line-height: 1;
     font-size: var(--t-micro);
     letter-spacing: var(--track-data);
     padding: 0.5rem 0.75rem;
@@ -294,12 +308,13 @@ const css = `
   .w-case { margin-top: 6px; }
   .w-case > summary { margin-top: 0; width: fit-content; }
   .w-case[open] > summary { margin-bottom: 10px; }
-  .w-bul a { display: inline-block; padding: 3px 0; }
+  .w-bul a { display: inline-block; position: relative; padding: 10px 0; margin: -7px 0; }
   .w-bul { font-size: 14.5px; color: var(--ink2); padding: 0 6px 0 18px; display: flex; flex-direction: column; gap: 8px; }
 
   .w-list { border-top: 1px solid var(--line); }
   /* Blink and Personal side by side from 1100px. Hackathon is its own full-width block with two columns. Below 1100px everything is one column. */
   .w-root .w-two > div > .w-label:first-child, .w-root .w-hack > .w-label:first-child, .w-root .w-exp > .w-label:first-child { margin-top: 56px; }
+  @media (max-width: 639px) { .w-root .w-two > div > .w-label:first-child, .w-root .w-hack > .w-label:first-child, .w-root .w-exp > .w-label:first-child { margin-top: 44px; } }
   @media (min-width: 1100px) {
     .w-two, .w-hgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 48px; align-items: start; }
   }
@@ -424,6 +439,7 @@ const css = `
     .w-bar { display: none; }
     .w-root h1 { font-size: 40px; }
     .w-label:first-child { margin-top: 4px; }
+    .w-faq > .w-label:first-child { margin-top: 56px; }
     .w-feat { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
     .w-feat .w-card:first-child { grid-column: 1 / -1; }
     .w-feat > .w-card:not(:first-child) { grid-row: 2; }
@@ -555,6 +571,45 @@ const css = `
     .h-link { font-size: 15.6px; }
   }
   html[data-hero-ask] #ask-wrap { visibility: hidden; }
+  /* Phones: the floating pill waits for the bottom bar. Before that it sat over the hero's room link, and the hero
+     Ask card is one scroll below anyway. */
+  @media (max-width: 699px) { html:not([data-pinned]) #ask-wrap { visibility: hidden; } }
+
+  /* Standalone title links reach the 24px minimum target (WCAG 2.5.8). */
+  .w-t a, .w-card h3 a { display: inline-block; padding: 2px 0; }
+  /* 44px tap areas; the layout stays as it was. */
+  .w-root .w-t a, .w-root .w-card h3 a { position: relative; z-index: 1; padding: 10px 0; margin: -8px 0; }
+  .w-root .w-theme, .w-root .h-go, .w-root .h-chip, .w-root .w-act, .w-root .w-go { position: relative; }
+  .w-theme::after, .h-go::after, .h-chip::after, .w-act::after, .w-go::after, .w-pdfq::after { content: ''; position: absolute; inset: -5px 0; }
+  .w-theme::after, .h-go::after { inset: -5px; }
+  .w-root .w-pin .h-btn, .w-root .w-pin .h-link, .w-pin-name { position: relative; }
+  .w-pin .h-btn::after, .w-pin .h-link::after { content: ''; position: absolute; inset: -3px 0; }
+  .w-pin-name::after { content: ''; position: absolute; inset: -10px 0; }
+
+  /* A phone demo on a sideways phone: the header moves to the side so the phone gets the full height. */
+  @media (orientation: landscape) and (max-height: 500px) {
+    .w-root .work-demo[data-demo-kind="phone"] { flex-direction: row; }
+    .w-root .work-demo[data-demo-kind="phone"] .work-demo-head { flex: none; flex-direction: column; flex-wrap: nowrap; align-items: stretch; width: 190px; overflow-y: auto; gap: 0.75rem; padding: 0.75rem; border-bottom: 0; border-right: var(--hair) solid var(--faint); }
+    .w-root .work-demo[data-demo-kind="phone"] .work-demo-actions, .work-demo[data-demo-kind="phone"] .work-demo-switch { flex-direction: column; margin-left: 0; }
+  }
+  /* The demo header's controls stay readable on touch-sized screens. */
+  @media (max-width: 900px) { .w-root .work-demo-action { font-size: 12px; letter-spacing: 0.04em; } }
+
+  /* Phones and narrow tablets: a project row reads title, description, then its buttons. */
+  @media (max-width: 719px) {
+    .w-row--c { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 12px; }
+    .w-row--c > .w-r1 { display: contents; }
+    .w-row--c .w-r1 .w-acts { order: 3; flex-basis: 100%; margin: 12px 0 0 64px; }
+    .w-row--c > .w-r2 { order: 2; flex-basis: 100%; }
+    .w-row--c > .w-more { order: 4; flex-basis: 100%; }
+  }
+  @media (max-width: 559px) { .w-row--c .w-r1 .w-acts { margin-left: 0; } }
+
+  /* Tech stack line under each project row's description. */
+  .w-row .w-stack { margin: 6px 0 0 64px; font: 12.5px/1.4 var(--mono); color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  @media (max-width: 559px) { .w-row .w-stack { margin-left: 0; white-space: normal; } }
+  @media (max-width: 719px) { .w-row--c > .w-stack { order: 2; flex-basis: 100%; } }
+  .w-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
   @media (prefers-reduced-motion: reduce) {
     .w-root *, .w-root *::before, .w-root *::after { transition: none !important; scroll-behavior: auto !important; }
@@ -571,7 +626,23 @@ const PROOF_SHORT = {
   '2×': 'hackathon wins at Innovathon 2025 and REALMS 2025',
 };
 
-const PREVIEWS = { focuslock: '/previews/focuslock.jpg', darksentinel: '/previews/darksentinel.jpg', expense: '/previews/expense.jpg', portfolio3d: '/previews/portfolio3d.jpg' };
+// Screenshot per featured project: WebP at 800 px and full width (scripts/make-webp.mjs), JPEG as the fallback.
+const PREVIEWS = {
+  focuslock: { w: 1600, h: 1000, small: true },
+  darksentinel: { w: 780, h: 1040 },
+  expense: { w: 1600, h: 1000, small: true },
+  portfolio3d: { w: 1280, h: 800, small: true },
+};
+function Preview({ id, alt }) {
+  const p = PREVIEWS[id];
+  const srcSet = p.small ? `/previews/${id}-800.webp 800w, /previews/${id}.webp ${p.w}w` : `/previews/${id}.webp ${p.w}w`;
+  return (
+    <picture>
+      <source type="image/webp" srcSet={srcSet} sizes="(min-width: 1024px) min(620px, 50vw), calc(100vw - 40px)" />
+      <img src={`/previews/${id}.jpg`} alt={alt} width={p.w} height={p.h} loading="lazy" decoding="async" />
+    </picture>
+  );
+}
 
 // Room tour: the files load when scrolled near (H.264 MP4 first for Safari, WebM as fallback). It plays muted only while
 // at least 60% of it is on screen, pauses when it leaves, and stays paused (controls on) under reduced motion.
@@ -597,7 +668,7 @@ function TourVideo() {
     return () => { loader.disconnect(); player.disconnect(); };
   }, []);
   return (
-    <video className="w-tour" ref={ref} muted loop playsInline controls preload="none" poster="/media/room-tour.jpg"
+    <video className="w-tour" ref={ref} muted loop playsInline controls preload="none" poster="/media/room-tour.webp"
       aria-label="A one-minute guided tour of the 3D room and the demos on its monitor and phone" data-testid="room-tour" />
   );
 }
@@ -673,6 +744,8 @@ const canEmbedPdf = () => typeof navigator !== 'undefined'
 
 function ResumeReader({ src, onClose }) {
   const closeRef = useRef(null);
+  const readerRef = useRef(null);
+  useInertBehind(readerRef);
   useEffect(() => {
     closeRef.current?.focus();
     const onKey = (e) => { if (e.key === 'Escape') onClose(); };
@@ -687,7 +760,7 @@ function ResumeReader({ src, onClose }) {
     };
   }, [onClose]);
   return (
-    <div className="work-reader" role="dialog" aria-modal="true" aria-label="Résumé">
+    <div ref={readerRef} className="work-reader" role="dialog" aria-modal="true" aria-label="Résumé">
       <div className="work-reader-bar">
         <strong>Résumé</strong>
         <a className="work-reader-btn" href={src} download="Dhruv-Kothari-Resume.pdf">Download PDF</a>
@@ -705,6 +778,8 @@ function formatIst(date) {
   return `${hour % 12 || 12}:${String(minute).padStart(2, '0')} ${hour < 12 ? 'am' : 'pm'}`;
 }
 
+const firstFit = (id) => Math.max(0, DEMOS[id].findIndex((d) => !d.minWidth || window.innerWidth >= d.minWidth));
+
 export default function Work() {
   const mainRef = useRef(null);
   const [readerOpen, setReaderOpen] = useState(false);
@@ -720,23 +795,58 @@ export default function Work() {
   // The résumé reader and demo panels are in-page overlays. Each pushes one history entry when it opens, so browser
   // Back (or the trackpad gesture) closes the overlay instead of leaving the site; the close button pops that same
   // entry, so no dangling entry is left behind.
+  // history.back() is asynchronous: a second close before popstate would leave the site.
+  const closing = useRef(false);
   const closeOverlay = useCallback((el) => {
-    if (window.history.state?.wOverlay) window.history.back(); // popstate below closes it and returns focus
-    else { setReaderOpen(false); setOpen(null); el.current?.focus({ preventScroll: true }); }
+    if (closing.current) return;
+    if (window.history.state?.wOverlay) { closing.current = true; window.history.back(); } // popstate below closes it (or returns to the project page) and returns focus
+    else { flushSync(() => { setReaderOpen(false); setOpen(null); }); el.current?.focus({ preventScroll: true }); }
   }, []);
   const closeReader = useCallback(() => closeOverlay(readerTrigger), [closeOverlay]);
   const closeDemo = useCallback(() => closeOverlay(trigger), [closeOverlay]);
   useEffect(() => {
     const onPop = () => {
+      closing.current = false;
       if (window.history.state?.wOverlay) return;
-      setReaderOpen(false);
-      setOpen(null);
+      flushSync(() => { setReaderOpen(false); setOpen(null); }); // the page stops being inert before focus returns
       (trigger.current || readerTrigger.current)?.focus({ preventScroll: true });
       trigger.current = null;
       readerTrigger.current = null;
     };
+    // A return to a cached copy of this page (Forward, after a demo sent us back to a project page) must be closable again.
+    const onShow = () => { closing.current = false; };
     window.addEventListener('popstate', onPop);
-    return () => window.removeEventListener('popstate', onPop);
+    window.addEventListener('pageshow', onShow);
+    return () => { window.removeEventListener('popstate', onPop); window.removeEventListener('pageshow', onShow); };
+  }, []);
+
+  // "Try it" on a project page links to /?demo=<id>. Read once and cleaned from the URL. Coming from a project page,
+  // this entry itself is the overlay, so closing (history.back) returns there; otherwise one entry is pushed and
+  // closing lands on the home page. After a reload the panel is gone, so its leftover history state is dropped.
+  const [fromProject, setFromProject] = useState(false);
+  const demoRead = useRef(false); // once, also under dev StrictMode
+  useEffect(() => {
+    if (demoRead.current) return;
+    demoRead.current = true;
+    const url = new URL(window.location.href);
+    const id = url.searchParams.get('demo');
+    const state = window.history.state;
+    if (id === null) {
+      if (state?.wOverlay) window.history.replaceState(null, '');
+      return;
+    }
+    url.searchParams.delete('demo');
+    const clean = url.pathname + url.search + url.hash;
+    if (!Object.hasOwn(DEMOS, id)) { window.history.replaceState(null, '', clean); return; }
+    let back = false;
+    try {
+      const ref = new URL(document.referrer);
+      back = ref.origin === url.origin && ref.pathname.startsWith('/projects/') && window.history.length > 1;
+    } catch { /* no referrer */ }
+    window.history.replaceState(back ? { wOverlay: 'demo' } : null, '', clean);
+    if (!back) window.history.pushState({ wOverlay: 'demo' }, '');
+    setFromProject(back);
+    setOpen({ id, index: firstFit(id) });
   }, []);
 
   // Phones only: probed at idle, after first paint, so it costs the page nothing.
@@ -829,8 +939,8 @@ export default function Work() {
     trigger.current = e.currentTarget;
     readerTrigger.current = null;
     window.history.pushState({ wOverlay: 'demo' }, '');
-    const list = DEMOS[project.id];
-    setOpen({ id: project.id, index: Math.max(0, list.findIndex((d) => !d.minWidth || window.innerWidth >= d.minWidth)) });
+    setFromProject(false);
+    setOpen({ id: project.id, index: firstFit(project.id) });
   };
   // Hero Ask card -> the existing Ask panel (public/os/shell/ask-pill.js, hero variant). The card has no client of its
   // own: it sends the question and its own element, and the panel grows out of the card's rect. While the card is on
@@ -879,6 +989,11 @@ export default function Work() {
     window.addEventListener('resize', on);
     return () => { window.removeEventListener('scroll', on); window.removeEventListener('resize', on); cancelAnimationFrame(raf); };
   }, []);
+  // The floating Ask pill (ask-pill.js) keys its phone visibility off this.
+  useEffect(() => {
+    document.documentElement.toggleAttribute('data-pinned', pin);
+    return () => document.documentElement.removeAttribute('data-pinned');
+  }, [pin]);
   const toTop = (e) => { e.preventDefault(); window.scrollTo({ top: 0 }); };
   const warmAsk = () => document.getElementById('ask-pill')?.dispatchEvent(new Event('pointerenter'));
   const askFromHero = (q, tries = 0) => {
@@ -934,6 +1049,7 @@ export default function Work() {
           </span>
         </div>
         <p className="w-r2">{p.tagline || p.description}</p>
+        {p.tech?.length > 0 && <p className="w-stack"><span className="w-sr">Built with </span>{p.tech.slice(0, 4).join(' · ')}</p>}
         {isOpen && (
           <div className="w-more" id={`more-${p.id}`}>
             {didLine(p.id)}
@@ -964,7 +1080,7 @@ export default function Work() {
     <article className="w-card" key={project.id} id={`p-${project.id}`}>
       {PREVIEWS[project.id] && (
         <div className="w-shot">
-          <img src={PREVIEWS[project.id]} alt={`${project.name} screenshot`} loading="lazy" />
+          <Preview id={project.id} alt={`${project.name} screenshot`} />
         </div>
       )}
       <div className="w-ci">
@@ -1037,7 +1153,7 @@ export default function Work() {
                 </div>
               </div>
               <div className="h-glow" ref={askCardRef}>
-                <form className="h-ask" role="search" onSubmit={(e) => { e.preventDefault(); askFromHero(askText); }}>
+                <form className="h-ask" role="search" aria-label="Ask about my work" onSubmit={(e) => { e.preventDefault(); askFromHero(askText); }}>
                   <h2>Ask about my work</h2>
                   <p className="h-ask-sub">An AI answers from my projects and résumé.</p>
                   <div className="h-field" ref={askRowRef}>
@@ -1058,7 +1174,7 @@ export default function Work() {
                 )}
                 <a className="h-btn h-btn--s" href={`mailto:${contact.email}`}>Email</a>
                 <a className="h-room w-roomlink" href={roomHref(true)}>
-                  <img src="/media/room-tour.jpg" alt="" width="96" height="64" loading="lazy" />
+                  <img src="/media/room-tour-thumb.webp" alt="" width="96" height="64" loading="lazy" decoding="async" />
                   <span className="h-room-text"><b>Walk into my 3D room</b><small>Built with Three.js. Sit at my desk or drive the city.</small></span>
                   <span className="h-room-go" aria-hidden="true">&rarr;</span>
                 </a>
@@ -1170,7 +1286,7 @@ export default function Work() {
             <p className="w-foot"><a href={contact.github} target="_blank" rel="noopener noreferrer">dhruv4740 on GitHub</a></p>
           </main>
         </div>
-        <header className={`w-pin${pin ? ' w-pin--on' : ''}`} inert={!pin}>
+        <header className={`w-pin${pin ? ' w-pin--on' : ''}`} inert={!pin || !!open || readerOpen}>
           <a className="w-pin-name" href="#top" onClick={toTop}>{identity.name}</a>
           <nav className="w-pin-r" aria-label="Pinned links">
             {contact.resume && (
@@ -1182,7 +1298,7 @@ export default function Work() {
             <ThemeToggle className="h-theme h-theme--pin" />
           </nav>
         </header>
-        <nav className={`w-bar${pin ? ' w-bar--on' : ''}`} aria-label="Quick actions" inert={!pin}>
+        <nav className={`w-bar${pin ? ' w-bar--on' : ''}`} aria-label="Quick actions" inert={!pin || !!open || readerOpen}>
           {contact.resume && (
             <a className="w-btn w-btn--p" href={contact.resume} onClick={openResume}>Résumé</a>
           )}
@@ -1193,7 +1309,9 @@ export default function Work() {
           <DemoPanel
             project={projects.find((p) => p.id === open.id)}
             demo={DEMOS[open.id][open.index]}
+            onSelect={(index) => setOpen({ id: open.id, index })}
             onClose={closeDemo}
+            backLabel={fromProject ? '← Back to project page' : undefined}
           />
         )}
       </div>

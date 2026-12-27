@@ -4,6 +4,7 @@ import { useRef } from "react";
 import { motion } from "framer-motion";
 import { GradientText } from "../ui/gradient-text";
 import { MagneticButton } from "../ui/magnetic-button";
+import { notInDemo } from "../../lib/note";
 
 const footerLinks = {
   product: {
@@ -66,6 +67,7 @@ export function Footer() {
           <div className="col-span-2">
             <motion.a
               href="#"
+              onClick={(e: React.MouseEvent) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: "smooth" }); }}
               className="inline-flex items-center gap-2 text-2xl font-display font-bold mb-4"
               whileHover={{ scale: 1.02 }}
             >
@@ -86,7 +88,7 @@ export function Footer() {
                 placeholder="Get cap alerts"
                 className="flex-1 px-4 py-2.5 rounded-lg bg-white/[0.03] border border-white/[0.08] text-white placeholder:text-dark-500 text-sm focus:outline-none focus:border-primary-500/50 transition-colors"
               />
-              <MagneticButton variant="primary" size="sm">
+              <MagneticButton variant="primary" size="sm" onClick={() => notInDemo()}>
                 Subscribe
               </MagneticButton>
             </div>
@@ -101,6 +103,9 @@ export function Footer() {
                   <li key={link.label}>
                     <motion.a
                       href={link.href}
+                      onClick={(e: React.MouseEvent) => {
+                        if (link.href === "#" || link.href === "#pricing") { e.preventDefault(); notInDemo(); }
+                      }}
                       className="text-dark-400 text-sm hover:text-white transition-colors"
                       whileHover={{ x: 4 }}
                     >

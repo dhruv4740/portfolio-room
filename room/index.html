@@ -80,7 +80,7 @@
       #front-door .fd-choices { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 28px; }
       .fd-entering #front-door .fd-choices { display: none; }
       #front-door .fd-note { margin: 14px 0 0; font-size: .85rem; color: #8a8a92; }
-      #front-door:not([data-leaving]) ~ .escape-link { visibility: hidden; }
+      /* Also shown over the front door: the way back to the site is in the same corner in every state. */
       /* Escape hatch: plain markup, first in tab order, visible before any JS or 3D asset. Looks like every other room button (.btn in tokens.css). */
       .escape-link { position: fixed; top: 10px; left: 12px; z-index: 2147483000; }
     </style>
@@ -99,8 +99,8 @@
         <div class="fd-track"><i class="fd-fill" id="front-door-bar"></i></div>
       </div>
     </div>
-    <noscript><style>#front-door { display: none; } #front-door ~ .escape-link { visibility: visible !important; }</style></noscript>
-    <a class="escape-link btn btn-secondary" href="/">Work and r&eacute;sum&eacute;</a>
+    <noscript><style>#front-door { display: none; }</style></noscript>
+    <a class="escape-link btn btn-secondary" href="/">&larr; Back to portfolio</a>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
     <script>

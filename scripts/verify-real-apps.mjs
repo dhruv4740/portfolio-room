@@ -14,11 +14,11 @@ const APPS = [
   { icon: 'FocusLock', path: '/apps/focuslock/', ready: 'h1', expectText: /FocusLock Desktop Dashboard|Overview/, steps: [
     { button: 'Blocked Rules', expect: /System Block Rules/ },
   ] },
-  { icon: 'CrisisWatch', path: '/apps/crisiswatch/', ready: 'h1', expectText: /Is It\s+Fact\s+or\s+Cap/, steps: [
+  { icon: 'Fact or Cap', path: '/apps/crisiswatch/', ready: 'h1', expectText: /Is It\s+Fact\s+or\s+Cap/, steps: [
     { button: 'NASA said a 7.8 magnitude earthquake', expect: /THAT.?S CAP|FALSE/ },
   ] },
-  { icon: 'Fraud Detection', path: '/apps/fraud/', ready: 'h1', expectText: /FraudShield|Stop Financial Fraud/, steps: [
-    { button: 'Dashboard', expect: /Financial Dashboard|Total Transactions/ },
+  { icon: 'Fraud Detection', path: '/apps/fraud/', ready: 'h1', expectText: /Financial Dashboard/, steps: [
+    { button: 'Settings', expect: /Account Settings/ },
   ] },
 ];
 const b = await chromium.launch(process.env.GPU === '1'
@@ -50,6 +50,9 @@ for (const app of APPS) {
   // signal; the React-built ports keep the generic hydration gate.
   if (app.icon === 'FocusLock') {
     await f.locator('#tab-dashboard .panel-title').waitFor({ timeout: 20000 });
+    // The heading is static HTML. The tab listeners attach on DOMContentLoaded (after the deferred
+    // scripts), so a click before that is dropped.
+    await f.waitForFunction(() => document.readyState === 'complete', null, { timeout: 20000, polling: 100 });
   } else {
     await f.waitForFunction(() => { const b = document.querySelector('button'); return !!b && Object.keys(b).some(k => k.startsWith('__react')); }, null, { timeout: 20000, polling: 300 });
   }

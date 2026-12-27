@@ -70,13 +70,13 @@ async function phoneMetrics() {
 }
 
 try {
-await page.goto(BASE + '/#/', { waitUntil: 'domcontentloaded' });
+await page.goto(BASE + '/room/#/', { waitUntil: 'domcontentloaded' });
 await page.locator('[data-testid="room-overview"]').waitFor({ timeout: 15_000 });
 await page.locator('[data-launchpad-action="explore-room"]').click();
 await page.waitForFunction(() => document.querySelector('.scan-root')?.dataset.seated === 'true', null, { timeout: 12_000 });
 await openObjects();
 
-await button('PHONE').click();
+await page.locator('.seat-exit').getByRole('button', { name: 'Phone', exact: true }).click();
 await phoneState('zoomed');
 await page.waitForFunction(
   () => document.querySelector('.phone-presentation--stage[data-phone-mode="stage"]'),
@@ -107,14 +107,19 @@ console.log('phone idle', phoneIdle);
 
 // Keep the historical FocusLock friction path. The app is still interactive
 // in stage mode and should return to its home screen after a correct answer.
+// The sample day is seeded, so read it from the FocusLock dashboard and expect exactly one more open.
+await page.locator('.phone-screen .ps-app-focuslock').click();
+const seedOpens = Number((await page.locator('.fl-opens-stat').first().innerText()).match(/^\d+/)[0]);
+const seedMinutes = Number(await page.locator('.fl-minutes-val').innerText());
+await page.getByRole('button', { name: 'Phone home', exact: true }).click();
 await page.locator('.phone-screen .ps-app').click();
 await phoneState('focuslock');
 await page.waitForTimeout(700);
-assert.match(await page.locator('.ps-stats').innerText(), /^1 opens • 0 min spent today$/);
+assert.equal(await page.locator('.ps-stats').innerText(), `${seedOpens + 1} opens • ${seedMinutes} min spent today`);
 await page.screenshot({ path: 'scripts/shots/phone-focuslock-stage.png' });
 console.log('focuslock passed');
 
-await button('Request 5 Minute Extension').click();
+await button('Request 15 Minute Extension').click();
 const question = await page.locator('.ps-math-q').innerText();
 const [a, b] = question.match(/\d+/g).map(Number);
 await page.getByLabel('Answer').fill(String(a + b));
@@ -149,7 +154,7 @@ if (await page.locator('[data-testid="room-overview"]').count()) {
   await page.waitForFunction(() => document.querySelector('.scan-root')?.dataset.seated === 'true', null, { timeout: 12_000 });
 }
 await openObjects();
-await button('RESUME').click();
+await button('Resume').click();
 await waitState('actionState', 'resume-reading');
 await page.screenshot({ path: 'scripts/shots/resume-held.png' });
 await page.keyboard.press('Escape');

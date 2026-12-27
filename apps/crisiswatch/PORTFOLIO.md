@@ -45,3 +45,13 @@ Next toolchain automatically.
 The OS entry applies a `1.25` iframe zoom because the authored live demo uses
 10–11px utility labels; this brings them above the monitor readability floor
 while keeping the page's responsive max-width layout intact.
+
+Working-demo changes (2026-12): `app/lib/demo-claims.ts` holds four prepared
+claims with real source pages (paraphrased, checked in a browser on
+2026-12-22). Any other wording gets "This demo only has prepared answers", with
+no verdict; the copied client's random mock fallback is removed
+(`live-demo.tsx`, `providers.tsx`). Trending times are relative to now.
+`app/lib/note.ts` shows "Not part of this demo" for footer links and the
+newsletter. The CTA opens the project's GitHub repo in a new tab. The desktop
+navbar now starts at the `xl` breakpoint (it wrapped at 1024px), and the
+trending totals sit in one row.

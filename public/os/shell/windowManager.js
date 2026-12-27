@@ -77,9 +77,16 @@ export function minimizeApp(id) {
 // guided tour opens an app as the screen is zooming in, when it can measure only ~240 px tall).
 function placeWindow(win, appDef, cascade) {
   const wsRect = workspace.getBoundingClientRect();
-  const W = Math.min(appDef.width || 500, wsRect.width - 40);
+  let W = Math.min(appDef.width || 500, wsRect.width - 40);
   const H = Math.min(appDef.height || 360, wsRect.height - 60);
-  const startX = Math.min(80 + cascade * 28, wsRect.width - W - 20);
+  let startX = Math.min(80 + cascade * 28, wsRect.width - W - 20);
+  // Projects opens by itself, so keep it clear of the desktop icons when it still fits.
+  const icons = appDef.id === 'projects' && workspace.querySelector('.desktop-launchers');
+  const clear = icons ? icons.offsetLeft + icons.offsetWidth + 12 : 0;
+  if (clear && wsRect.width - clear - 12 >= Math.min(W, 640)) {
+    W = Math.min(W, wsRect.width - clear - 12);
+    startX = Math.min(Math.max(startX, clear + cascade * 28), wsRect.width - W - 12);
+  }
   const startY = Math.min(30 + cascade * 28, wsRect.height - H - 20);
   win.style.width = W + 'px';
   win.style.height = H + 'px';
@@ -202,6 +209,33 @@ function fitMaximized(el) {
 
 export function getOpenWindows() {
   return openWindows;
+}
+
+export function closeTopWindow() {
+  let topId = null;
+  let topZ = -Infinity;
+  openWindows.forEach((entry, id) => {
+    if (entry.minimized) return;
+    const z = parseInt(entry.el.style.zIndex, 10) || 0;
+    if (z >= topZ) {
+      topZ = z;
+      topId = id;
+    }
+  });
+  if (topId === null) return false;
+  closeApp(topId);
+  let nextId = null;
+  let nextZ = -Infinity;
+  openWindows.forEach((entry, id) => {
+    if (entry.minimized) return;
+    const z = parseInt(entry.el.style.zIndex, 10) || 0;
+    if (z >= nextZ) {
+      nextZ = z;
+      nextId = id;
+    }
+  });
+  if (nextId !== null) focus(nextId);
+  return true;
 }
 
 function _makeDraggable(win, handle) {

@@ -155,8 +155,10 @@ try {
   const phoneOpen = await page.waitForFunction(() => document.querySelector('[data-testid="work-demo"] .phone-screen')?.dataset.app === 'expense', null, { timeout: 15_000 }).then(() => true, () => false);
   record('work: phone demo opens Expense as a full-screen overlay', phoneOpen);
   // The demo is a full-screen overlay, so close it before reaching the next row.
+  // One Escape goes back to the phone home screen, the next closes the panel.
   await page.keyboard.press('Escape');
-  record('work: Escape closes the Expense demo', await page.locator('[data-testid="work-demo"]').count() === 0);
+  await page.keyboard.press('Escape');
+  record('work: Escape twice closes the Expense demo', await page.locator('[data-testid="work-demo"]').waitFor({ state: 'detached', timeout: 5000 }).then(() => true, () => false));
   await page.locator('.w-row', { hasText: 'Fact or Cap' }).getByRole('button', { name: 'Try it' }).click();
   const webOpen = await page.locator('[data-testid="work-demo"] iframe[src="/apps/crisiswatch/"]').waitFor({ timeout: 15_000 }).then(() => true, () => false);
   record('work: web demo opens Fact or Cap as a full-screen overlay', webOpen);
@@ -245,7 +247,7 @@ try {
   if (await objectsToggle.getAttribute('aria-expanded') !== 'true') await objectsToggle.click();
   const expectedObjects = [
     ['monitor', 'Monitor'],
-    ['window', 'Window'],
+    ['window', 'Contact'],
   ];
   const objectReports = await page.locator('.anchor-marker').evaluateAll((els) =>
     els.map((el) => ({
@@ -282,7 +284,7 @@ try {
     // when their depth-cued labels are visually collapsed.
     const marker = id === 'monitor'
       ? monitorMarker
-      : page.getByRole('button', { name: 'Contact', exact: true });
+      : page.locator('.seat-exit').getByRole('button', { name: 'Contact', exact: true });
     let activated = false;
     try {
       await marker.focus();

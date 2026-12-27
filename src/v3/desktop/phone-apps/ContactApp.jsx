@@ -7,8 +7,13 @@ const T = { bg: '#0A0E17', card: '#141B2A', line: '#243049', ink: '#F8FAFC', mut
 const field = { width: '100%', boxSizing: 'border-box', padding: '10px 12px', borderRadius: 10, border: `1px solid ${T.line}`, background: T.card, color: T.ink, font: '15px system-ui, sans-serif' };
 const ghost = { border: 0, background: 'none', color: T.mute, cursor: 'pointer', fontSize: 14 };
 
-export default function ContactApp({ onClose }) {
+export default function ContactApp({ onClose, registerBack }) {
   const [step, setStep] = useState('ring'); // ring | form | sent
+  useEffect(() => registerBack?.(() => {
+    if (step !== 'form') return false;
+    setStep('ring');
+    return true;
+  }));
   const [f, setF] = useState({ name: '', email: '', message: '', website: '' });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');

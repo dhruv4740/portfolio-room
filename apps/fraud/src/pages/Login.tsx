@@ -1,6 +1,7 @@
+import { notInDemo } from '../lib/note';
 import { motion } from 'framer-motion';
 import GoogleLoginButton from '../components/GoogleLoginButton';
-import { useAuthState, auth } from "../firebase/firebase";
+import { useAuthState, auth, signInWithPopup } from "../firebase/firebase";
 import { useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
@@ -33,7 +34,7 @@ export default function Login() {
                         <div className="flex-1 border-t border-cyber-primary/20"></div>
                     </div>
 
-                    <form className="space-y-6">
+                    <form className="space-y-6" onSubmit={(e) => { e.preventDefault(); signInWithPopup(); }}>
                         <div>
                             <label className="block text-cyber-primary mb-2">Email</label>
                             <input
@@ -65,8 +66,8 @@ export default function Login() {
 
                     <p className="text-center text-cyber-primary/60 text-xs mt-6">
                         By continuing, you agree to our{' '}
-                        <a href="#" className="hover:text-cyber-primary underline">Terms of Service</a> and{' '}
-                        <a href="#" className="hover:text-cyber-primary underline">Privacy Policy</a>
+                        <button type="button" onClick={() => notInDemo()} className="hover:text-cyber-primary underline">Terms of Service</button> and{' '}
+                        <button type="button" onClick={() => notInDemo()} className="hover:text-cyber-primary underline">Privacy Policy</button>
                     </p>
                     </form>
                 </motion.div>
