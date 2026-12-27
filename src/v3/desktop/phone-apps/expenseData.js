@@ -18,6 +18,13 @@ export const GROUPS = [
   { name: 'Income', color: '#66BB6A', cats: ['Income'] },
   { name: 'Other', color: '#78909C', cats: ['Other'] },
 ];
+// Rows from an imported file or the saved visit: anything the screens would render or sort must have the right type.
+const text = (v) => v == null || typeof v === 'string';
+const num = (v) => v == null || Number.isFinite(v);
+export const validRows = (rows) => Array.isArray(rows) && new Set(rows.map((t) => t?.id)).size === rows.length && rows.every((t) => t
+  && Number.isSafeInteger(t.id) && Number.isFinite(t.ts) && Math.abs(t.ts) <= 8.64e15 && Number.isFinite(t.amount) && t.amount > 0
+  && ['expense', 'income', 'self'].includes(t.type) && CATEGORIES.includes(t.category)
+  && [t.merchant, t.counterparty, t.note, t.raw, t.account, t.source].every(text) && num(t.settlesId) && num(t.owed));
 const TRANSFERS = ['Friend Transfer', 'Loan/Dues'];
 const NON_SPEND = ['Investment', ...TRANSFERS];
 

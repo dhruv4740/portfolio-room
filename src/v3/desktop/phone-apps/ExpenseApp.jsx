@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   CATEGORIES, CATEGORY_META, GROUPS, RANGES, categorize, completedDays, dateTime, dayLabel, groupByDay, learnable,
   merchantKey, merchantTotals, money, monthRange, nameOf, parseTransaction, recurring, rupees, sampleTexts, seedState,
-  suggestSettlements, summarize, uberSummary, dayStart,
+  suggestSettlements, summarize, uberSummary, dayStart, validRows,
 } from './expenseData.js';
 import './expense.css';
 
@@ -13,7 +13,7 @@ const KEY = 'v3:expense:1';
 function load() {
   try {
     const saved = JSON.parse(sessionStorage.getItem(KEY));
-    if (saved?.rows) return saved;
+    if (validRows(saved?.rows)) return saved;
   } catch { /* private mode or bad data */ }
   return seedState();
 }
@@ -748,7 +748,7 @@ export default function ExpenseApp({ registerBack }) {
   async function importRows(file) {
     try {
       const rows = JSON.parse(await file.text());
-      if (!Array.isArray(rows) || !rows.every((t) => t && Number.isFinite(t.id) && Number.isFinite(t.ts) && Number.isFinite(t.amount) && t.amount > 0 && ['expense', 'income', 'self'].includes(t.type) && CATEGORIES.includes(t.category))) throw new Error('shape');
+      if (!validRows(rows)) throw new Error('shape');
       set({ rows });
       note('Restored ' + rows.length + ' transactions');
     } catch { note('That file is not a demo export'); }
